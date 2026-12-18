@@ -9,6 +9,12 @@ ios/
 *.log
 q04ti-shelf.html
 *.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.secret
+keystore.properties
 .env
 native/build/
 native/.gradle/

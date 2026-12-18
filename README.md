@@ -1,5 +1,13 @@
 # q04ti Shelf
 
+## Signed Android releases
+
+Download the release APK from [GitHub Releases](https://github.com/shuaib-mk/bookshelf/releases/latest). Android 10 or later is required.
+
+If you have the debug preview, export your library in Settings and verify the backup outside the app before uninstalling. Preserve any separate local files too. Android requires a one-time uninstall because the signing certificate changed. Install the release and use Import library in Settings.
+
+On the original Windows signing account, run `./native/release.ps1` with JDK 17 and Android SDK Build Tools 36.0.0. The script builds the release variant, runs the debug unit test suite, signs and verifies `q04ti-Shelf-release.apk`. Keep the original PKCS12 key and its password backed up securely outside Git. The local encrypted password file is tied to the Windows account. Never generate a replacement key for updates.
+
 ## Native Android preview
 The separate q04ti Shelf Native app uses Kotlin, Compose, Android Canvas, StaticLayout and SQLite. It contains no WebView or React Native shell. Build with PowerShell using ./native/build.ps1. The build uses the Gradle wrapper in android and produces q04ti-Shelf-Native.apk.
 
