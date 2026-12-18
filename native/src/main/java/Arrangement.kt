@@ -136,6 +136,9 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  positions to row
  }
+ val reveal=androidx.compose.animation.core.animateFloatAsState(
+ if(shelfLaunch.current?.ready==false)0f else 1f,
+ androidx.compose.animation.core.tween(lib.data.optInt("motionMs",310).coerceIn(0,180)),label="Shelf arrival")
  var homeRow by remember{mutableIntStateOf(0)}
  val height=if(expand)androidx.compose.ui.platform.LocalView.current.height else constraints.maxHeight
  fun move(){
@@ -157,7 +160,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  if(speed!=0f){scroller.scrollBy(speed);move()};delay(24)
  }}
  val latest by rememberUpdatedState(places)
- Box(Modifier.fillMaxWidth().then(if(expand)Modifier.height(((row+1)*213).dp).onGloballyPositioned{
+ Box(Modifier.fillMaxWidth().graphicsLayer{alpha=reveal.value}.then(if(expand)Modifier.height(((row+1)*213).dp).onGloballyPositioned{
  homeRow=(-it.positionInRoot().y/(213f*unit)).toInt().coerceAtLeast(0)
  } else Modifier.fillMaxHeight()).clip(RoundedCornerShape(11.dp)).pointerInput(editing,name,lib.data,books.map{it.id()}){
  val velocity=androidx.compose.ui.input.pointer.util.VelocityTracker()

@@ -1,0 +1,7 @@
+<resources>
+    <style name="ShelfTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#151515</item>
+        <item name="android:windowSplashScreenBackground">#151515</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

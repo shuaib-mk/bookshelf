@@ -65,3 +65,7 @@ The SQL restricts records to their owner. Each book, note, session and shelf lay
 | Devices | Android widget providers and timer notifications need physical-device checks. |
 | Services | Local conflict handling tested. No hosted service, Google identity provider setup, separate cloud asset storage or production AI backend. Companion recommendations use local rankings. Discussion requires browser LanguageModel support. |
 | Visuals | Eight original vector ornament families with 64 variations each. Furniture, fully modeled 3D rooms and exact motion parity remain open. |
+
+### Build from GitHub
+
+Open Actions → Signed Android APK → Run workflow on main. Download the signed-apk artifact from the completed run. The signing job runs separately from the build and checks the original certificate before uploading the APK. It uses SHELF_KEYSTORE_BASE64 and SHELF_RELEASE_PASSWORD. Anyone able to change repository workflows may be able to use these secrets. Only grant write access to trusted collaborators and tools.

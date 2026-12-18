@@ -1,0 +1,52 @@
+name: Signed Android APK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: ./android/gradlew -p native assembleRelease testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: native/build/outputs/apk/release/ShelfNative-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Sign and check production certificate
+        shell: bash
+        env:
+          STORE: ${{ secrets.SHELF_KEYSTORE_BASE64 }}
+          SHELF_RELEASE_PASSWORD: ${{ secrets.SHELF_RELEASE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          unset STORE
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias q04ti-shelf --ks-pass env:SHELF_RELEASE_PASSWORD --out q04ti-Shelf-release.apk ShelfNative-release-unsigned.apk
+          unset SHELF_RELEASE_PASSWORD
+          "$signer" verify --print-certs q04ti-Shelf-release.apk | grep -F 'Signer #1 certificate SHA-256 digest: a609873cb76d0e7a10b33ed3e8de5e8b37185cb8d9705f8b1ad168077ceb7a56'
+          sha256sum q04ti-Shelf-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-apk
+          path: q04ti-Shelf-release.apk
+          if-no-files-found: error

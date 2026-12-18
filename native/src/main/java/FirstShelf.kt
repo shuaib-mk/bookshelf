@@ -18,9 +18,11 @@ private val workers=Dispatchers.Default.limitedParallelism(2)
 private val writes=Dispatchers.IO.limitedParallelism(1)
 internal val shelfLaunch=staticCompositionLocalOf<FirstShelf?>{null}
 
-// The starting window remains in place until visible Pic nodes have applied their images.
+// Show the app immediately. Reveal the shelves together once visible faces are ready.
 // No delay on a cache hit. A stalled decoder must never trap the activity at startup.
 internal class FirstShelf(private val root:View,private val scope:CoroutineScope,private val art:BookArt){
+ var ready by mutableStateOf(true)
+ private set
  private val waiting=mutableSetOf<Any>()
  private val warm=mutableMapOf<Pair<JSONObject,String>,Deferred<Bitmap>>()
  private val folder=File(art.context.cacheDir,"shelf-faces-v1")
@@ -31,12 +33,13 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
 
  fun begin(lib:Library){
  if(lib.tab !in 0..1){first=false;shown.complete(Unit);return}
+ ready=false
  val home=lib.tab==0
  val name=if(home)lib.data.str("chosen") else ""
  val books=lib.books
  val screen=art.context.resources.configuration
  val rows=((screen.screenHeightDp-100)/213+1).coerceAtLeast(1)
- val width=screen.screenWidthDp-59f
+ val width=screen.screenWidthDp.coerceAtMost(1100)-59f
  val slots=lib.slots(name,books.filter{it.belongs(name)})
  val byId=books.associateBy{it.id()}
  fun preload(b:JSONObject,side:String){
@@ -56,8 +59,12 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  root.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
  override fun onPreDraw():Boolean{
  val now=SystemClock.uptimeMillis()
- if(deadline==0L)deadline=now+2200
- if(waiting.isNotEmpty()&&now<deadline){root.postInvalidateOnAnimation();return false}
+ if(deadline==0L){
+ deadline=now+2200
+ if(waiting.isNotEmpty())root.postInvalidateDelayed(2200)
+ }
+ if(waiting.isNotEmpty()&&now<deadline)return true
+ ready=true
  root.viewTreeObserver.removeOnPreDrawListener(this)
  first=false
  waiting.clear()

@@ -1,0 +1,5 @@
+<resources>
+    <style name="ShelfTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#151515</item>
+    </style>
+</resources>
