@@ -410,13 +410,11 @@ internal data class ShelfContact(val left:Float,val degrees:Float)
 internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,ShelfContact>{
  val result=mutableMapOf<String,ShelfContact>()
  val run=mutableListOf<Slot>()
- fun settle(){
- if(run.isEmpty())return
- val books=run.map{places.getValue(it.key)}
- val wall=edge-3f
- val last=books.last()
- if(last.x+last.width<wall){
- val start=books.first().let{it.x+it.width}
+ fun pack(group:List<Slot>,from:Float,to:Float,reverse:Boolean){
+ val ordered=if(reverse)group.asReversed() else group
+ val books=ordered.map{places.getValue(it.key)}
+ val wall=to
+ val start=from+books.first().width
  fun fits(angle:Float):Boolean{
  val sine=sin(angle)
  val cosine=cos(angle).coerceAtLeast(.00001f)
@@ -440,8 +438,26 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  val book=books[i]
  if(i>0)pivot+=book.width/cosine
  val left=pivot-book.width*(1f+cosine)*.5f
- result[run[i].key]=ShelfContact(left,low*57.29578f)
+ // Reflect the solved pivots, never the cover artwork or reading order.
+ val x=if(reverse)from+to-left-book.width else left
+ result[ordered[i].key]=ShelfContact(x,(if(reverse)-low else low)*57.29578f)
  }
+ }
+ fun settle(){
+ if(run.isEmpty())return
+ val first=places.getValue(run.first().key)
+ val last=places.getValue(run.last().key)
+ val wall=edge-3f
+ if(last.x+last.width<wall){
+ val row=((first.y+first.height)/213f).toInt()
+ if(row%3==2 && run.size>=6){
+ // A pair of outward-leaning groups starts at adjacent feet near the centre.
+ val split=run.size/2
+ val unoccupied=wall-last.x-last.width
+ val middle=places.getValue(run[split].key).x+unoccupied*.5f
+ pack(run.subList(0,split),first.x,middle-.4f,true)
+ pack(run.subList(split,run.size),middle+.4f,wall,false)
+ }else pack(run,first.x,wall,row%3==1)
  }
  run.clear()
  }

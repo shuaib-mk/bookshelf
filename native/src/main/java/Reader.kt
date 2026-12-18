@@ -21,6 +21,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Rect
 import org.json.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlin.math.*
 
 import androidx.compose.ui.input.pointer.*
@@ -34,7 +36,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 
-internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0){
+internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0,val partial:Boolean=false){
  // The page stays full bleed. Keep the type measure readable across window sizes.
  val pad=((w-(point*34+40)*density).coerceAtLeast(0f)/2+margin*density).toInt()
  val ink=if(night)0xffe6e6e6.toInt() else 0xff202020.toInt()
@@ -102,7 +104,7 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  c.translate(pad.toFloat(),24*density-y)
  c.clipRect(0,y,w,end);block.draw(c);c.restore()
  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=font;textSize=density*13;color=ink;alpha=150;textAlign=Paint.Align.CENTER}
- c.drawText("${i+1}   /   ${lines.size}",w/2f,h-density*19,p)
+ c.drawText(if(partial)"${i+1}" else "${i+1}   /   ${lines.size}",w/2f,h-density*19,p)
  val map=ink(i)
  map.draw(c,marks?.objects().orEmpty(),night)
  if(folds?.strings()?.any{(it.toIntOrNull()?:-1) in map.start until map.end}==true){
@@ -155,6 +157,16 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  }
 }
 
+// Preserve the original offsets, complete paragraphs and the complete contents
+// search range. Only the footer waits for the final page count.
+internal fun openingPrefix(text:String,offset:Int):String {
+ if(offset !in text.indices)return text
+ val end=maxOf(83000L,offset.toLong()+32000)
+ if(end+16000>=text.length)return text
+ val boundary=text.indexOf('\n',end.toInt())
+ return if(boundary<0)text else text.substring(0,boundary+1)
+}
+
 internal data class ReaderLoad(val id:String,val source:String,val archive:Int,val config:List<Any>,val work:Deferred<Pair<String,Pages>?>)
 
 @Composable internal fun PrepareReader(b:JSONObject,settings:JSONObject,bridge:ReadingMotion){
@@ -176,14 +188,19 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val night=settings.optBoolean("nightPaper")
  val load=ReaderLoad(b.id(),custom,id,listOf(w,h,point,gap,pad,night),scope.async(Dispatchers.Default){
  try{
+ val began=android.os.SystemClock.elapsedRealtime()
  val body=custom.ifBlank{art.context.assets.open("books/$id.txt").bufferedReader().use{bookParagraphs(it.readText())}}
  ensureActive()
  val start=if(custom.isBlank())editionStart(body,b.optInt("archiveStart"),id) else b.optInt("proseStart")
- val layout=Pages(w,h,body,art.font,density.density,point,gap,pad,night,start,b.id().hashCode())
+ val offset=if(b.isNull("paperOffset")&&b.optInt("paperIndex")>0)body.length else maxOf(start,b.optInt("paperOffset"))
+ val prefix=openingPrefix(body,offset)
+ val loaded=android.os.SystemClock.elapsedRealtime()
+ val layout=Pages(w,h,prefix,art.font,density.density,point,gap,pad,night,start,b.id().hashCode(),prefix.length<body.length)
  ensureActive()
  layout.refresh(b,settings.str("paperStock").takeIf{it in PaperStock.types}?:"Classic",settings.optInt("paperStrength",80).coerceIn(0,100))
  val i=layout.resumeIndex(b)
  for(n in max(0,i-2)..i){ensureActive();layout.at(n).prepareToDraw()}
+ android.util.Log.d("ShelfTiming","sourceMs="+(loaded-began)+" firstPagesMs="+(android.os.SystemClock.elapsedRealtime()-loaded)+" partial="+layout.partial)
  body to layout
  }catch(e:CancellationException){throw e}catch(e:Exception){null}
  })
@@ -291,15 +308,23 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
  if(text.isEmpty())return@BoxWithConstraints
+ val canSwap=remember{mutableStateOf(false)}
+ val currentBook=rememberUpdatedState(b)
  val pages by produceState<Pages?>(null,w,h,text,size,spacing,margins,dark){
  if(tools)delay(90)
  if(!ready&&warm?.config==listOf(w,h,size,spacing,margins,dark)){
  val prepared=warm.work.await()?.second
- if(prepared!=null){value=prepared;return@produceState}
+ if(prepared!=null){
+ value=prepared
+ if(!prepared.partial)return@produceState
+ // Let the cover start before laying out the rest of the book.
+ withFrameNanos{}
  }
+ }
+ android.util.Log.d("ShelfTiming","Reflow, opening preview="+(value?.partial==true))
  val initialStock=stock;val initialStrength=strength
- val warmOpening=!ready && ms>0
- value=withContext(Dispatchers.Default){
+ val warmOpening=value==null && !ready && ms>0
+ val complete=withContext(Dispatchers.Default){
  val result=Pages(w,h,text,art.font,density,size,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode())
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
@@ -310,6 +335,13 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  result
  }
+ if(value?.partial==true){
+ snapshotFlow{canSwap.value}.first{it}
+ val page=complete.resumeIndex(currentBook.value)
+ withContext(Dispatchers.Default){complete.at(page).prepareToDraw()}
+ snapshotFlow{canSwap.value}.first{it}
+ }
+ value=complete
  }
  val layout=pages
  if(layout==null){
@@ -322,7 +354,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  remember(layout,stock,strength,b.optJSONArray("marks"),b.optJSONArray("folds"),wearOf(b)){
  layout.refresh(b,stock,strength)
  }
- var wide by remember(layout){mutableStateOf(false)}
+ var wide by remember(b.id()){mutableStateOf(false)}
  var progress by remember(layout){mutableFloatStateOf(0f)}
  LaunchedEffect(layout,i,opened,wide,stock,strength,b.optJSONArray("marks"),b.optJSONArray("folds")){
  if(opened){
@@ -345,6 +377,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val scope=rememberCoroutineScope()
  val latest by rememberUpdatedState(b)
  val liveLayout by rememberUpdatedState(layout)
+ LaunchedEffect(layout){
+ snapshotFlow{opened&&!leaving&&!busy&&progress==0f&&!writing&&desk.isBlank()}.collect{canSwap.value=it}
+ }
 
  val section=remember(mapping){text.substring(mapping.start.coerceIn(0,text.length),mapping.end.coerceIn(0,text.length))}
  val related by produceState(emptyList<Passage>(),section,entries){
@@ -375,12 +410,12 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  i=n
  val offset=layout.block.getLineStart(layout.lines[n])
  val visits=(latest.optJSONArray("visitedOffsets")?.strings().orEmpty()+offset.toString()).takeLast(100)
- lib.update((if(turn)latest.recordReadingDay() else latest).with("progressText" to (n+1.0)/layout.lines.size,"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
+ lib.update((if(turn)latest.recordReadingDay() else latest).with("progressText" to (if(layout.partial)layout.ink(n).end.toDouble()/text.length else (n+1.0)/layout.lines.size),"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
  }
 
  fun settle(commit:Boolean){
  if(busy)return
- if(i+dir !in layout.lines.indices){progress=0f;if(commit&&dir==1)desk="Last page";return}
+ if(i+dir !in layout.lines.indices){progress=0f;if(commit&&dir==1&&!layout.partial)desk="Last page";return}
  busy=true
  val start=progress;val tilt=angle
  scope.launch{
@@ -499,7 +534,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  Action("Open spread"){dismissSettings();wide=true}
  Action("Fan pages"){dismissSettings();desk="Fan"}
  Action("Slip"){dismissSettings();desk="Slip"}
- if(i==layout.lines.lastIndex)Action("Finish"){dismissSettings();desk="Last page"}
+ if(!layout.partial&&i==layout.lines.lastIndex)Action("Finish"){dismissSettings();desk="Last page"}
  }
  Hint("Hold the page edge to fan pages. Pull a margin mark for related notes.")
  val folds=b.optJSONArray("folds")?.strings().orEmpty().mapNotNull{it.toIntOrNull()}
@@ -516,7 +551,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
 
- if(layout.lines.size>1){
+ if(layout.partial)Hint("Calculating page count...") else if(layout.lines.size>1){
  var target by remember(layout,i){mutableFloatStateOf(i.toFloat())}
  Hint("Page "+(target.roundToInt()+1)+" of "+layout.lines.size)
  Slider(target,{target=it},valueRange=0f..layout.lines.lastIndex.toFloat(),onValueChangeFinished={

@@ -70,7 +70,7 @@ internal fun printLayout(text:String,base:TextPaint,width:Int,breaks:MutableList
  offset+=line.length+1
  }
  if(headings.isEmpty()&&rows.isEmpty())return String(chars)
- val result=SpannableString(String(chars))
+ val result=SpannableStringBuilder(String(chars))
  for(r in headings){
  result.setSpan(AlignmentSpan.Standard(Layout.Alignment.ALIGN_CENTER),r.first,r.last+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
  }

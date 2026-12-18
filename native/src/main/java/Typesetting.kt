@@ -57,7 +57,6 @@ internal fun archiveProse(raw:String):ArchiveProse{
 }
 
 // Retain the character indices used by highlights, folds, page history and notes.
-private val paragraphGap=Regex("""\n(?:[ \t\r]*\n)+""")
 internal fun bookParagraphs(text:String):String{
  if(!text.contains("\n\n")&&!text.contains("\n \n")&&!text.contains("\n\r\n"))return text
  val chars=text.toCharArray()
@@ -67,17 +66,30 @@ internal fun bookParagraphs(text:String):String{
  (chars[i+1].isLowerCase() || chars[i+1].isDigit()) && text.regionMatches(start,"Project Gutenberg",0,17,true).not()) chars[i]=' '
  start=i+1
  }
- return paragraphGap.replace(String(chars)){gap->
- val i=gap.range.first
- val size=gap.value.length
- val prose=i>0 && (text[i-1] in ".!?…”’\"'" || i-text.lastIndexOf('\n',i-1)>65)
- when{
- gap.value.count{it=='\n'}>2 -> "\u2060".repeat(size-2)+"\n\n"
- prose -> "\u2060".repeat(size-2)+"\n\u2003"
- else -> "\u2060".repeat(size-1)+"\n"
+ // Rewrite separators in place without allocating a regex match per paragraph.
+ var cursor=0
+ while(cursor<chars.size){
+ val i=cursor++
+ if(chars[i]!='\n')continue
+ var j=cursor
+ var last=i
+ var count=1
+ while(j<chars.size){
+ when(chars[j]){
+ '\n'->{last=j;count++}
+ ' ','\t','\r'->Unit
+ else->break
  }
-}
-
+ j++
+ }
+ if(last==i)continue
+ val prose=i>0 && (text[i-1] in ".!?…”’\"'" || i-text.lastIndexOf('\n',i-1)>65)
+ chars.fill('\u2060',i,last)
+ if(count>2||prose)chars[last-1]='\n'
+ if(count==2&&prose)chars[last]='\u2003'
+ cursor=last+1
+ }
+ return String(chars)
 }
 
 internal fun editionStart(text:String,offset:Int,id:Int):Int{

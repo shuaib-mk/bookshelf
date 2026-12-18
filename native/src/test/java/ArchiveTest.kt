@@ -35,6 +35,8 @@ class ArchiveTest {
  @Test fun reflow(){
  val prose=archiveProse("Google\n\nThis is a digital copy of a book\n\nINTRODUCTION.\n\nFirst sen- \ntence\n\ncontinues here.\n\nNext paragraph.")
  assertEquals("INTRODUCTION.\n\nFirst sentence continues here.\n\u2003Next paragraph.",prose.body.substring(prose.start))
+ assertEquals("Title\u2060\u2060\nBody",bookParagraphs("Title\n \nBody"))
+ assertEquals("Text.\u2060\n\nNext",bookParagraphs("Text.\n\n\nNext"))
  assertEquals("One.\n\u2003Two.",bookParagraphs("One.\n\nTwo."))
  }
  @Test fun files(){

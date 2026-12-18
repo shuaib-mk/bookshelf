@@ -5,6 +5,17 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun openingIncludesResumeAndCompleteParagraphs(){
+ val body="A sentence.\n".repeat(25000)
+ for(pos in listOf(0,10000,140000)){
+ val prefix=openingPrefix(body,pos)
+ assertTrue(prefix.length>=pos+32000 && prefix.length<body.length)
+ assertTrue(prefix.endsWith("\n") && body.startsWith(prefix))
+ }
+ assertSame(body,openingPrefix(body,body.length-1))
+ assertSame(body,openingPrefix(body,-1))
+ }
+
  @Test fun contactReachesWallWithoutOverlap(){
  val row=listOf(Slot("a",listOf("a")),Slot("b",listOf("b")))
  val places=mapOf("a" to Place(20f,0f,30f,165f),"b" to Place(51f,38f,25f,127f))
@@ -19,6 +30,19 @@ class MemoryTest {
  assertEquals(157f,maxOf(first+165*s,second+127*s),.001f)
  assertEquals(25f,(second-first)*c,.001f)
  assertTrue(angle>.3f)
+ }
+
+ @Test fun mirroredAndSplitRowsKeepOrder(){
+ val slots=(0..5).map{Slot("b$it",listOf("$it"))}
+ fun row(n:Int)=restingContacts(slots,slots.mapIndexed{i,b->b.key to Place(22f+i*21,44f+n*213,20f,150f)}.toMap(),190f)
+ val left=row(1)
+ val first=left.getValue("b0")
+ val angle=-first.degrees*.017453293f
+ assertTrue(angle>0)
+ assertEquals(22f,first.left+10*(1-kotlin.math.cos(angle))-150*kotlin.math.sin(angle),.002f)
+ val split=row(2)
+ assertTrue(split.getValue("b2").degrees<0 && split.getValue("b3").degrees>0)
+ for(contacts in listOf(left,split))assertTrue(slots.map{contacts.getValue(it.key).left}.zipWithNext().all{it.first<it.second})
  }
 
  @Test fun shelfContact(){

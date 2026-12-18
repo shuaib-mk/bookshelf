@@ -219,7 +219,7 @@ fun Library.flip(b:JSONObject){
  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
  Column(Modifier.weight(1f)){
  Text("Lean books")
- Hint("All shelves · Turn off to keep books upright")
+ Hint("Turn off to keep all shelves upright")
  }
  Switch(lib.data.optBoolean("leanBooks",true),{lib.save(lib.data.with("leanBooks" to it))})
  }
