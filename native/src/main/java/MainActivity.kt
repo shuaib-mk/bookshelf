@@ -78,6 +78,11 @@ class MainActivity:ComponentActivity(){
  Surface(onClick=click,color=Color(0xff252525),border=BorderStroke(1.dp,Color(0xff383838)),shape=RoundedCornerShape(12.dp)){Text(label,Modifier.padding(10.dp,10.dp),fontWeight=FontWeight.Medium,fontSize=13.sp)}
 }
 private val coverWorkers=Dispatchers.Default.limitedParallelism(2)
+// Coordinates follow their parent during scrolling. Resolve bounds only for a flight.
+private class CoverPosition {
+ var node:LayoutCoordinates?=null
+ fun bounds()=node?.takeIf{it.isAttached}?.boundsInRoot()
+}
 @Composable fun Pic(b:JSONObject,spine:Boolean,mod:Modifier,open:(Rect)->Unit){
  val art=artLocal.current
  val launch=shelfLaunch.current
@@ -90,12 +95,12 @@ private val coverWorkers=Dispatchers.Default.limitedParallelism(2)
  Box(mod.awaitShelfImage(launch))
  return
  }
- var rect by remember{mutableStateOf(Rect.Zero)}
+ val position=remember{CoverPosition()}
  val lamp=lampLocal.current
  val moving=movingCover.current
  val angle=sourceLean.current
  val pose=poseLocal.current
- Image(bitmap,b.str("title"),mod.onGloballyPositioned{rect=it.boundsInRoot()}.graphicsLayer{alpha=if(moving!=null&&moving==rect)0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(moving!=null&&moving==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -119,7 +124,7 @@ private val coverWorkers=Dispatchers.Default.limitedParallelism(2)
  c.drawRect(0f,0f,size.width,size.height,paint)
  }
  }
- }.clickable{pose.angle=angle;open(rect);pose.angle=0f},contentScale=ContentScale.FillBounds)
+ }.clickable{position.bounds()?.let{rect->pose.angle=angle;open(rect);pose.angle=0f}},contentScale=ContentScale.FillBounds)
 }
 @Composable fun ShelfApp(lib:Library){
  var explore by remember{mutableStateOf("")}

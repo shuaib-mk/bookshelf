@@ -216,6 +216,13 @@ fun Library.flip(b:JSONObject){
 
 
 @Composable internal fun ShelfStudio(lib:Library){
+ Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+ Column(Modifier.weight(1f)){
+ Text("Lean books")
+ Hint("All shelves · Turn off to keep books upright")
+ }
+ Switch(lib.data.optBoolean("leanBooks",true),{lib.save(lib.data.with("leanBooks" to it))})
+ }
  var target by remember{mutableStateOf("")}
  val options=(states+lib.collections()).distinct()
  val label="Default Â· all shelves"

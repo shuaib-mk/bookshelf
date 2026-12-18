@@ -188,8 +188,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  // Keep a row above and below the viewport ready. During rearrangement every slot
  // stays mounted so a drag can cross the viewport without losing its animation.
  val libraryRow by remember(scroller,unit){derivedStateOf{(scroller.value/(213f*unit)).toInt()}}
- val firstVisible=if(expand)homeRow else libraryRow
- val visible=if(editing||row<3)0..row else
+ val firstVisible=if(editing||row<6)0 else if(expand)homeRow else libraryRow
+ val visible=if(editing||row<6)0..row else
  (firstVisible-1).coerceIn(0,row)..(firstVisible+1+kotlin.math.ceil(height/(213f*unit)).toInt()).coerceAtMost(row)
  // Static rows are reusable GPU layers. Editing and history retain a continuous
  // coordinate space because items must be able to move between rows.
@@ -202,7 +202,10 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val lit by animateFloatAsState(if(scene.optBoolean("deskLamp"))1f else 0f,tween(460),label="Lamp")
  val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current!=null)items.firstOrNull{lib.selected in it.ids}?.key else null
  val gap=places[source]
- val tips=remember(items,places,max){restingAngles(items,places,max)}
+ val physics=scene.optBoolean("leanBooks",true)
+ val contacts=remember(items,places,max,physics,editing){
+ if(physics&&!editing)restingContacts(items,places,max) else emptyMap()
+ }
  val groups=if(layered)visible else 0..0
  for(group in groups)key(group){
  val baseY=group*213f
@@ -216,16 +219,17 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  if(((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
  key(slot.key){
  val held=grabbed==slot.key
- val left by animateFloatAsState(r.x,spring(.85f,270f),label="Shelf column")
+ val contact=contacts[slot.key]
+ val left by animateFloatAsState(contact?.left?:r.x,spring(.85f,270f),label="Shelf column")
  val top by animateFloatAsState(r.y,spring(.91f,245f),label="Shelf row")
  val initial=base[slot.key]?:r
  val sameLevel=gap!=null&&abs(gap.y+gap.height-r.y-r.height)<3f
 
  val weight=(r.width/31f).coerceIn(.68f,1.55f)
- val normalTilt=tips[slot.key]?:0f
+ val normalTilt=contact?.degrees?:0f
  val tilt=when{
- slot.ids.size!=1||slot.face||held->0f
- !sameLevel||gap==null||source==slot.key->if(editing)0f else normalTilt
+ !physics||slot.ids.size!=1||slot.face||held->0f
+ !sameLevel||source==slot.key->normalTilt
  else->{
  val leftOfGap=r.x<gap.x
  val distance=if(leftOfGap)gap.x-r.x-r.width else r.x-gap.x-gap.width
@@ -250,7 +254,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  bounce.animateTo(0f,spring(.34f,355f/weight))
  }
  }
- if(slot.ids.isNotEmpty()){
+ if(physics&&slot.ids.isNotEmpty()){
  val speed=(if(distance<0f)-1 else 1)*min(60f,42f*strength)
  kick.snapTo(0f)
  kick.animateTo(0f,spring(.28f,240f/weight),initialVelocity=speed)
@@ -258,7 +262,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
- val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else (left*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift)*density
+ val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else (left*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.035f).coerceIn(-6f,6f) else kick.value
  scaleX=1f+.055f*lift
  scaleY=scaleX*pressure
@@ -396,24 +400,63 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  }
 }
 
-// Propagate contact backwards along each continuous row. A stack or object
-// blocks the load, and only the travel below the shorter neighbour is shared.
-internal fun restingAngles(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,Float>{
- val result=mutableMapOf<String,Float>()
- var neighbour:Place?=null
- var slope=0f
- for(slot in items.asReversed()){
- val p=places.getValue(slot.key)
- val right=neighbour?.takeIf{abs(it.y+it.height-p.y-p.height)<2}
- val gap=((right?.x?:edge-3f)-p.x-p.width).coerceAtLeast(0f)
- slope=when{
- slot.face||slot.ids.size!=1->0f
- right==null->min(19f,gap)/p.height
- slope<=0f->0f
- else->min(.13f,slope*.94f+max(0f,gap-.8f)/min(p.height,right.height))
+
+internal data class ShelfContact(val left:Float,val degrees:Float)
+
+// The lower right corner of each binding rests on the board. For parallel
+// spines the distance between pivots projected onto the cover normal is
+// exactly the thickness of the next binding. Test every top corner against
+// the wall, including tall volumes behind a short final book.
+internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,ShelfContact>{
+ val result=mutableMapOf<String,ShelfContact>()
+ val run=mutableListOf<Slot>()
+ fun settle(){
+ if(run.isEmpty())return
+ val books=run.map{places.getValue(it.key)}
+ val wall=edge-3f
+ val last=books.last()
+ if(last.x+last.width<wall){
+ val start=books.first().let{it.x+it.width}
+ fun fits(angle:Float):Boolean{
+ val sine=sin(angle)
+ val cosine=cos(angle).coerceAtLeast(.00001f)
+ var pivot=start
+ for(i in books.indices){
+ val book=books[i]
+ if(i>0)pivot+=book.width/cosine
+ if(pivot+book.height*sine>wall)return false
  }
- result[slot.key]=atan(slope)*57.29578f
- neighbour=p
+ return true
  }
+ var low=0f
+ var high=(PI/2).toFloat()
+ repeat(22){
+ val mid=(low+high)*.5f
+ if(fits(mid))low=mid else high=mid
+ }
+ val cosine=cos(low).coerceAtLeast(.00001f)
+ var pivot=start
+ for(i in books.indices){
+ val book=books[i]
+ if(i>0)pivot+=book.width/cosine
+ val left=pivot-book.width*(1f+cosine)*.5f
+ result[run[i].key]=ShelfContact(left,low*57.29578f)
+ }
+ }
+ run.clear()
+ }
+ var floor=Float.NaN
+ for(slot in items){
+ val book=places.getValue(slot.key)
+ if(abs(book.y+book.height-floor)>2f)settle()
+ floor=book.y+book.height
+ if(slot.face||slot.ids.size!=1)run.clear() else run.add(slot)
+ }
+ settle()
  return result
+}
+
+internal fun restingAngles(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,Float>{
+ val contacts=restingContacts(items,places,edge)
+ return items.associate{it.key to (contacts[it.key]?.degrees?:0f)}
 }

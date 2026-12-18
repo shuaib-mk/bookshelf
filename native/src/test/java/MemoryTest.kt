@@ -5,6 +5,22 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun contactReachesWallWithoutOverlap(){
+ val row=listOf(Slot("a",listOf("a")),Slot("b",listOf("b")))
+ val places=mapOf("a" to Place(20f,0f,30f,165f),"b" to Place(51f,38f,25f,127f))
+ val contacts=restingContacts(row,places,160f)
+ val a=contacts.getValue("a")
+ val b=contacts.getValue("b")
+ val angle=a.degrees*.017453293f
+ val c=kotlin.math.cos(angle)
+ val s=kotlin.math.sin(angle)
+ val first=a.left+15*(1+c)
+ val second=b.left+12.5f*(1+c)
+ assertEquals(157f,maxOf(first+165*s,second+127*s),.001f)
+ assertEquals(25f,(second-first)*c,.001f)
+ assertTrue(angle>.3f)
+ }
+
  @Test fun shelfContact(){
  val row=listOf(Slot("a",listOf("a")),Slot("v",decor="studio:lamp"),Slot("b",listOf("b")),Slot("c",listOf("c")))
  val places=row.mapIndexed{i,s->s.key to Place(i*21f,0f,20f,150f)}.toMap()

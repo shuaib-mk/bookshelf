@@ -29,11 +29,11 @@ import androidx.activity.compose.LocalActivity
 
 internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevation:Float=0f,val lux:Float=-1f,val ready:Boolean=false)
 
-@Composable internal fun rememberLamp(active:Boolean):State<Lamp>{
+@Composable internal fun rememberLamp(active:Boolean,reportLux:Boolean=false):State<Lamp>{
  val ctx=LocalContext.current
  val state=remember{mutableStateOf(Lamp())}
  val lifecycle=(LocalActivity.current as androidx.activity.ComponentActivity).lifecycle
- DisposableEffect(active,lifecycle){
+ DisposableEffect(active,lifecycle,reportLux){
  val sensors=ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
  val listener=object:SensorEventListener{
  override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int){}
@@ -44,7 +44,8 @@ internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevatio
  }else{
  old.orient(event.values[0],event.values[2])
  }
- if(next.ready!=old.ready||next.lux!=old.lux||abs(next.tilt-old.tilt)>.004f||abs(next.elevation-old.elevation)>.006f)state.value=next
+ // Keep lux readouts current without redrawing the shelf for sub-pixel changes.
+ if(next.ready!=old.ready||(reportLux&&next.lux!=old.lux)||(old.lux<0f&&next.lux>=0f)||abs(next.brightness-old.brightness)>.002f||abs(next.tilt-old.tilt)>.004f||abs(next.elevation-old.elevation)>.006f)state.value=next
  }
  }
  val observer=LifecycleEventObserver{_,e->
@@ -63,7 +64,7 @@ internal val lampLocal=staticCompositionLocalOf<State<Lamp>>{mutableStateOf(Lamp
 
 
 @Composable internal fun LightStatus(){
- val lamp by rememberLamp(true)
+ val lamp by rememberLamp(true,reportLux=true)
  val level=if(lamp.lux>=0f)"${lamp.lux.roundToInt()} lux" else "No lux reading"
  Hint(if(lamp.ready)"$level   ·   Tilt ${(lamp.tilt*100).roundToInt()}%   ·   Pitch ${(lamp.elevation*100).roundToInt()}%" else "Waiting for tilt sensor")
  Canvas(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xff3c3022))){
