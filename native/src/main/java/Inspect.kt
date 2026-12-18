@@ -1,0 +1,196 @@
+package app.q04ti.shelf.compose
+import androidx.activity.compose.*
+import androidx.compose.ui.semantics.*
+import androidx.activity.*
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import org.json.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,side:Boolean,startLean:Float,directRead:Boolean,progress:Animatable<Float,AnimationVector1D>,close:()->Unit,panel:(String)->Unit){
+ val art=artLocal.current
+ val bridge=readingMotion.current
+ val lighting=lampLocal.current
+ var draft by remember(b.id()){mutableStateOf<JSONObject?>(null)}
+ val split by animateFloatAsState(if(draft!=null)1f else 0f,spring(.82f,132f),label="Binding")
+ BackHandler(draft!=null){draft=null}
+ // Updating the reading position must not rebuild the hidden 3D model on every turn.
+ val frozen=remember(bridge){derivedStateOf{bridge.open>=1f}}
+ val sample=draft?:if(frozen.value)prepared.first else b
+ val vol by produceState(prepared.second,sample,prepared){
+ value=if(prepared.first===sample)prepared.second else withContext(Dispatchers.Default){
+ Volume(art,sample).also{v->
+ v.front.prepareToDraw();v.spine.prepareToDraw();v.back.prepareToDraw()
+ }
+ }
+ }
+ val turn=remember{Animatable(42f)}
+ val scope=rememberCoroutineScope()
+ var momentum by remember{mutableStateOf<Job?>(null)}
+ var drag by remember{mutableFloatStateOf(0f)}
+ var pitch by remember{mutableFloatStateOf(-2.4f)}
+ var zoom by remember{mutableFloatStateOf(1f)}
+ fun rotate(to:Float){
+ momentum?.cancel()
+ momentum=scope.launch{
+ val now=turn.value+drag
+ val oldPitch=pitch;val oldZoom=zoom
+ val target=to+360*round((now-to)/360)
+ drag=0f
+ turn.snapTo(now)
+ turn.animateTo(target,tween(430)){
+ val u=if(abs(target-now)<.01f)1f else ((value-now)/(target-now)).coerceIn(0f,1f)
+ pitch=oldPitch*(1-u);zoom=1f+(oldZoom-1f)*(1-u)
+ }
+ }
+ }
+ BoxWithConstraints(Modifier.fillMaxSize().drawWithCache{
+ val light=Brush.radialGradient(listOf(Color(0xff444444),Color(0xff282828),Color(0xff111111)),center=androidx.compose.ui.geometry.Offset(size.width*.5f,size.height*.31f),radius=size.height*.59f)
+ val fade=Brush.verticalGradient(listOf(Color(0x99000000),Color.Transparent),endY=size.height*.062f)
+ onDrawBehind{
+ val opacity=(progress.value*1.8f).coerceIn(0f,1f)
+ drawRect(light,alpha=opacity)
+ drawRect(fade,alpha=opacity)
+ }
+ }.pointerInput(Unit){detectTapGestures(onDoubleTap={rotate(if(cos((turn.value+drag)*PI/180)>0)180f else 0f)})}.pointerInput(vol){
+ val tracker=androidx.compose.ui.input.pointer.util.VelocityTracker()
+ val initialPass=androidx.compose.ui.input.pointer.PointerEventPass.Initial
+ awaitEachGesture{
+ val down=awaitFirstDown(requireUnconsumed=false,pass=initialPass)
+ momentum?.cancel()
+ tracker.resetTracking()
+ tracker.addPosition(down.uptimeMillis,down.position)
+ var pinched=false
+ var moved=false
+ var lastMovement=down.uptimeMillis
+ var released=lastMovement
+ do{
+ val event=awaitPointerEvent(initialPass)
+ if(event.changes.size>1)pinched=true
+ val pt=event.changes.first()
+ if((pt.position-down.position).getDistance()>viewConfiguration.touchSlop)moved=true
+ if(pt.pressed){
+ tracker.addPosition(pt.uptimeMillis,pt.position)
+ lastMovement=pt.uptimeMillis
+ }else released=pt.uptimeMillis
+ }while(event.changes.any{it.pressed})
+ if(down.position.y<size.height*.66f&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
+ val v=tracker.calculateVelocity()
+ val mass=(vol.depth/104f).coerceIn(.65f,1.5f)
+ val vx=(v.x/density*.72f).coerceIn(-920f,920f)
+ val vy=(-v.y/density*.38f).coerceIn(-280f,280f)
+ if(abs(vx)+abs(vy)>48f)momentum=scope.launch{
+ val initial=drag;val tilt=pitch
+ val k=5.6f/mass
+ animate(0f,1f,animationSpec=tween((920*mass).toInt(),easing=LinearEasing)){f,_->
+ val time=f*.92f*mass
+ drag=initial+vx*(1-exp(-k*time))/k
+ pitch=(tilt+vy*(1-exp(-9f*time))/9f).coerceIn(-85f,85f)
+ }
+ }
+ }
+ }
+ }.pointerInput(Unit){detectTransformGestures{point,pan,z,_->
+ if(point.y>=size.height*.66f)return@detectTransformGestures
+ if(draft==null&&z>1f&&zoom*z>1.38f&&progress.value>.98f&&!directRead){draft=b;rotate(49f)}
+ else if(draft==null)zoom=(zoom*z).coerceIn(.55f,1.65f)
+ else if(z<.92f){draft=null;rotate(42f)}
+ drag+=pan.x/density*.72f;pitch=(pitch-pan.y/density*.52f).coerceIn(-85f,85f)
+ }}){
+ val landscape=maxWidth>=560.dp && maxWidth>maxHeight*1.1f
+ Canvas(Modifier.fillMaxSize()){
+ val t=progress.value
+ val c=drawContext.canvas.nativeCanvas
+ val w=size.width
+ val push=bridge.push
+ val h=min(size.height*(if(landscape).73f-.352f*push else .378f),w*.83f)
+ val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*t
+ val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*t
+ val flat=bridge.flatten
+ val sideAngle=(turn.value+drag)*(1-flat)*PI/180.0
+ val footprint=(abs(cos(sideAngle))+.30*abs(sin(sideAngle))).toFloat()
+ val radius=min(w,h*1.3f)*.19f*t*zoom.coerceIn(.75f,1.2f)*(1-bridge.open)*(.42f+.58f*footprint)
+ if(radius>1f){
+ c.save()
+ c.translate(x+w*(.02f-lighting.value.tilt*.09f)*t,y+h*(.492f+.05f*lighting.value.elevation)*t)
+ c.scale(1f,.16f)
+ val shadow=android.graphics.Paint().apply{
+ shader=android.graphics.RadialGradient(0f,0f,radius,0xb0000000.toInt(),0,android.graphics.Shader.TileMode.CLAMP)
+ alpha=(255*t).toInt()
+ }
+ c.drawCircle(0f,0f,radius,shadow)
+ c.restore()
+ }
+ c.save();c.translate(x-w/2,y-h/2)
+ val initial=if(side)vol.spine else vol.front
+ val base=min(w/680f,h/930f)
+ if(startLean!=0f)c.rotate(startLean*(1-t),w/2,(h+origin.height)/2)
+ val stacked=side&&origin.width>origin.height
+ if(stacked)c.rotate(90f*(1-t),w/2,h/2)
+ val sx=(if(stacked)origin.height else origin.width)/(base*(if(side)vol.depth else initial.width.toFloat()))
+ val sy=(if(stacked)origin.width else origin.height)/(base*720f)
+ c.translate(w/2,h/2);c.scale(sx+(1-sx)*t,sy+(1-sy)*t);c.translate(-w/2,-h/2)
+ val start=if(side)90f else 0f
+ val target=if(bridge.ending)180f else if(directRead)20f else turn.value+drag
+ val nearest=start+360*round((target-start)/360)
+ val yaw=nearest+(target-nearest)*t
+ val face=if(bridge.ending)yaw else yaw+(360f*round(yaw/360f)-yaw)*flat
+ val lens=1+(w/(480*base)-1)*bridge.push
+ vol.lighting=lighting.value
+ vol.separation=split.coerceIn(0f,1f)*t
+ if(bridge.open==0f)vol.draw(c,w,h,face,pitch*t*(1-flat)+split*8,(1+(zoom-1)*t*(1-flat))*lens*(1-.29f*split),t*(1-flat))
+ c.restore()
+ }
+ if(!directRead){
+ TextButton({if(draft==null){draft=b;rotate(49f)}else draft=null},Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end=14.dp).graphicsLayer{alpha=progress.value*(1-bridge.flatten)}){Text(if(draft==null)"Binding" else "Cancel",color=Color.White)}
+ IconButton({if(draft!=null)draft=null else close()},Modifier.semantics{contentDescription="Close book"}.statusBarsPadding().align(Alignment.TopStart).padding(start=16.dp).graphicsLayer{alpha=if(directRead)0f else ((progress.value-.55f)/.45f).coerceIn(0f,1f)*(1-bridge.flatten)}){
+ Canvas(Modifier.size(12.dp)){drawLine(Color.White,androidx.compose.ui.geometry.Offset.Zero,androidx.compose.ui.geometry.Offset(size.width,size.height),1.25.dp.toPx());drawLine(Color.White,androidx.compose.ui.geometry.Offset(size.width,0f),androidx.compose.ui.geometry.Offset(0f,size.height),1.25.dp.toPx())}
+ }
+ BoxWithConstraints(Modifier.align(if(landscape)Alignment.CenterEnd else Alignment.BottomCenter)
+ .then(if(landscape)Modifier.fillMaxWidth(.5f).statusBarsPadding().padding(top=44.dp) else Modifier.widthIn(max=560.dp).fillMaxWidth()).navigationBarsPadding()){
+ val compact=maxWidth<350.dp
+ val lower=if(landscape)0.dp else (maxHeight*.065f).coerceIn(6.dp,60.dp)
+ Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=19.dp,end=19.dp,bottom=lower).graphicsLayer{alpha=if(directRead)0f else ((progress.value-.55f)/.45f).coerceIn(0f,1f)*(1-bridge.flatten)},horizontalAlignment=Alignment.CenterHorizontally){
+ if(draft!=null){
+ BindingBench(draft!!,{draft=it},{lib.update(draft!!);draft=null;rotate(42f)})
+ }else{
+ Text(b.str("title"),fontSize=24.sp,lineHeight=28.sp,fontWeight=FontWeight.SemiBold,fontFamily=serif,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+ Spacer(Modifier.height(7.dp))
+ Text(b.str("author"),color=Color(0xffededed),fontSize=14.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+ Spacer(Modifier.height(15.dp))
+ Row(Modifier.fillMaxWidth(.78f)){listOf("Front","Spine","Back").forEachIndexed{i,s->
+ Box(Modifier.weight(1f).height(44.dp).clickable{rotate(i*90f)},contentAlignment=Alignment.Center){Text(s,color=Color(0xffaaaaaa),fontWeight=FontWeight.Medium,fontSize=13.sp)}
+ }}
+ HorizontalDivider(Modifier.fillMaxWidth(.78f),color=Color(0xff303030),thickness=.7.dp)
+ Spacer(Modifier.height(15.dp))
+ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ for(s in listOf("Details","Photos","Read","Remove")){
+ Surface(onClick={if(progress.value>.98f)panel(s)},modifier=Modifier.weight(1f).height(39.dp),color=Color(0xff242424),shape=RoundedCornerShape(11.dp),border=BorderStroke(.7.dp,Color(0xff393939))){
+ Box(contentAlignment=Alignment.Center){Text(s,fontSize=if(compact)11.sp else 13.sp,fontWeight=FontWeight.SemiBold,color=if(s=="Remove")Color(0xffbababa) else Color(0xffededed),maxLines=1)}
+ }
+ }
+ }
+ }
+ }
+ }
+}
+}
+
+}

@@ -1,0 +1,123 @@
+package app.q04ti.shelf.compose
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+
+private val workers=Dispatchers.Default.limitedParallelism(2)
+private val writes=Dispatchers.IO.limitedParallelism(1)
+internal val shelfLaunch=staticCompositionLocalOf<FirstShelf?>{null}
+
+// The starting window remains in place until visible Pic nodes have applied their images.
+// No delay on a cache hit. A stalled decoder must never trap the activity at startup.
+internal class FirstShelf(private val root:View,private val scope:CoroutineScope,private val art:BookArt){
+ private val waiting=mutableSetOf<Any>()
+ private val warm=mutableMapOf<Pair<JSONObject,String>,Deferred<Bitmap>>()
+ private val folder=File(art.context.cacheDir,"shelf-faces-v1")
+ @Volatile private var first=true
+ private var deadline=0L
+ private var pendingWrites=0
+ private val shown=CompletableDeferred<Unit>()
+
+ fun begin(lib:Library){
+ if(lib.tab !in 0..1){first=false;shown.complete(Unit);return}
+ val home=lib.tab==0
+ val name=if(home)lib.data.str("chosen") else ""
+ val books=lib.books
+ val screen=art.context.resources.configuration
+ val rows=((screen.screenHeightDp-100)/213+1).coerceAtLeast(1)
+ val width=screen.screenWidthDp-59f
+ val slots=lib.slots(name,books.filter{it.belongs(name)})
+ val byId=books.associateBy{it.id()}
+ fun preload(b:JSONObject,side:String){
+ warm.getOrPut(b to side){scope.async(workers){load(b,side)}}
+ }
+ if(home)(books.firstOrNull{it.str("status")==states[1]}?:lib.book)?.let{preload(it,"image")}
+ var x=22f
+ var row=0
+ for(slot in slots){
+ val b=byId[slot.ids.firstOrNull()]
+ val w=slot.widthOf(b)
+ if(x+w>width&&x>22){row++;x=22f}
+ if(row>=rows)break
+ x+=w+if(b==null)5f else .8f
+ for(id in slot.ids)byId[id]?.let{preload(it,if(slot.face&&slot.ids.size==1)"image" else "spine")}
+ }
+ root.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
+ override fun onPreDraw():Boolean{
+ val now=SystemClock.uptimeMillis()
+ if(deadline==0L)deadline=now+2200
+ if(waiting.isNotEmpty()&&now<deadline){root.postInvalidateOnAnimation();return false}
+ root.viewTreeObserver.removeOnPreDrawListener(this)
+ first=false
+ waiting.clear()
+ warm.clear()
+ shown.complete(Unit)
+ scope.launch(writes){if(pendingWrites==0)trim()}
+ return true
+ }
+ })
+ }
+ fun visible(token:Any,visible:Boolean){
+ if(first){if(visible)waiting.add(token) else waiting.remove(token)}
+ }
+ suspend fun obtain(b:JSONObject,side:String):Bitmap{
+ val task=warm[b to side]
+ return if(task!=null)task.await() else withContext(workers){load(b,side)}
+ }
+ private suspend fun load(b:JSONObject,side:String):Bitmap{
+ art.cachedFace(b,side)?.let{return it}
+ val digest=MessageDigest.getInstance("SHA-256").digest(art.faceKey(b,side).toByteArray())
+ val name=android.util.Base64.encodeToString(digest,android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
+ val file=File(folder,name)
+ val saved=if(file.isFile)BitmapFactory.decodeFile(file.path) else null
+ val face=saved?:art.face(b,side)
+ if(saved!=null)art.rememberFace(b,side,saved)
+ face.prepareToDraw()
+ if(saved==null&&first)scope.launch(writes){
+ pendingWrites++
+ shown.await()
+ runCatching{
+ folder.mkdirs()
+ val tmp=File.createTempFile("new",null,folder)
+ try{
+ if(tmp.outputStream().buffered().use{face.compress(Bitmap.CompressFormat.PNG,100,it)})tmp.renameTo(file)
+ }finally{tmp.delete()}
+ }
+ pendingWrites--
+ if(pendingWrites==0)trim()
+ }
+ return face
+ }
+ private fun trim(){
+ var bytes=0L
+ folder.listFiles()?.sortedByDescending{it.lastModified()}?.forEach{
+ bytes+=it.length()
+ if(bytes>40L*1024*1024)it.delete()
+ }
+ }
+}
+
+internal fun Slot.widthOf(book:JSONObject?)=when{
+ book==null->studioByCode[decor]?.width(size)?:size.toFloat()
+ ids.size>1->140f
+ face->94f
+ else->book.shelfWidth()
+}
+
+@Composable internal fun Modifier.awaitShelfImage(launch:FirstShelf?):Modifier{
+ if(launch==null)return this
+ val token=remember{Any()}
+ DisposableEffect(launch){onDispose{launch.visible(token,false)}}
+ return onGloballyPositioned{launch.visible(token,!it.boundsInWindow().isEmpty)}
+}

@@ -1,0 +1,409 @@
+package app.q04ti.shelf.compose
+import androidx.activity.compose.*
+import androidx.activity.*
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import org.json.*
+import kotlinx.coroutines.*
+import androidx.lifecycle.lifecycleScope
+import kotlin.math.*
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import android.os.Bundle
+import androidx.compose.ui.res.painterResource
+
+val serif=FontFamily(Font(R.font.serif))
+val bg=Color(0xff151515)
+val card=Color(0xff232323)
+val muted=Color(0xffb3b3b3)
+class PickPose(var angle:Float=0f)
+val poseLocal=staticCompositionLocalOf{PickPose()}
+val tabClearance=compositionLocalOf{0.dp}
+
+class ReadingMotion{
+ internal var preload:ReaderLoad?=null
+ var ending by mutableStateOf(false)
+ val phase=Animatable(0f)
+ // Start the camera push before the front board faces the reader.
+ val flatten get()=easeBook(phase.value/.30f)
+ val push get()=easeBook((phase.value-.11f)/.89f)
+ val open get()=((phase.value-.30f)/.70f).coerceIn(0f,1f)
+}
+val readingMotion=staticCompositionLocalOf{ReadingMotion()}
+val sourceLean=compositionLocalOf{0f}
+val movingCover=compositionLocalOf<Rect?>{null}
+val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
+class MainActivity:ComponentActivity(){
+ private val lib by viewModels<Library>()
+ private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
+ override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);navigate(intent)}
+ override fun onCreate(state:Bundle?){
+ super.onCreate(state);enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(0),navigationBarStyle=SystemBarStyle.dark(0))
+ window.isNavigationBarContrastEnforced=false
+ if(state==null){lib.tab=lib.data.optInt("launchTab",1).coerceIn(0,4);navigate(intent)}
+ val art=BookArt(this)
+ val firstShelf=FirstShelf(window.decorView,lifecycleScope,art)
+ firstShelf.begin(lib)
+ setContent{
+ MaterialTheme(colorScheme=darkColorScheme(onSurface=Color(0xffeeeeee),onBackground=Color(0xffeeeeee),primary=Color.White,onPrimary=bg,background=bg,surface=card,surfaceContainer=card)){
+ val bridge=remember{ReadingMotion()}
+ CompositionLocalProvider(shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){ShelfApp(lib)}
+ }
+ }
+ }
+}
+@Composable fun Title(s:String,n:Int=28,mod:Modifier=Modifier){Text(s,mod,fontFamily=serif,fontSize=n.sp,lineHeight=(n+5).sp)}
+@Composable fun Hint(s:String){Text(s,color=muted,fontSize=14.sp)}
+@Composable fun Action(label:String,click:()->Unit){
+ Surface(onClick=click,color=Color(0xff252525),border=BorderStroke(1.dp,Color(0xff383838)),shape=RoundedCornerShape(12.dp)){Text(label,Modifier.padding(10.dp,10.dp),fontWeight=FontWeight.Medium,fontSize=13.sp)}
+}
+private val coverWorkers=Dispatchers.Default.limitedParallelism(2)
+@Composable fun Pic(b:JSONObject,spine:Boolean,mod:Modifier,open:(Rect)->Unit){
+ val art=artLocal.current
+ val launch=shelfLaunch.current
+ val side=if(spine)"spine" else "image"
+ val cached=remember(art,b,side){art.cachedFace(b,side)?.asImageBitmap()}
+ val bitmap=key(b,side){produceState(cached,art){
+ if(value==null)value=launch?.obtain(b,side)?.asImageBitmap()?:withContext(coverWorkers){art.face(b,side).also{it.prepareToDraw()}.asImageBitmap()}
+ }.value}
+ if(bitmap==null){
+ Box(mod.awaitShelfImage(launch))
+ return
+ }
+ var rect by remember{mutableStateOf(Rect.Zero)}
+ val lamp=lampLocal.current
+ val moving=movingCover.current
+ val angle=sourceLean.current
+ val pose=poseLocal.current
+ Image(bitmap,b.str("title"),mod.onGloballyPositioned{rect=it.boundsInRoot()}.graphicsLayer{alpha=if(moving!=null&&moving==rect)0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ val span=size.width*(if(spine).36f else .22f)
+ val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
+ val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
+ val matrix=android.graphics.Matrix()
+ val paint=android.graphics.Paint()
+ onDrawWithContent{
+ drawContent()
+ val light=lamp.value
+ if(light.ready){
+ val center=size.width*(.46f+.49f*light.tilt)
+ val slope=(light.elevation-.5f)*.15f*size.width/(2f*span)
+ matrix.setRotate(Math.toDegrees(kotlin.math.atan(slope).toDouble()).toFloat())
+ matrix.postTranslate(center,0f)
+ highlight.setLocalMatrix(matrix)
+ val c=drawContext.canvas.nativeCanvas
+ paint.shader=highlight
+ paint.alpha=(255*(.085f+.21f*light.brightness)*(if(spine)1f else .66f)).toInt()
+ c.drawRect(0f,0f,size.width,size.height,paint)
+ paint.shader=shade
+ paint.alpha=(255*(.11f*(1-light.brightness)+.09f*abs(light.elevation))).toInt()
+ c.drawRect(0f,0f,size.width,size.height,paint)
+ }
+ }
+ }.clickable{pose.angle=angle;open(rect);pose.angle=0f},contentScale=ContentScale.FillBounds)
+}
+@Composable fun ShelfApp(lib:Library){
+ var explore by remember{mutableStateOf("")}
+ var overlay by remember{mutableStateOf("")}
+ var parent by remember{mutableStateOf("")}
+ val panelScroll=remember{mutableMapOf<String,ScrollState>()}
+ fun leavePanel(){
+ overlay=parent
+ parent=""
+ if(overlay.isEmpty())panelScroll.clear()
+ }
+ fun navigatePanel(to:String){
+ if(to.isEmpty()){leavePanel();return}
+ parent=when{
+ to==parent->""
+ overlay=="Details"||overlay=="Settings"->overlay
+ else->""
+ }
+ overlay=to
+ }
+ var origin by remember{mutableStateOf(Rect.Zero)}
+ val picked=remember{PickPose()}
+ var startLean by remember{mutableFloatStateOf(0f)}
+ var spine by remember{mutableStateOf(false)}
+ var opening by remember{mutableStateOf(false)}
+ var active by remember{mutableStateOf(false)}
+ val motion=remember{Animatable(0f)}
+ var directRead by remember{mutableStateOf(false)}
+ var sort by remember{mutableStateOf("Custom")}
+
+ var query by remember{mutableStateOf("")}
+ var shelf by remember{mutableStateOf("")}
+ var list by remember{mutableStateOf(false)}
+ var showDecor by remember{mutableStateOf(false)}
+ var editing by remember{mutableStateOf(false)}
+ val scroll=key(query,shelf,sort){rememberLazyListState()}
+ val snack=remember{SnackbarHostState()}
+ val scope=rememberCoroutineScope()
+ fun hideBook(){
+ val id=lib.selected
+ val s=if(lib.tab==0)lib.data.str("chosen") else shelf
+ val units=lib.slots(s,lib.books.filter{it.belongs(s)})
+ val hidden=lib.layout(s).optJSONArray("hidden")?.strings().orEmpty()
+ val changed=units.mapNotNull{slot->if(id !in slot.ids)slot else if(slot.ids.size==1)null else slot.copy(ids=slot.ids-id)}
+ active=false;opening=false
+ lib.commitShelf(s,changed,hidden+id)
+ val updated=lib.data
+ scope.launch{if(snack.showSnackbar("Removed from shelf","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&lib.data===updated)lib.commitShelf(s,units,hidden)}
+ }
+ fun show(b:JSONObject,rect:Rect,side:Boolean){
+ if(active)return
+ startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
+ }
+ val bridge=readingMotion.current
+ val art=artLocal.current
+ val b=lib.book
+ var prepared by remember{mutableStateOf<Pair<JSONObject,Volume>?>(null)}
+ LaunchedEffect(opening,active){
+ if(active){
+ if(opening && b!=null && prepared==null){
+ bridge.ending=false
+ // Keep the source visible while decoding and uploading the three faces.
+ prepared=withContext(Dispatchers.Default){
+ val volume=Volume(art,b)
+ volume.front.prepareToDraw()
+ volume.spine.prepareToDraw()
+ volume.back.prepareToDraw()
+ b to volume
+ }
+ withFrameNanos{}
+ }
+
+ motion.animateTo(if(opening)1f else 0f,tween((lib.data.optInt("motionMs",310).coerceIn(0,600)*1.56f).toInt(),easing=FastOutSlowInEasing))
+ if(!opening){active=false;directRead=false;prepared=null}else if(directRead)overlay="Read"
+ }else{prepared=null;motion.snapTo(0f)}
+ }
+ LaunchedEffect(lib.account){while(lib.account!=null){delay(60000);lib.sync()}}
+ TimerEvents(lib){overlay=it}
+ val tabs=listOf("Home","Library","Reading","Notes","Stats")
+ val icons=listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)
+ val matches=remember(lib.books,shelf,query){lib.books.filter{it.belongs(shelf)&&(query.isEmpty()||(it.str("title")+" "+it.str("author")+" "+it.str("isbn")+" "+it.str("series")+" "+it.str("tags")).contains(query,true))}}
+ val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
+ BackHandler(overlay!=""||active||lib.tab!=1||editing||query.isNotEmpty()){
+ when{overlay!=""->leavePanel();active->opening=false;editing->editing=false;query.isNotEmpty()->query="";else->lib.tab=1}
+ }
+ val wall=when(lib.data.str("theme")){"slate"->Color(0xff222327);"ink"->Color.Black;"automatic"->if(java.time.LocalTime.now().hour in 7..17)Color(0xff292929)else bg;else->bg}
+ Surface(color=wall,modifier=Modifier.fillMaxSize()){
+ Box{
+ var barHeight by remember{mutableStateOf(86.dp)}
+ val lamp=rememberLamp(lib.data.optBoolean("dynamicLight",true)&&overlay.isBlank()&&(active||(explore.isBlank()&&lib.tab<=1)))
+ val lifted=remember{mutableStateOf<DecorLift?>(null)}
+ val shelfLight=remember(lamp,active){
+ if(active)mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{lamp.value}) else lamp
+ }
+ // Keep the shelf mounted for the return flight, but cull the entire layer when covered.
+ val covered=remember{derivedStateOf{(active&&motion.value>=1f)||bridge.open>=1f}}
+ Box(Modifier.fillMaxSize().graphicsLayer{
+ alpha=if(covered.value)0f else 1f
+ compositingStrategy=if(!covered.value&&(lifted.value!=null||active||overlay.isNotEmpty()))CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ }){
+ CompositionLocalProvider(liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,movingCover provides (if(active&&prepared!=null)origin else null)){
+ val duration=lib.data.optInt("motionMs",310).coerceIn(0,600)
+ val density=LocalDensity.current
+ val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
+ CompositionLocalProvider(tabClearance provides (bottom+barHeight)){
+ Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
+ Row(Modifier.fillMaxWidth().padding(18.dp,10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ Title("q04ti Shelf",21,Modifier.weight(1f))
+ IconButton({overlay="Settings"}){Icon(Icons.Outlined.Tune,"Settings")}
+ Button({overlay="Add book"}){Text("+ Add book")}
+ }
+ HorizontalDivider(color=lineColor,thickness=.6.dp)
+ AnimatedContent(targetState=lib.tab,modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
+ val sign=if(targetState>initialState)1 else -1
+ (fadeIn(tween(duration))+slideInHorizontally(tween(duration)){it*sign/22}) togetherWith
+ (fadeOut(tween(duration*3/4))+slideOutHorizontally(tween(duration)){ -it*sign/26})
+ },label="Tab change"){tab->
+ when(tab){
+ 1->Column(Modifier.padding(horizontal=18.dp).libraryGestures({explore="Rooms"},{explore="Rewind"})){
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Column(Modifier.weight(1f).clickable{overlay="Collections"}.padding(vertical=9.dp)){
+ Text("Library",fontFamily=serif,fontSize=30.sp,lineHeight=36.sp,maxLines=1)
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text(shelf.ifBlank{"All books"}+" · "+books.size,Modifier.weight(1f,false),color=muted,fontSize=13.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+ Icon(Icons.Outlined.KeyboardArrowDown,"Choose collection",Modifier.size(16.dp),tint=muted)
+ }
+ }
+ if(editing)TextButton({editing=false}){Text("Done")} else{
+ TextButton({explore="Rooms"}){Text("Explore")}
+ IconButton({overlay="Search"}){Icon(Icons.Outlined.Search,"Search library or Internet Archive")}
+ IconButton({overlay="Shelf appearance"}){Icon(Icons.Outlined.Palette,"Shelf appearance")}
+ IconButton({overlay="Library options"}){Icon(Icons.Outlined.MoreHoriz,"Library options")}
+ }
+ }
+ if(query.isNotBlank())Action("×  "+if(query.length>32)query.take(31)+"…" else query){query=""}
+ if(books.isEmpty()&&!editing&&lib.slots(shelf,books).none{it.decor.isNotBlank()})Title(if(query.isNotBlank())"No matches in this collection." else "No books here yet.",20)
+ else if(list)LazyColumn(state=scroll,contentPadding=PaddingValues(bottom=tabClearance.current)){
+ items(books,key={it.id()}){item->
+ Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+ Pic(item,false,Modifier.size(60.dp,90.dp)){show(item,it,false)}
+ Column(Modifier.weight(1f).clickable{lib.selected=item.id();overlay="Details"}){Title(item.str("title"),20);Hint(item.str("author"));Hint(item.str("status"))}
+ if(editing){
+ fun move(dir:Int){val l=lib.books.toMutableList();val i=l.indexOf(item);if(i+dir in l.indices){java.util.Collections.swap(l,i,i+dir);lib.save(lib.data.with("books" to JSONArray(l)))}}
+ IconButton({move(-1)}){Icon(Icons.Outlined.ArrowUpward,"Earlier")}
+ IconButton({move(1)}){Icon(Icons.Outlined.ArrowDownward,"Later")}
+ }
+ }
+ }
+ }else key(query,shelf,sort){Bookcase(lib,books,shelf,editing,sort!="Custom",openDecor=showDecor,consumeDecor={showDecor=false}){item,r,side->show(item,r,side)}}
+ }
+ 0->Dashboard(lib,{overlay=it},{shelf=it;query="";editing=false;lib.tab=1},{book,rect->
+ if(book.readable()&&!rect.isEmpty){
+ directRead=true;show(book,rect,false)
+ }else{lib.selected=book.id();overlay="Read"}
+ }){item,r,side->show(item,r,side)}
+ 3->Notebook(lib){overlay=it}
+ else->Journal(lib,tab){overlay=it}
+ }
+ }
+ }
+ }
+ val capsule=RoundedCornerShape(50)
+ val tabPosition=remember{mutableFloatStateOf(lib.tab.toFloat())}
+ var scrubbing by remember{mutableStateOf(false)}
+ val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
+ val preview by remember(lib){derivedStateOf{
+     if(scrubbing)tabPosition.floatValue.roundToInt() else lib.tab
+ }}
+ LaunchedEffect(lib.tab,scrubbing){
+     if(!scrubbing){
+         val target=lib.tab.toFloat()
+         if(tabPosition.floatValue!=target){
+             animate(tabPosition.floatValue,target,animationSpec=tween(duration)){
+                 value,_->if(!scrubbing)tabPosition.floatValue=value
+             }
+         }
+     }
+ }
+ Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
+ .onSizeChanged{barHeight=with(density){it.height.toDp()}}
+ .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
+ .shadow(9.dp,capsule,clip=false).clip(capsule)
+ .background(wall).border(1.dp,Color(0x38ffffff),capsule).padding(5.dp)){
+ Row(Modifier.fillMaxWidth().selectableGroup().pointerInput(rtl,tabs.size){
+     fun follow(x:Float){
+         tabPosition.floatValue=tabAtFinger(x,size.width,tabs.size,rtl)
+     }
+     detectHorizontalDragGestures(
+         onDragStart={point->scrubbing=true;follow(point.x)},
+         onHorizontalDrag={change,_->change.consume();follow(change.position.x)},
+         onDragEnd={
+             lib.tab=tabPosition.floatValue.roundToInt()
+             scrubbing=false
+         },
+         onDragCancel={scrubbing=false}
+     )
+ }.drawBehind{
+ val cell=size.width/tabs.size
+ val x=if(layoutDirection==LayoutDirection.Rtl)tabs.lastIndex-tabPosition.floatValue else tabPosition.floatValue
+ drawRoundRect(Color(0x38ffffff),androidx.compose.ui.geometry.Offset(cell*x,0f),
+ androidx.compose.ui.geometry.Size(cell,size.height),androidx.compose.ui.geometry.CornerRadius(size.height/2))
+ }){
+ tabs.forEachIndexed{i,label->
+ val chosen=lib.tab==i
+ val t=remember{Animatable(1f)}
+ LaunchedEffect(chosen){if(chosen){t.snapTo(0f);t.animateTo(1f,tween(lib.data.optInt("motionMs",310).coerceIn(0,600)))}}
+ Column(Modifier.weight(1f).clip(capsule).selectable(selected=chosen,role=Role.Tab){lib.tab=i}
+ .heightIn(min=50.dp).padding(vertical=5.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+ val color=if(preview==i)Color.White else Color(0xffc9c9c9)
+ Icon(icons[i],null,Modifier.graphicsLayer{
+ val a=1-t.value
+ if(i==4)scaleY=1-.6f*a else if(i==2)scaleX=1-.45f*a else if(i==1)rotationZ=-14*a else if(i==3)translationX=8*a else translationY=7*a
+ },tint=color)
+ Text(label,color=color,fontSize=11.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+ }
+ }
+ }
+ }
+ }
+ if(explore.isNotBlank())CompositionLocalProvider(movingCover provides (if(active&&prepared!=null)origin else null)){
+ Explore(lib,explore,shelf,active,{explore=""}){item,r,side->
+ show(item,r,side)
+ }
+ }
+ }
+ CompositionLocalProvider(lampLocal provides lamp){
+ if(active&&b!=null&&b.readable())PrepareReader(b,lib.data,bridge)
+ val underReader=remember{derivedStateOf{bridge.open>=1f}}
+ if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
+ Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
+ }
+ }
+ SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight))
+ val ms=lib.data.optInt("motionMs",310).coerceIn(0,600)
+ val sheetMs=ms
+ AnimatedContent(targetState=overlay,modifier=Modifier.fillMaxSize(),transitionSpec={
+ val reader=(targetState=="Read"||initialState=="Read")&&lib.book?.readable()==true
+ if(reader||isSheet(targetState)||isSheet(initialState))EnterTransition.None togetherWith ExitTransition.None
+ else (fadeIn(tween(ms))+slideInVertically(tween(ms)){it/22}) togetherWith (fadeOut(tween(ms*3/4))+slideOutVertically(tween(ms)){it/30})
+ },label="Library panel"){panel->
+ if(panel=="Library options")LibraryOptions(lib,shelf,books,list,sort,{list=!list;overlay=""},{sort=it;overlay=""},{overlay=it},{decor->showDecor=decor;editing=true;list=false;query="";sort="Custom";overlay=""})
+ else if(panel!=""){
+ val amount=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)sheetMs*5/4 else sheetMs, easing=FastOutSlowInEasing)},label="Sheet travel"){state->if(state==EnterExitState.Visible)1f else 0f}
+ Box(Modifier.fillMaxSize()){
+ Panels(lib,panel,amount,panelScroll.getOrPut(panel){ScrollState(0)},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
+ }
+ }else Spacer(Modifier.fillMaxSize())
+ }
+ lifted.value?.let{flight->
+ CompositionLocalProvider(lampLocal provides lamp){
+ FloatingDecor(lib,flight,ms){lifted.value=null}
+ }
+ }
+ if(lib.error.isNotBlank())ShelfDialog(onDismissRequest={lib.error=""},confirmButton={DialogAction({lib.error=""}){Text("OK")}},text={Text(lib.error)})
+ }
+ }
+}
+@Composable fun Wood(books:List<JSONObject>,mod:Modifier=Modifier,open:(JSONObject,Rect,Boolean)->Unit){
+ BoxWithConstraints(mod.fillMaxWidth().clip(RoundedCornerShape(10.dp))){
+ val limit=maxWidth.value-54
+ val rows=mutableListOf(mutableListOf<JSONObject>())
+ var used=0f
+ fun width(b:JSONObject)=if(b.optBoolean("face"))89f else b.shelfWidth()
+ for(b in books){val w=width(b)+5;if(used+w>limit){rows.add(mutableListOf());used=0f};rows.last().add(b);used+=w}
+ LazyColumn{
+ items(rows){row->
+ Box(Modifier.fillMaxWidth().height(213.dp)){
+ Image(painterResource(R.drawable.walnut),null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds,colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(0f)}))
+ Row(Modifier.align(Alignment.BottomStart).padding(start=25.dp,bottom=20.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+ for(b in row){
+ val side=!b.optBoolean("face")
+ Pic(b,side,Modifier.size(width(b).dp,if(side)b.shelfHeight().dp else 136.dp)){open(b,it,side)}
+ }
+ }
+ }
+ }
+ }
+ }
+ }
+
+
+
+internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
+    val last=(count-1).toFloat()
+    val position=(x*count/width.coerceAtLeast(1)-.5f).coerceIn(0f,last)
+    return if(rtl)last-position else position
+}

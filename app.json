@@ -1,0 +1,66 @@
+{
+  "expo": {
+    "name": "q04ti Shelf",
+    "slug": "q04ti-shelf",
+    "scheme": "q04tishelf",
+    "android": {
+      "package": "app.q04ti.shelf",
+      "versionCode": 3
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-notifications",
+      "expo-sharing",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Bookshelf",
+              "label": "q04ti Bookshelf",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "Progress",
+              "label": "q04ti Progress",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "Streak",
+              "label": "q04ti Streak",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "Notes",
+              "label": "q04ti Notes",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            }
+          ]
+        }
+      ]
+    ],
+    "platforms": [
+      "android"
+    ],
+    "version": "0.3.0"
+  }
+}

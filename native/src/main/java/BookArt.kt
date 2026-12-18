@@ -1,0 +1,335 @@
+package app.q04ti.shelf.compose
+
+import android.content.Context
+import android.graphics.*
+import android.text.*
+import org.json.JSONObject
+import kotlin.math.*
+
+internal val spineMaterials=listOf("Auto","Cloth","Leather","Paper","Linen")
+internal fun JSONObject.material():String = when(val selected=str("spineMaterial")){
+ "Paper","Leather","Cloth","Linen"->selected
+ else->when(str("binding")){"Paperback"->"Paper";"Leather"->"Leather";else->"Cloth"}
+}
+internal fun JSONObject.textureLevel()=optInt("spineTexture",if(str("spine").isBlank())68 else 25).coerceIn(0,100)
+
+class BookArt(val context: Context) {
+ val font=context.resources.getFont(R.font.serif)
+ val classics by lazy{BitmapFactory.decodeResource(context.resources,R.drawable.classics)}
+ private val cache=object:android.util.LruCache<String,Bitmap>(24000){
+   override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
+ }
+ private val thumbs=android.util.LruCache<String,Bitmap>(96)
+ fun thumbnail(b:JSONObject):Bitmap{
+ val id=b.id()+":"+b.str("image").hashCode()+":"+b.str("title")+":"+b.str("color")+":"+b.str("bands")+":"+b.optInt("archiveId")
+ thumbs.get(id)?.let{return it}
+ val small=if(b.optInt("archiveId")>0 && b.str("image").isBlank())runCatching{
+ val asset="books/"+b.optInt("archiveId")+".jpg"
+ val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+ context.assets.open(asset).use{BitmapFactory.decodeStream(it,null,opts)}
+ opts.inJustDecodeBounds=false;opts.inSampleSize=1
+ while(opts.outHeight/(opts.inSampleSize*2)>=180)opts.inSampleSize*=2
+ context.assets.open(asset).use{BitmapFactory.decodeStream(it,null,opts)}
+ }.getOrNull() else null
+ val result=Bitmap.createScaledBitmap(small?:face(b,"image"),120,180,true)
+ result.prepareToDraw()
+ thumbs.put(id,result)
+ return result
+ }
+ private val initials by lazy{context.resources.getFont(R.font.binding_caps)}
+ private val ornament by lazy{context.resources.getFont(R.font.fleurons)}
+ private fun stamp(c:Canvas,b:JSONObject,w:Float,ink:Int){
+    val seed=b.str("title").hashCode() and Int.MAX_VALUE
+    val style=seed%4
+    val pale=Color.red(ink)*.299+Color.green(ink)*.587+Color.blue(ink)*.114>150
+    val gilt=if(pale)intArrayOf(0xff392718.toInt(),0xff573d20.toInt(),0xff211b12.toInt()) else
+        if(style==2)intArrayOf(0xffaea999.toInt(),0xfffff9e6.toInt(),0xffdbd2be.toInt())
+        else intArrayOf(0xffbf8d42.toInt(),0xffffe6a1.toInt(),0xffdcb06a.toInt())
+    val sheen=b.optInt("polish").coerceIn(0,100)/100f
+    if(sheen>0f)gilt[1]=androidx.core.graphics.ColorUtils.blendARGB(gilt[1],Color.WHITE,sheen*.94f)
+    val foil=LinearGradient(0f,0f,w,0f,gilt,floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP)
+    val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{textAlign=Paint.Align.CENTER;shader=foil}
+    val plain=b.material()=="Paper"
+    fun rule(y:Float,width:Float){
+        p.strokeWidth=width
+        c.drawLine(w*.11f,y,w*.89f,y,p)
+    }
+    fun emblem(y:Float,r:Float){
+        p.typeface=ornament
+        val mark=listOf("❦","✥","✾","❧","❖","✺","✤","⚜")[(seed/7)%8]
+        p.textSize=r
+        val rect=Rect()
+        p.getTextBounds(mark,0,mark.length,rect)
+        c.drawText(mark,w/2,y-rect.exactCenterY(),p)
+    }
+    if(!plain){
+        for(y in floatArrayOf(18f,697f)){
+            rule(y,2.6f);rule(y+5,1f)
+        }
+        if(style==1||style==3){
+            p.style=Paint.Style.STROKE;p.strokeWidth=1.3f
+            c.drawRoundRect(w*.1f,30f,w*.9f,690f,8f,8f,p)
+            p.style=Paint.Style.FILL
+        }
+        emblem(66f,min(57f,w*.64f))
+        rule(105f,1.7f);rule(513f,1.7f)
+        if(style!=2){rule(109f,1f);rule(517f,1f)}
+    }
+    fun label(text:String,center:Float,limit:Float,maxSize:Float,face:Typeface){
+        if(text.isBlank())return
+        p.typeface=face;p.textSize=maxSize
+        p.textSize*=min(1f,limit/max(1f,p.measureText(text)))
+        c.save();c.rotate(-90f,w/2,center)
+        p.shader=LinearGradient(0f,center-w/2,0f,center+w/2,gilt,null,Shader.TileMode.CLAMP)
+        val base=center-(p.ascent()+p.descent())/2
+        p.setShadowLayer(1.7f,1f,1.6f,0xbb000000.toInt())
+        c.drawText(text,w/2,base,p)
+        p.clearShadowLayer();p.shader=foil;c.restore()
+    }
+    val title=b.str("title")
+    val author=b.str("author").substringBefore(",").trim().substringAfterLast(" ")
+    label(title,if(plain)267f else 310f,if(plain)476f else 379f,min(58f,w*.59f),if(style==3)initials else font)
+    label(author,574f,93f,min(32f,w*.41f),initials)
+    emblem(656f,min(42f,w*.52f))
+ }
+ internal fun faceKey(b:JSONObject,side:String)=listOf(b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),if(side=="spine")b.material()+b.textureLevel() else "",b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){cache.put(faceKey(b,side),bitmap)}
+ fun cachedFace(b:JSONObject,side:String)=cache.get(faceKey(b,side))
+ fun face(b:JSONObject,side:String):Bitmap{
+ val key=faceKey(b,side)
+ cache.get(key)?.let{return it}
+ val spine=side=="spine"
+ val w=if(spine&&b.id()==anthologyId)(38+sqrt(b.optInt("total").toFloat())*10).toInt().coerceIn(42,150) else if(spine)(b.shelfWidth()*720/b.shelfHeight()).roundToInt().coerceIn(50,182) else 480
+ val out=Bitmap.createBitmap(w,720,Bitmap.Config.ARGB_8888)
+ val canvas=Canvas(out)
+ val p=TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{typeface=font;color=Color.WHITE}
+ val ink=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)
+ canvas.drawColor(ink)
+ val custom=photo(b.str(side))?:if(side=="image"&&b.optInt("archiveId")>0)runCatching{
+ val file="books/"+b.optInt("archiveId")+".jpg"
+ val options=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+ context.assets.open(file).use{BitmapFactory.decodeStream(it,null,options)}
+ options.inJustDecodeBounds=false
+ while(options.outHeight/(options.inSampleSize.coerceAtLeast(1)*2)>=720)options.inSampleSize=options.inSampleSize.coerceAtLeast(1)*2
+ context.assets.open(file).use{BitmapFactory.decodeStream(it,null,options)}
+ }.getOrNull() else null
+ val number=b.id().removePrefix("sample").toIntOrNull()
+ if(custom!=null)canvas.drawBitmap(custom,null,Rect(0,0,w,720),p)
+ else if(side=="image"&&b.id().startsWith("sample")&&number!=null&&number in 0..7){
+ val x=classics.width/4;val y=classics.height/2
+ val i=number%4*x;val j=number/4*y
+ canvas.drawBitmap(classics,Rect(i,j,i+x,j+y),Rect(0,0,w,720),p)
+ }else if(spine){
+ val jacket=if(b.optInt("archiveId")>0||b.str("image").isNotBlank()||b.id().startsWith("sample"))thumbnail(b) else null
+ if(!paintJacket(canvas,b,w.toFloat(),ink,jacket,font))stamp(canvas,b,w.toFloat(),ink)
+ }else{
+ fun text(s:String,y:Float,sz:Float,n:Int,align:Layout.Alignment=Layout.Alignment.ALIGN_CENTER){
+ p.textSize=sz
+ val block=StaticLayout.Builder.obtain(s,0,s.length,p,w-80).setAlignment(align).setMaxLines(n).setEllipsize(TextUtils.TruncateAt.END).build()
+ canvas.save();canvas.translate(40f,y);block.draw(canvas);canvas.restore()
+ }
+ if(side=="image"){
+ text(b.str("author"),73f,26f,2);text(b.str("title"),227f,49f,5);text("✦",602f,34f,1)
+ }else{
+ if(b.str("description").isBlank()){
+ p.alpha=110
+ canvas.drawLine(162f,214f,318f,214f,p)
+ canvas.drawLine(162f,494f,318f,494f,p)
+ p.alpha=255
+ text(b.str("title"),256f,40f,2)
+ text(b.str("author"),384f,27f,2)
+ text("✦",450f,21f,1)
+ }else{
+ text(b.str("title"),60f,32f,2)
+ text(b.str("description"),180f,26f,11,Layout.Alignment.ALIGN_NORMAL)
+ }
+ text(listOf(b.str("publisher"),b.str("year"),b.str("isbn")).filter{it.isNotBlank()}.joinToString(" · "),600f,21f,2)
+ }
+ }
+ if(side=="back"&&custom==null&&b.str("isbn").isNotBlank())runCatching{val code=b.str("isbn").filter{it.isDigit()};val bars=com.google.zxing.oned.EAN13Writer().encode(code,com.google.zxing.BarcodeFormat.EAN_13,262,54);p.color=Color.WHITE;canvas.drawRect(104f,646f,376f,710f,p);p.color=Color.BLACK;for(x in 0 until bars.width)if(bars[x,0])canvas.drawLine(109f+x,650f,109f+x,704f,p);p.color=Color.WHITE}
+ if(spine){
+ val binding=b.material()
+ val kind=when(binding){"Paper"->"Fine";"Leather"->"Hide";"Linen"->"Linen";else->"Canvas"}
+ val material=PaperStock.brush(b.id().hashCode(),3.6f,false,kind,b.textureLevel())
+ canvas.drawRect(0f,0f,w.toFloat(),720f,material)
+ // A soft crown catches light across the binding, with a small roll at the caps.
+ val crown=Paint().apply{
+ shader=LinearGradient(0f,0f,w.toFloat(),0f,
+ intArrayOf(0x73000000,0x14000000,0x28ffffff,0x08ffffff,0x18000000,0x70000000),
+ floatArrayOf(0f,.1f,.32f,.57f,.83f,1f),Shader.TileMode.CLAMP)
+ alpha=when(binding){"Paper"->150;"Leather"->255;else->220}
+ }
+ canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
+ crown.shader=LinearGradient(0f,0f,0f,720f,
+ intArrayOf(0x44000000,0x26ffffff,0,0,0x30000000,0x66000000),
+ floatArrayOf(0f,.005f,.017f,.975f,.993f,1f),Shader.TileMode.CLAMP)
+ canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
+ }else{
+ p.shader=LinearGradient(0f,0f,w.toFloat(),0f,intArrayOf(0x55000000,0x14ffffff,0x34000000,0,0x15000000),floatArrayOf(0f,.03f,.05f,.08f,1f),Shader.TileMode.CLAMP)
+ canvas.drawRect(0f,0f,w.toFloat(),720f,p)
+ p.shader=null
+ }
+ val age=(wearOf(b)*25).toInt()/25f
+ if(age>0f){
+ val soft=b.str("binding")=="Paperback"
+ val leather=b.str("binding")=="Leather"
+ val strength=age*(if(soft)1.15f else if(leather).65f else .9f)
+ canvas.drawColor(Color.argb((strength*40).toInt(),if(leather)119 else 209,if(leather)73 else 180,124))
+ val grain=java.util.Random(b.id().hashCode().toLong()+side.hashCode())
+ val sand=Color.rgb(232,211,169)
+ repeat((strength*600).toInt()){
+ val x=grain.nextFloat()*w;val y=if(grain.nextBoolean())0f else 720f
+ val corner=abs(2*x/w-1).pow(4)*(1-b.optInt("corners")/100f)
+ p.color=sand;p.alpha=((.22f+grain.nextFloat()*.65f)*164*strength).toInt()
+ p.strokeWidth=grain.nextFloat()*1.7f+.5f
+ canvas.drawLine(x,y,x+grain.nextFloat()*3,y+(if(y==0f)1 else -1)*grain.nextFloat()*(3+corner*22),p)
+ }
+ for(x in listOf(0f,w.toFloat()))for(y in listOf(0f,720f)){
+ p.alpha=255
+ p.shader=RadialGradient(x,y,10f+strength*42*(1-b.optInt("corners")/100f),Color.argb((strength*170*(1-b.optInt("corners")/100f)).toInt(),233,206,155),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+ canvas.drawCircle(x,y,10+strength*42,p)
+ }
+ p.shader=null
+ if(spine||soft){
+ val lines=if(soft)4 else 2
+ for(i in 1..lines){
+ val x=if(spine)w*i/(lines+1f) else i*5f
+ p.shader=LinearGradient(x-2,0f,x+3,0f,intArrayOf(0,Color.argb((strength*100).toInt(),29,16,9),Color.argb((strength*80).toInt(),248,224,176),0),null,Shader.TileMode.CLAMP)
+ canvas.drawRect(x-2,5f,x+3,715f,p)
+ }
+ p.shader=null
+ }
+ }
+ if(!spine&&b.str("binding")=="Leather"&&custom==null){
+ val grain=java.util.Random(8)
+ repeat(w*33){p.color=if(grain.nextBoolean())0x17000000 else 0x10ffffff;canvas.drawCircle(grain.nextFloat()*w,grain.nextFloat()*720,1.3f,p)}
+ if(spine)for(y in listOf(48f,62f,658f,672f)){p.color=0x88dfbe77.toInt();p.strokeWidth=3f;canvas.drawLine(0f,y,w.toFloat(),y,p)}
+ }
+ if(b.id()==anthologyId && custom==null){
+ val bands=b.optJSONArray("bands")?.strings().orEmpty()
+ bands.forEachIndexed{i,tone->
+ p.color=runCatching{Color.parseColor(tone)}.getOrDefault(Color.GRAY)
+ val step=96f/bands.size
+ canvas.drawRect(0f,492+i*step,w.toFloat(),492+(i+1)*step,p)
+ }
+ }
+ cache.put(key,out);return out
+ }
+}
+
+class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
+ private val full=if(preview)art.face(b.with("spineTexture" to 100),"spine") else null
+ internal var lighting=Lamp()
+ private val gloss=Paint()
+ private val material=b.material()
+ private val polish=b.optInt("polish")*.006f
+ private val moon=if(b.optBoolean("rememberLight",true))b.optDouble("moon",0.0).toFloat().coerceIn(0f,1f) else 0f
+ private val reflectionColors=intArrayOf(Color.TRANSPARENT,Color.rgb(255-(95*moon).toInt(),255-(55*moon).toInt(),255),Color.TRANSPARENT)
+ var separation=0f
+ private val endpaper by lazy{
+ val sheet=Bitmap.createBitmap(160,240,Bitmap.Config.ARGB_8888)
+ val color=when(b.str("edgeTone")){"Honey"->0xffdec293;"Ivory"->0xfff5edd8;else->0xfffaf9f4}.toInt()
+ val c=Canvas(sheet)
+ c.drawColor(color)
+ val p=Paint().apply{
+ shader=LinearGradient(0f,0f,160f,0f,intArrayOf(0x49000000,0x11000000,0,0x0a000000),floatArrayOf(0f,.045f,.17f,1f),Shader.TileMode.CLAMP)
+ }
+ c.drawRect(0f,0f,160f,240f,p)
+ sheet
+ }
+ var blend=0f
+ val front=art.face(b,"image");val back=art.face(b,"back");val spine=art.face(b,"spine")
+ val binding=b.str("binding")
+ val depth=spine.width*when(binding){"Paperback"->.79f;"Leather"->1.12f;else->1f}
+ val readFraction=max(b.optDouble("progressText",0.0),b.optInt("page").toDouble()/max(1,b.optInt("total"))).coerceIn(0.0,1.0)
+ val page=Bitmap.createBitmap(480,spine.width,Bitmap.Config.ARGB_8888)
+ val fore=Bitmap.createBitmap(spine.width,720,Bitmap.Config.ARGB_8888)
+ val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+ val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
+ val matrix=Matrix()
+ val dest=FloatArray(8);val src=FloatArray(8)
+ init{
+ val topCanvas=Canvas(page);val sideCanvas=Canvas(fore)
+ val patina=max(0f,wearOf(b)+when(b.str("edgeTone")){"Ivory"->.6f;"Honey"->1.4f;else->0f})
+ for(i in 0 until spine.width){
+ val tone=if(i%5==0)187 else 222+i*17%33
+ paint.color=if(abs(i-spine.width*(1-readFraction))<1.5&&readFraction>0)Color.rgb(116,100,80) else Color.rgb(tone,tone-(14*patina).toInt(),tone-3-(38*patina).toInt())
+ topCanvas.drawLine(0f,i.toFloat(),480f,i.toFloat(),paint)
+ sideCanvas.drawLine(i.toFloat(),0f,i.toFloat(),720f,paint)
+ }
+ paint.color=Color.WHITE
+ }
+ fun draw(c:Canvas,width:Float,height:Float,yaw:Float,pitch:Float,zoom:Float,amount:Float){
+ val a=Math.toRadians(yaw.toDouble());val e=Math.toRadians(pitch.toDouble())
+ val ca=cos(a).toFloat();val sa=sin(a).toFloat();val ce=cos(e).toFloat();val se=sin(e).toFloat()
+ val d=depth/2;val s=min(width/680f,height/930f)*zoom
+ fun project(i:Int,x:Float,y:Float,z:Float){
+ val zz=z*ca-x*sa
+ val f=s*2200/(2200-(zz*ce+y*se)*amount)
+ dest[i]=width/2+(x*ca+z*sa)*f
+ dest[i+1]=height/2+(y*ce-zz*se)*f
+ }
+ // Share one continuous highlight across all curved spine strips.
+ fun reflection(face:Bitmap,stock:String):LinearGradient? {
+ if((!lighting.ready&&moon==0f&&polish==0f) || amount<=0f)return null
+ val center=face.width*(.50f+.42f*lighting.tilt-.08f*sa)
+ val reach=face.width*when(stock){"Leather"->.19f;"Paper"->.37f;else->.29f}
+ val slope=(lighting.elevation-.4f)*.28f*face.width/face.height
+ val mid=face.height*.5f
+ return LinearGradient(center-reach,mid-reach*slope,center+reach,mid+reach*slope,reflectionColors,null,Shader.TileMode.CLAMP)
+ }
+ val coverStock=if(binding=="Paperback")"Paper" else binding
+ val jacketLight=reflection(front,coverStock)
+ val spineLight=reflection(spine,material)
+ fun panel(im:Bitmap?,x:Float,y:Float,z:Float,u:Float,v:Float,w:Float,h:Float,k:Float,l:Float,shade:Float=0f,left:Float=0f,right:Float=1f){
+ project(0,x,y,z);project(2,x+u,y+v,z+w);project(4,x+u+h,y+v+k,z+w+l);project(6,x+h,y+k,z+l)
+ if((dest[2]-dest[0])*(dest[7]-dest[1])-(dest[3]-dest[1])*(dest[6]-dest[0])<=0)return
+ val iw=im?.width?.toFloat()?:1f;val ih=im?.height?.toFloat()?:1f
+ src[0]=iw*left;src[6]=src[0];src[2]=iw*right;src[4]=src[2];src[5]=ih;src[7]=ih
+ if(!matrix.setPolyToPoly(src,0,dest,0,4))return
+ c.save();c.concat(matrix);c.clipRect(src[0],0f,src[2],ih)
+ if(im==null)c.drawRect(0f,0f,1f,1f,edge) else c.drawBitmap(im,0f,0f,paint)
+ if(im===spine && full!=null && blend>0f){
+ paint.alpha=(blend*255).roundToInt()
+ c.drawBitmap(full,0f,0f,paint)
+ paint.alpha=255
+ }
+ val highlight=when(im){spine->spineLight;front,back->jacketLight;else->null}
+ if(highlight!=null){
+ val stock=if(im===spine)material else coverStock
+ val intensity=when(stock){"Leather"->100;"Paper"->49;"Linen"->62;else->78}
+ gloss.shader=highlight
+ gloss.alpha=(intensity*(.5f+.65f*lighting.brightness+polish+.45f*moon)*amount).roundToInt().coerceIn(0,255)
+ c.drawRect(0f,0f,iw,ih,gloss)
+ }
+ if(shade>0)c.drawColor(Color.argb((shade*255).toInt(),0,0,0))
+ c.restore()
+ }
+ val gap=separation*405f
+ if(gap>0){
+ if(ca<0f&&gap>0f)panel(null,240f,-360f,d-6+gap,-480f,0f,0f,0f,720f,0f,.17f)
+ panel(null,-240f,-360f,6-d-gap,480f,0f,0f,0f,720f,0f,.19f)
+ panel(endpaper,230f,-350f,6-d,-465f,0f,0f,0f,700f,0f,.13f)
+ panel(fore,-235f,-350f,6-d,0f,0f,depth-12,0f,700f,0f,.16f)
+ panel(endpaper,-235f,-350f,d-6,465f,0f,0f,0f,700f,0f,.06f)
+ }
+ if(gap==0f)panel(null,240f,-360f,d-6+gap,-480f,0f,0f,0f,720f,0f,.17f)
+ if(gap==0f)panel(null,-240f,-360f,6-d,480f,0f,0f,0f,720f,0f,.17f)
+ panel(fore,230f,-350f,d-6,0f,0f,12-depth,0f,700f,0f,.1f)
+ panel(page,-240f,-350f,6-d,470f,0f,0f,0f,0f,depth-12,.07f)
+ panel(page,-240f,350f,d-6,470f,0f,0f,0f,0f,12-depth,.28f)
+ for(z in floatArrayOf(d+gap,6-d-gap)){
+ panel(null,240f,-360f,z,0f,0f,-6f,0f,720f,0f,.22f)
+ panel(null,-240f,-360f,z-6,480f,0f,0f,0f,0f,6f)
+ panel(null,-240f,360f,z,480f,0f,0f,0f,0f,-6f,.3f)
+ }
+ for(i in 0 until 12){
+ val t=i/12f;val next=(i+1)/12f
+ val x=-240f-gap*.65f-10*amount*sin(t*PI).toFloat()
+ panel(spine,x,-360f,depth*t-d,-240f-gap*.65f-10*amount*sin(next*PI).toFloat()-x,0f,depth/12+.35f,0f,720f,0f,.04f*amount,t,next)
+ }
+ panel(front,-240f,-360f,d+gap,480f,0f,0f,0f,720f,0f,.18f*abs(sa))
+ panel(back,240f,-360f,-d-gap,-480f,0f,0f,0f,720f,0f,.18f*abs(sa))
+ }
+}
+

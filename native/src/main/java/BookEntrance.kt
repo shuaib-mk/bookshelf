@@ -1,0 +1,258 @@
+package app.q04ti.shelf.compose
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.nativeCanvas
+import android.graphics.*
+import org.json.JSONObject
+import kotlin.math.*
+
+internal fun easeBook(value:Float):Float {
+    val t=value.coerceIn(0f,1f)
+    return t*t*(3f-2f*t)
+}
+
+// Draw both sides around one hinge. The projected free edge crosses the hinge
+// at ninety degrees, so a face change only happens when its area is zero.
+private class LeafPainter {
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val matrix=Matrix()
+    val source=FloatArray(8)
+    val target=FloatArray(8)
+    val outline=Path()
+    fun draw(canvas:Canvas, bitmap:Bitmap?, width:Float,height:Float,
+             paper:Int,progress:Float,board:Boolean) {
+        // Keep the inside cover under the turning leaves after it lands.
+        val angle=PI.toFloat()*progress
+        val lift=sin(angle).coerceAtLeast(0f)
+        val perspective=1f/(1f-.13f*lift)
+        val x=width*cos(angle)*perspective
+        if(abs(x)<.25f)return
+        val dy=height*(perspective-1f)*.5f
+        target[2]=x;target[3]=-dy
+        target[4]=x;target[5]=height+dy
+        target[7]=height
+        outline.rewind()
+        outline.moveTo(0f,0f);outline.lineTo(x,-dy)
+        outline.lineTo(x,height+dy);outline.lineTo(0f,height);outline.close()
+        paint.shader=null
+        paint.color=paper
+        canvas.drawPath(outline,paint)
+        if(x>0f&&bitmap!=null){
+            source[2]=bitmap.width.toFloat();source[4]=source[2]
+            source[5]=bitmap.height.toFloat();source[7]=source[5]
+            if(matrix.setPolyToPoly(source,0,target,0,4)){
+                paint.color=Color.WHITE
+                canvas.drawBitmap(bitmap,matrix,paint)
+            }
+        }
+        if(lift>0f){
+            val depth=if(board) .24f else .16f
+            paint.color=Color.BLACK
+            paint.alpha=(255*depth*lift).roundToInt()
+            canvas.drawPath(outline,paint)
+            if(x>0f){
+                val length=width*.13f*lift
+                paint.color=Color.BLACK
+                paint.alpha=(72*lift).roundToInt()
+                paint.shader=LinearGradient(x,0f,x+length,0f,Color.BLACK,Color.TRANSPARENT,Shader.TileMode.CLAMP)
+                canvas.drawRect(x,0f,min(width,x+length),height,paint)
+                paint.shader=null
+            }
+        }
+    }
+}
+
+@Composable internal fun BoxScope.BookEntrance(book:JSONObject,motion:ReadingMotion,pages:Pages,index:Int){
+    val art=artLocal.current
+    val cover=remember(book.id(),motion.ending){art.face(book,if(motion.ending)"back" else "image")}
+    val inscription=remember(book.str("lastLetter"),pages,motion.ending){
+        if(!motion.ending||book.str("lastLetter").isBlank())null else {
+            val ink=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply{
+                color=pages.ink;typeface=pages.font;textSize=19f*pages.density
+            }
+            val letter=book.str("lastLetter")
+            android.text.StaticLayout.Builder.obtain(letter,0,letter.length,ink,(pages.w*.72f).roundToInt().coerceAtLeast(1))
+                .setMaxLines(7).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+        }
+    }
+    val renderer=remember{LeafPainter()}
+    val sheets=remember(pages,book.id()){TurningSheets()}
+    Canvas(Modifier.fillMaxSize()){
+        val t=motion.open
+        if(t<=0f||t>=1f)return@Canvas
+        val canvas=drawContext.canvas.nativeCanvas
+        val w=size.width
+        val h=size.height
+        if(motion.ending){
+            val close=easeBook((1f-t)/.57f)
+            // The last leaf must reveal blank endpaper, not a second copy of itself.
+            renderer.paint.shader=null
+            renderer.paint.color=pages.paper
+            canvas.drawRect(0f,0f,w,h,renderer.paint)
+            canvas.drawRect(0f,0f,w,h,pages.grain(index+1))
+            inscription?.let{
+                canvas.save()
+                canvas.translate(w*.14f,h*.35f)
+                it.draw(canvas)
+                canvas.restore()
+            }
+            if(close<1f)sheets.draw(canvas,pages.at(index),w,h,pages.paper,close)
+            renderer.draw(canvas,cover,w,h,pages.paper,easeBook(t/.53f),true)
+            return@Canvas
+        }
+        val board=easeBook(t/.48f)
+        val first=easeBook((t-.17f)/.47f)
+        val second=easeBook((t-.41f)/.50f)
+        // The newest sheet lands on top of the previous one on the left.
+        fun turn(offset:Int, progress:Float){
+            val page=index-offset
+            val image=if(page>=0) pages.at(page) else sheets.frontMatter(page,book,pages)
+            sheets.draw(canvas,image,w,h,pages.paper,progress,if(offset==2)-.56f else 1f)
+        }
+        if(board>=.5f)renderer.draw(canvas,cover,w,h,pages.paper,board,true)
+        if(first>=.5f)turn(2,first)
+        turn(1,second)
+        if(first<.5f)turn(2,first)
+        if(t<1f){
+            val strength=(easeBook(t/.29f)*(1f-easeBook((t-.77f)/.23f))*84).toInt()
+            renderer.paint.apply{
+                color=Color.BLACK;alpha=strength
+                shader=LinearGradient(0f,0f,w*.088f,0f,Color.BLACK,Color.TRANSPARENT,Shader.TileMode.CLAMP)
+            }
+            canvas.drawRect(0f,0f,w*.088f,h,renderer.paint)
+            // Shade the inside board only where it has swung past the spine.
+            if(board>.5f){
+                val gutter=w*.075f*easeBook((board-.5f)/.12f)
+                if(gutter>.1f){
+                    renderer.paint.shader=LinearGradient(-gutter,0f,0f,0f,Color.TRANSPARENT,Color.BLACK,Shader.TileMode.CLAMP)
+                    canvas.drawRect(-gutter,0f,0f,h,renderer.paint)
+                }
+            }
+            renderer.paint.shader=null
+        }
+        if(board<.5f)renderer.draw(canvas,cover,w,h,pages.paper,board,true)
+    }
+}
+
+
+
+// Integrate the tangent of a bending sheet from the sewn edge. Each segment
+// retains its length in 3D, even when it appears edge-on to the reader.
+internal class SheetMesh {
+    val columns=32
+    val rows=10
+    val vertices=FloatArray(2*(columns+1)*(rows+1))
+    val light=IntArray(vertices.size/2)
+    val verso=IntArray(light.size)
+    fun update(w:Float,h:Float,t:Float,paper:Int,corner:Float=1f){
+        val lift=sin(PI.toFloat()*t).coerceAtLeast(0f)
+        val step=w/columns
+        var i=0
+        for(row in 0..rows){
+            val v=row.toFloat()/rows
+            var x=0f
+            var z=0f
+            for(col in 0..columns){
+                val u=(col-.5f)/columns
+                val angle=PI.toFloat()*t+lift*(.68f*(.5f-u)+.34f*corner*(v-.5f)*u)
+                val dx=cos(angle)
+                if(col>0){
+                    x+=step*dx
+                    z+=step*sin(angle)
+                }
+                val lens=1f/(1f-.15f*z/w)
+                vertices[2*i]=x*lens
+                vertices[2*i+1]=h*(.5f+(v-.5f)*lens)
+                val shade=1f-lift*(.07f+.27f*(1f-abs(dx))+.10f*(1f-u))
+                val grey=(255*shade).roundToInt()
+                light[i]=0xff000000.toInt() or (grey*0x010101)
+                // Hide mirrored type as the local surface turns away.
+                val alpha=(((.05f-dx)*10f).coerceIn(0f,1f)*(255f-14f*lift)).roundToInt()
+                verso[i]=(alpha shl 24) or (((paper shr 16 and 255)*shade).toInt() shl 16) or
+                    (((paper shr 8 and 255)*shade).toInt() shl 8) or ((paper and 255)*shade).toInt()
+                i++
+            }
+        }
+    }
+}
+
+private class TurningSheets {
+    private val mesh=SheetMesh()
+    private val bounds=RectF()
+    private val paint=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val shadow=Bitmap.createBitmap(32,2,Bitmap.Config.ARGB_8888).apply{
+        val gradient=Paint().apply{shader=LinearGradient(0f,0f,32f,0f,intArrayOf(0x61000000,0x22000000,0),floatArrayOf(0f,.36f,1f),Shader.TileMode.CLAMP)}
+        Canvas(this).drawPaint(gradient)
+    }
+    private val shadowVerts=FloatArray((mesh.rows+1)*4)
+    private val white=Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.WHITE)}
+    private val inserts=mutableMapOf<Int,Bitmap>()
+    fun frontMatter(page:Int,book:JSONObject,pages:Pages)=inserts.getOrPut(page){
+        val w=540
+        val h=(w.toFloat()*pages.h/pages.w).roundToInt().coerceIn(240,1500)
+        val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(image)
+        canvas.drawColor(pages.paper)
+        canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),pages.grain(page))
+        val pen=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply{
+            color=pages.ink;typeface=pages.font;textSize=if(page == -2)30f else 41f
+        }
+        fun line(text:String,y:Float){
+            val block=android.text.StaticLayout.Builder.obtain(text,0,text.length,pen,440)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setMaxLines(3)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+            canvas.save()
+            canvas.translate(50f,y-block.height*.5f)
+            block.draw(canvas)
+            canvas.restore()
+        }
+        line(book.str("title"),h*.38f)
+        if(page == -1){
+            pen.textSize=23f
+            line(book.str("author"),h*.74f)
+        }
+        image
+    }
+    fun draw(c:Canvas,image:Bitmap,w:Float,h:Float,paper:Int,t:Float,corner:Float=1f){
+        if(t==0f){
+            bounds.set(0f,0f,w,h)
+            c.drawBitmap(image,null,bounds,paint)
+            return
+        }
+        if(t>=1f){
+            paint.color=paper
+            c.drawRect(-w,0f,0f,h,paint)
+            paint.color=Color.WHITE
+            return
+        }
+        mesh.update(w,h,t,paper,corner)
+        val lift=sin(PI.toFloat()*t)
+        if(lift>.01f){
+            // Follow the bent edge in each row so the shadow moves with the tip.
+            val width=w*(.035f+.245f*lift)
+            for(row in 0..mesh.rows){
+                val edge=2*(row*(mesh.columns+1)+mesh.columns)
+                val x=mesh.vertices[edge]
+                val y=mesh.vertices[edge+1]
+                val k=4*row
+                shadowVerts[k]=x
+                shadowVerts[k+1]=y
+                shadowVerts[k+2]=x+width
+                shadowVerts[k+3]=y
+            }
+            paint.alpha=(lift*255).roundToInt()
+            c.save()
+            c.clipRect(-w,0f,w,h)
+            c.drawBitmapMesh(shadow,1,mesh.rows,shadowVerts,0,null,0,paint)
+            c.restore()
+            paint.alpha=255
+        }
+        c.drawBitmapMesh(image,mesh.columns,mesh.rows,mesh.vertices,0,mesh.light,0,paint)
+        if(t>.32f)c.drawBitmapMesh(white,mesh.columns,mesh.rows,mesh.vertices,0,mesh.verso,0,paint)
+    }
+}

@@ -1,0 +1,143 @@
+package app.q04ti.shelf.compose
+
+import android.app.*
+import android.appwidget.*
+import android.content.*
+import android.graphics.*
+import android.widget.RemoteViews
+import org.json.JSONObject
+import java.time.LocalDate
+import java.util.concurrent.Executors
+
+private val executor=Executors.newSingleThreadExecutor()
+private fun readLibrary(ctx:Context):JSONObject{
+ val store=ctx.openOrCreateDatabase("shelf.db",0,null)
+ return try{loadState(store)}finally{store.close()}
+}
+private fun launchTab(ctx:Context,tab:Int,action:String=""):PendingIntent{
+ val intent=Intent(ctx,MainActivity::class.java).putExtra("tab",tab).putExtra("command",action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+ return PendingIntent.getActivity(ctx,tab+action.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+}
+open class ShelfWidget:AppWidgetProvider(){
+ override fun onUpdate(context:Context,manager:AppWidgetManager,ids:IntArray){
+ val pending=goAsync()
+ executor.execute{try{refreshWidgets(context,readLibrary(context))}finally{pending.finish()}}
+ }
+}
+class ProgressWidget:ShelfWidget()
+class NotesWidget:ShelfWidget()
+class StreakWidget:ShelfWidget()
+fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
+ val art=BookArt(ctx);val decor=Decor(art)
+ val bitmap=Bitmap.createBitmap(680,344,Bitmap.Config.ARGB_8888);val c=Canvas(bitmap)
+
+ val paint=Paint(Paint.FILTER_BITMAP_FLAG)
+ val chosen=db.str("chosen")
+ val finish=db.shelfFinish(chosen)
+ val wood=photo(finish.image)?:BitmapFactory.decodeResource(ctx.resources,R.drawable.walnut)
+ val woodFilter=ColorMatrixColorFilter(ColorMatrix().apply{setSaturation(finish.color/100f)})
+ val tone=runCatching{Color.parseColor(finish.wood)}.getOrNull()
+ for(y in listOf(0,172)){
+ c.save()
+ c.translate(0f,y.toFloat())
+ c.clipRect(0,0,680,172)
+ paint.colorFilter=woodFilter
+ c.drawBitmap(wood,null,Rect(0,0,680,172),paint)
+ paint.colorFilter=null
+ if(tone!=null)c.drawColor((tone and 0xffffff) or 0x4d000000)
+ paint.shader=LinearGradient(0f,0f,0f,158f,intArrayOf(0x77000000,0,0x48000000),null,Shader.TileMode.CLAMP)
+ c.drawPaint(paint)
+ paint.shader=LinearGradient(0f,0f,680f,0f,intArrayOf(0x66000000,0,0,0x66000000),null,Shader.TileMode.CLAMP)
+ c.drawPaint(paint)
+ paint.shader=null
+ val light=(finish.light-50)/50f
+ if(light<0)c.drawColor(Color.argb((-light*148).toInt(),0,0,0))
+ if(light>0){
+ paint.shader=RadialGradient(340f,21f,585f,Color.argb((light*92).toInt(),255,255,255),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+ c.drawPaint(paint)
+ paint.shader=null
+ }
+ c.restore()
+ }
+ val books=db.getJSONArray("books").objects().filter{it.belongs(chosen)}.associateBy{it.id()}.toMutableMap()
+ val layout=db.optJSONObject("layouts")?.optJSONObject(chosen.ifBlank{"All books"})
+ layout?.optJSONArray("hidden")?.strings()?.forEach{books.remove(it)}
+ var x=36;var y=155
+ fun place(images:List<Bitmap>,w:Int,h:Int,stack:Boolean=false){
+ if(x+w>648){x=36;y+=172}
+ if(y>340)return
+ images.forEachIndexed{i,img->
+ if(stack){
+ c.save();c.translate(x.toFloat(),(y-i*20).toFloat());c.rotate(-90f);c.drawBitmap(img,null,Rect(0,0,19,w),paint);c.restore()
+ }else c.drawBitmap(img,null,Rect(x,y-h,x+w,y),paint)
+ }
+ x+=w+4
+ }
+ fun draw(list:List<JSONObject>,front:Boolean){
+ if(y>340)return
+ val b=list.firstOrNull()?:return
+ val stack=list.size>1
+ place(list.map{art.face(it,if(front&&!stack)"image" else "spine")},if(stack)122 else if(front)76 else b.shelfWidth().toInt(),if(front)125 else (b.shelfHeight()*.83f).toInt(),stack)
+ }
+
+ for(slot in layout?.optJSONArray("items")?.objects().orEmpty()){
+ if(slot.str("d").isNotEmpty()){val size=slot.optInt("size",54);val item=studioByCode[slot.str("d")];place(listOf(decor.image(slot.str("d"))),item?.width(size)?.toInt()?:size,item?.height(size)?.toInt()?:size)}
+ else draw(slot.optJSONArray("ids")?.strings()?.mapNotNull{books.remove(it)}.orEmpty(),slot.optBoolean("face"))
+ }
+ books.values.take(45).forEach{draw(listOf(it),it.optBoolean("face"))}
+ return bitmap
+}
+fun refreshWidgets(ctx:Context,db:JSONObject){
+ val manager=AppWidgetManager.getInstance(ctx)
+ listOf(ShelfWidget::class.java,ProgressWidget::class.java,NotesWidget::class.java,StreakWidget::class.java).forEachIndexed{i,cls->
+ val ids=manager.getAppWidgetIds(ComponentName(ctx,cls))
+ if(ids.isNotEmpty()){
+ val views=RemoteViews(ctx.packageName,R.layout.widget)
+ val books=db.getJSONArray("books").objects()
+ val b=books.find{it.str("status")==states[1]}?:books.firstOrNull()
+ if(i==0){
+ views.setImageViewBitmap(R.id.image,widgetImage(ctx,db));views.setViewVisibility(R.id.caption,android.view.View.GONE)
+ }else{
+ views.setViewVisibility(R.id.image,android.view.View.GONE)
+ views.setTextViewText(R.id.caption,when(i){
+ 1->if(b==null)"Add a book" else b.str("title")+"\n"+b.optInt("page")+" / "+b.optInt("total")+" pages"
+ 2->db.optJSONArray("notes")?.optJSONObject(0)?.str("text")?.take(170)?:"Your reading journal"
+ else->streak(db.readingActivity()).first.toString()+" day reading streak"
+ })
+ }
+ views.setOnClickPendingIntent(R.id.widgetRoot,launchTab(ctx,listOf(1,2,3,4)[i]))
+ manager.updateAppWidget(ids,views)
+ }
+ }
+}
+private const val channel="q04ti-reading"
+private fun notifyReading(ctx:Context,db:JSONObject,finished:Boolean){
+ if(ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED&&android.os.Build.VERSION.SDK_INT>=33)return
+ val manager=ctx.getSystemService(NotificationManager::class.java)
+ manager.createNotificationChannel(NotificationChannel(channel,"Reading sessions",NotificationManager.IMPORTANCE_DEFAULT))
+ val title=db.getJSONArray("books").objects().find{it.id()==db.str("timerId")}?.str("title")?:"Reading"
+ val start=db.optLong("timerStart");val saved=db.optLong("elapsed")
+ val n=Notification.Builder(ctx,channel).setSmallIcon(android.R.drawable.ic_menu_agenda).setContentTitle(title).setOnlyAlertOnce(!finished).setContentIntent(launchTab(ctx,2))
+ if(!finished&&start>0)n.setWhen(start-saved).setUsesChronometer(true).setOngoing(true)
+ n.setContentText(if(finished)"Reading time complete" else if(start==0L)"Session paused" else "Reading session")
+ if(!finished)n.addAction(Notification.Action.Builder(null,if(start>0)"Pause" else "Resume",launchTab(ctx,2,"toggle")).build())
+ n.addAction(Notification.Action.Builder(null,"Log pages",launchTab(ctx,2,"stop")).build())
+ manager.notify(86,n.build())
+}
+class ReadingAlarm:BroadcastReceiver(){
+ override fun onReceive(ctx:Context,intent:Intent){
+ val db=readLibrary(ctx)
+ if(db.optLong("timerStart")==intent.getLongExtra("start",-1L))notifyReading(ctx,db,true)
+ }
+}
+fun schedule(ctx:Context,db:JSONObject){
+ val alarms=ctx.getSystemService(AlarmManager::class.java)
+ val start=db.optLong("timerStart");val elapsed=db.optLong("elapsed")
+ val pending=PendingIntent.getBroadcast(ctx,86,Intent(ctx,ReadingAlarm::class.java).putExtra("start",start),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+ alarms.cancel(pending)
+ if(start==0L&&elapsed==0L){ctx.getSystemService(NotificationManager::class.java).cancel(86);return}
+ val limit=db.optLong("limit")
+ if(start>0&&limit>elapsed)alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,start+limit-elapsed,pending)
+ notifyReading(ctx,db,limit>0&&elapsed>=limit)
+}
+

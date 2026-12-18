@@ -1,0 +1,148 @@
+package app.q04ti.shelf.compose
+import androidx.activity.compose.*
+import androidx.activity.*
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import org.json.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import java.time.LocalDate
+
+val lineColor=Color(0xff343434)
+val panelColor=Color(0xff1e1e1e)
+
+@Composable fun PanelCard(content:@Composable ColumnScope.()->Unit){
+ Column(Modifier.fillMaxWidth().background(panelColor,RoundedCornerShape(16.dp))
+ .border(1.dp,lineColor,RoundedCornerShape(16.dp)).padding(18.dp),
+ verticalArrangement=Arrangement.spacedBy(13.dp),content=content)
+}
+@Composable fun PickerButton(text:String,onClick:()->Unit){
+ Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card)
+ .border(1.dp,lineColor,RoundedCornerShape(12.dp)).clickable(onClick=onClick).padding(14.dp),
+ verticalAlignment=Alignment.CenterVertically){
+ Text(text,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp)
+ Text("⌄")
+ }
+}
+@Composable fun Meter(value:Float){
+ val fill by animateFloatAsState(value.coerceIn(0f,1f),tween(470),label="Progress")
+ Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xff505050),RoundedCornerShape(4.dp))){
+ Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Color.LightGray,RoundedCornerShape(4.dp)))
+ }
+}
+@Composable fun Dashboard(lib:Library,route:(String)->Unit,viewAll:(String)->Unit,read:(JSONObject,Rect)->Unit,open:(JSONObject,Rect,Boolean)->Unit){
+ val today=LocalDate.now()
+ val chosen=lib.data.str("chosen")
+ val current=lib.books.firstOrNull{it.str("status")==states[1]}?:lib.book
+ Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+ Hint(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")))
+ val greeting=when(java.time.LocalTime.now().hour){in 0..11->"morning";in 12..17->"afternoon";else->"evening"}
+ Title("Good $greeting, "+lib.data.str("readerName").ifBlank{"reader"}+".",32)
+ current?.let{b->
+ PanelCard{
+ Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+ var coverBounds by remember(b.id()){mutableStateOf(Rect.Zero)}
+ Pic(b,false,Modifier.fillMaxWidth(.325f).aspectRatio(2f/3).onGloballyPositioned{coverBounds=it.boundsInRoot()}){open(b,it,false)}
+ Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(9.dp)){
+ Text(b.str("status"),fontSize=12.sp,color=muted)
+ Title(b.str("title"),21)
+ Text(b.str("author"),fontSize=14.sp)
+ val page=b.optInt("page");val total=b.optInt("total")
+ val pct=page.toFloat()/max(1,total)
+ Meter(pct)
+ Text(if(total>0)"$page / $total pages · ${(pct*100).roundToInt()}%" else "$page pages",fontSize=13.sp,color=muted)
+ Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+ Action("▶ Read now"){read(b,coverBounds)}
+ Action("+ Log"){lib.selected=b.id();route("Log pages")}
+ }
+ }
+ }
+ }
+ }
+ if(lib.data.optBoolean("showDaily",true)){
+ val minutes=remember(lib.logs,today){lib.logs.filter{it.str("date")==today.toString()}.readingMinutes()}
+ val streakDays=remember(lib.books,lib.logs,today){streak(lib.data.readingActivity()).first}
+ val goal=lib.data.optInt("daily",30)
+ Row(Modifier.fillMaxWidth().padding(vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+ CircularProgressIndicator(progress={(minutes.toFloat()/max(1,goal)).coerceIn(0f,1f)},modifier=Modifier.size(25.dp),strokeWidth=3.dp,trackColor=Color.DarkGray)
+ Text("$minutes / $goal min today",Modifier.weight(1f),fontSize=13.sp)
+ Hint("$streakDays day streak")
+ }
+ }
+ if(lib.data.optBoolean("showShelf",true)){
+ Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ var menu by remember{mutableStateOf(false)}
+ Box(Modifier.weight(1f)){
+ Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{menu=true},verticalAlignment=Alignment.CenterVertically){
+ Box(Modifier.weight(1f,fill=false)){Title(chosen.ifBlank{"My bookshelf"},23)}
+ Text("  ⌄",color=muted)
+ }
+ DropdownMenu(menu,{menu=false}){
+ (listOf("")+states+lib.collections()).distinct().forEach{s->DropdownMenuItem(text={Text(s.ifBlank{"All books"})},onClick={lib.save(lib.data.with("chosen" to s));menu=false})}
+ }
+ }
+ Action("View all →"){viewAll(chosen)}
+ }
+ Bookcase(lib,lib.books.filter{it.belongs(chosen)},chosen,false,expand=true,open=open)
+ }
+ Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ Action("Find by ISBN"){route("Add book")}
+ Action("Scan spine"){route("Scan spine")}
+ Action("Customize"){route("Reading room")}
+ }
+ if(lib.data.optBoolean("showJournal",true))lib.notes.getOrNull((today.toEpochDay()%max(1,lib.notes.size)).toInt())?.let{Title("From your journal",20);Text(it.str("text"))}
+ }
+}
+@Composable fun RoomBanner(){
+ Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(16.dp)).border(1.dp,lineColor,RoundedCornerShape(16.dp))){
+ Image(painterResource(R.drawable.reading),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(0f)}))
+ Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xcc101010),Color.Transparent))))
+ Title("Reading\nroom",33,Modifier.align(Alignment.CenterStart).padding(19.dp))
+ }
+}
+
+
+@Composable fun Disclosure(label:String,initial:Boolean=false,content:@Composable ColumnScope.()->Unit){
+ var expanded by remember{mutableStateOf(initial)}
+ Column{
+ Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+ val angle by animateFloatAsState(if(expanded)90f else 0f,tween(260),label="Expand")
+ Text("›",Modifier.rotate(angle),fontSize=19.sp)
+ Spacer(Modifier.width(9.dp))
+ Text(label,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+ }
+ AnimatedVisibility(expanded){Column(Modifier.padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)}
+ HorizontalDivider(color=lineColor,thickness=.7.dp)
+ }
+}
+@Composable fun Choice(label:String,selected:String,options:List<String>,change:(String)->Unit){
+ var menu by remember{mutableStateOf(false)}
+ Column{
+ Hint(label)
+ Box{
+ PickerButton(selected){menu=true}
+ DropdownMenu(menu,{menu=false}){
+ options.forEach{s->DropdownMenuItem(text={Text(s)},onClick={change(s);menu=false})}
+ }
+ }
+ }
+}

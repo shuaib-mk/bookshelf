@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+dist/
+screen.js
+test-results/
+folio.html
+android/
+ios/
+*.log
+q04ti-shelf.html
+*.apk
+.env
+native/build/
+native/.gradle/
+native/.kotlin/

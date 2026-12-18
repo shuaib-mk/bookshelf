@@ -1,0 +1,416 @@
+package app.q04ti.shelf.compose
+import androidx.activity.compose.*
+import androidx.activity.*
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import org.json.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.ui.zIndex
+import android.graphics.Bitmap
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.window.Dialog
+
+data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false){
+ fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face)
+}
+fun JSONArray.strings()=List(length()){optString(it)}
+fun JSONObject.belongs(name:String):Boolean{
+ return name.isBlank()||name=="All books"||str("shelf")==name||str("format")==name||str("status")==name||optJSONArray("shelves")?.strings()?.contains(name)==true||name.endsWith(" Finished")&&str("status")==states[2]&&str("finished").startsWith(name.take(4))
+}
+fun Library.layout(s:String)=data.optJSONObject("layouts")?.optJSONObject(s.ifBlank{"All books"})?:JSONObject()
+fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):List<Slot>{
+ val layout=data.optJSONObject("layouts")?.optJSONObject(s.ifBlank{"All books"})?:JSONObject()
+ val remaining=books.associateBy{it.id()}.toMutableMap()
+ layout.optJSONArray("hidden")?.strings()?.forEach{remaining.remove(it)}
+ val units=mutableListOf<Slot>()
+ val raw=layout.optJSONArray("items")
+ if(raw==null&&s.isBlank()){
+ val decor=data.optJSONArray("decor")?.strings()?:emptyList()
+ decor.forEachIndexed{i,x->units.add(Slot("decor$i",decor=x))}
+ }
+ raw?.objects()?.forEach{o->
+ val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
+ if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face")))
+ }
+ remaining.values.forEach{units.add(Slot(it.id(),listOf(it.id()),face=it.optBoolean("face")||data.optBoolean("face")))}
+ return units
+}
+fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layout(name).optJSONArray("hidden")?.strings()?:emptyList()){
+ val layouts=data.optJSONObject("layouts")?:JSONObject()
+ val details=layout(name).with("items" to JSONArray(items.map{it.json()}),"hidden" to JSONArray(hidden))
+ save(data.with("layouts" to layouts.with(name.ifBlank{"All books"} to details)))
+}
+class Decor(val art:BookArt){
+ val shapes by lazy{JSONArray(art.context.assets.open("ornaments.json").bufferedReader().use{it.readText()})}
+ private val cache=android.util.LruCache<String,Bitmap>(64)
+ fun image(code:String):Bitmap{
+ cache.get(code)?.let{return it}
+ studioByCode[code]?.let{item->
+ val bitmap=art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it))}
+ bitmap.prepareToDraw()
+ cache.put(code,bitmap)
+ return bitmap
+ }
+ val uri=if(code.startsWith("ornament:"))shapes.optString(code.substringAfter(":").toIntOrNull()?:0) else code
+ val bitmap=if(uri.startsWith("data:image/svg"))Bitmap.createBitmap(162,162,Bitmap.Config.ARGB_8888).also{bmp->
+ runCatching{val svg=com.caverock.androidsvg.SVG.getFromString(UriDecode(uri));svg.documentWidth=162f;svg.documentHeight=162f;svg.renderToCanvas(android.graphics.Canvas(bmp))}
+ }else photo(uri)?:Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
+ cache.put(code,bitmap);return bitmap
+ }
+ private fun UriDecode(uri:String)=android.net.Uri.decode(uri.substringAfter(","))
+}
+data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
+@Composable fun Bookcase(lib:Library,books:List<JSONObject>,name:String,editing:Boolean,sorted:Boolean=false,expand:Boolean=false,scene:JSONObject=lib.data,historical:Boolean=false,openDecor:Boolean=false,consumeDecor:()->Unit={},open:(JSONObject,Rect,Boolean)->Unit){
+ val art=artLocal.current;val decor=remember{Decor(art)}
+ val byId=remember(books){books.associateBy{it.id()}}
+ val order=remember(books){books.map{it.id()}.withIndex().associate{it.value to it.index}}
+ var items by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
+ var selected by remember(name,editing){mutableStateOf(setOf<String>())}
+ val stackBounds=remember{mutableMapOf<String,Rect>()}
+ var impulse by remember{mutableFloatStateOf(1f)}
+ var dropCount by remember{mutableIntStateOf(0)}
+ var dropped by remember{mutableStateOf("")}
+ var stack by remember{mutableStateOf("")}
+ var tray by remember{mutableStateOf(false)}
+ val lifted=liftLocal.current
+ val owner=remember{Any()}
+ val liveLamp=lampLocal.current
+ val still=lifted.value!=null||tray||stack.isNotBlank()
+ val displayLamp=remember(liveLamp,still){
+ if(still)mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{liveLamp.value}) else liveLamp
+ }
+ val scroller=rememberScrollState()
+ LaunchedEffect(openDecor){if(openDecor){tray=true;consumeDecor()}}
+ val scope=rememberCoroutineScope()
+ val snack=remember{SnackbarHostState()}
+ fun commit(list:List<Slot>){lib.commitShelf(name,list);selected=emptySet()}
+ fun remove(keys:Set<String>){
+ val initial=items;val hidden=lib.layout(name).optJSONArray("hidden")?.strings()?:emptyList()
+ val removed=items.filter{it.key in keys}
+ lib.commitShelf(name,items-removed.toSet(),hidden+removed.flatMap{it.ids});selected=emptySet()
+ val saved=lib.data
+ scope.launch{if(snack.showSnackbar("Removed from shelf","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&saved===lib.data)lib.commitShelf(name,initial,hidden)}
+ }
+ CompositionLocalProvider(lampLocal provides displayLamp){
+ Column{
+ BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
+ val unit=LocalDensity.current.density
+ val max=maxWidth.value-21
+ var grabbed by remember{mutableStateOf("")}
+ var drag by remember{mutableStateOf(Offset.Zero)}
+ var cursor by remember{mutableStateOf(Offset.Zero)}
+ var start by remember{mutableStateOf(Offset.Zero)}
+ var pileTarget by remember{mutableStateOf("")}
+ var original by remember{mutableStateOf(listOf<Slot>())}
+ var base by remember{mutableStateOf(mapOf<String,Place>())}
+ val (places,row)=remember(items,byId,max){
+ var x=22f;var row=0
+ val positions=items.associate{slot->
+ val book=byId[slot.ids.firstOrNull()]
+ val w=slot.widthOf(book)
+ val h=when{book==null->studioByCode[slot.decor]?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*23f;slot.face->141f;else->book.shelfHeight()}
+ if(x+w>max&&x>22){x=22f;row++}
+ val place=Place(x,213f*row+194-h,w,h);x+=w+if(book==null)5f else .8f
+ slot.key to place
+ }
+ positions to row
+ }
+ var homeRow by remember{mutableIntStateOf(0)}
+ val height=if(expand)androidx.compose.ui.platform.LocalView.current.height else constraints.maxHeight
+ fun move(){
+ val p=cursor+Offset(0f,scroller.value.toFloat())
+ drag=p-start
+ val heldSlot=original.find{it.key==grabbed}
+ pileTarget=original.firstOrNull{candidate->
+ val place=base[candidate.key]
+ candidate.key!=grabbed&&candidate.ids.size in 2..5&&heldSlot?.ids?.size==1&&place!=null&&
+ p.x/unit in (place.x+10)..(place.x+place.width-10)&&p.y/unit in (place.y-24)..(place.y+place.height)
+ }?.key.orEmpty()
+ if(pileTarget!=""){items=original;return}
+ val nearest=base.minByOrNull{(_,r)->abs((r.x+r.width/2)*unit-p.x)+abs((r.y+r.height*.65f)*unit-p.y)*1.5f}?.key
+ val i=original.indexOfFirst{it.key==grabbed};val j=original.indexOfFirst{it.key==nearest}
+ if(i>=0&&j>=0){val next=original.toMutableList();next.add(j,next.removeAt(i));items=next}
+ }
+ LaunchedEffect(grabbed){while(grabbed.isNotEmpty()){
+ val speed=when{cursor.y<60*unit->-9*unit;cursor.y>height-60*unit->9*unit;else->0f}
+ if(speed!=0f){scroller.scrollBy(speed);move()};delay(24)
+ }}
+ val latest by rememberUpdatedState(places)
+ Box(Modifier.fillMaxWidth().then(if(expand)Modifier.height(((row+1)*213).dp).onGloballyPositioned{
+ homeRow=(-it.positionInRoot().y/(213f*unit)).toInt().coerceAtLeast(0)
+ } else Modifier.fillMaxHeight()).clip(RoundedCornerShape(11.dp)).pointerInput(editing,name,lib.data,books.map{it.id()}){
+ val velocity=androidx.compose.ui.input.pointer.util.VelocityTracker()
+ if(editing)detectDragGestures(onDragStart={point->
+ velocity.resetTracking()
+ val p=(point+Offset(0f,scroller.value.toFloat()))/unit
+ cursor=point
+ val hit=latest.entries.firstOrNull{(_,r)->p.x in r.x-3..r.x+r.width+3&&p.y in r.y-5..r.y+r.height+5}
+ if(hit!=null){base=latest;original=items;grabbed=hit.key;start=p*unit;cursor=point;drag=Offset.Zero}
+ },onDragEnd={if(grabbed.isNotEmpty()){
+ val speed=velocity.calculateVelocity()
+ impulse=(.65f+hypot(speed.x,speed.y)/(unit*1150f)).coerceIn(.65f,1.9f)
+ dropCount++
+ if(pileTarget!=""){
+ val moving=original.first{it.key==grabbed}
+ dropped=pileTarget
+ commit(original.filter{it.key!=grabbed}.map{if(it.key==pileTarget)it.copy(ids=moving.ids+it.ids) else it})
+ }else{dropped=grabbed;commit(items)}
+ pileTarget="";grabbed=""}},onDragCancel={if(grabbed.isNotEmpty()){items=original;pileTarget="";grabbed=""}}){e,_->
+ if(grabbed.isNotEmpty()){velocity.addPosition(e.uptimeMillis,e.position);e.consume();cursor=e.position;move()}else{scroller.dispatchRawDelta(cursor.y-e.position.y);cursor=e.position}
+ }
+ }.then(if(expand)Modifier else Modifier.verticalScroll(scroller,enabled=!editing).padding(bottom=if(editing)0.dp else tabClearance.current))){
+ Box(Modifier.fillMaxWidth().height(((row+1)*213).dp)){
+ val finish=remember(scene,name){scene.shelfFinish(name)}
+ // Keep a row above and below the viewport ready. During rearrangement every slot
+ // stays mounted so a drag can cross the viewport without losing its animation.
+ val libraryRow by remember(scroller,unit){derivedStateOf{(scroller.value/(213f*unit)).toInt()}}
+ val firstVisible=if(expand)homeRow else libraryRow
+ val visible=if(editing||row<3)0..row else
+ (firstVisible-1).coerceIn(0,row)..(firstVisible+1+kotlin.math.ceil(height/(213f*unit)).toInt()).coerceAtMost(row)
+ // Static rows are reusable GPU layers. Editing and history retain a continuous
+ // coordinate space because items must be able to move between rows.
+ val layered=!editing&&!historical
+ val rows=remember(items,places,layered){
+ if(layered)items.groupBy{slot->places.getValue(slot.key).let{((it.y+it.height)/213f).toInt()}}
+ else mapOf(0 to items)
+ }
+ if(!layered)for(n in visible)key(n){ShelfPanel(finish,Modifier.offset(y=(213*n).dp).fillMaxWidth().height(213.dp))}
+ val lit by animateFloatAsState(if(scene.optBoolean("deskLamp"))1f else 0f,tween(460),label="Lamp")
+ val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current!=null)items.firstOrNull{lib.selected in it.ids}?.key else null
+ val gap=places[source]
+ val tips=remember(items,places,max){restingAngles(items,places,max)}
+ val groups=if(layered)visible else 0..0
+ for(group in groups)key(group){
+ val baseY=group*213f
+ val rowModifier=if(layered)Modifier.offset(y=baseY.dp).fillMaxWidth().height(213.dp)
+ .graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}
+ else Modifier.matchParentSize()
+ Box(rowModifier){
+ if(layered)ShelfPanel(finish,Modifier.matchParentSize())
+ rows[group].orEmpty().forEach{slot->
+ val r=places.getValue(slot.key)
+ if(((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
+ key(slot.key){
+ val held=grabbed==slot.key
+ val left by animateFloatAsState(r.x,spring(.85f,270f),label="Shelf column")
+ val top by animateFloatAsState(r.y,spring(.91f,245f),label="Shelf row")
+ val initial=base[slot.key]?:r
+ val sameLevel=gap!=null&&abs(gap.y+gap.height-r.y-r.height)<3f
+
+ val weight=(r.width/31f).coerceIn(.68f,1.55f)
+ val normalTilt=tips[slot.key]?:0f
+ val tilt=when{
+ slot.ids.size!=1||slot.face||held->0f
+ !sameLevel||gap==null||source==slot.key->if(editing)0f else normalTilt
+ else->{
+ val leftOfGap=r.x<gap.x
+ val distance=if(leftOfGap)gap.x-r.x-r.width else r.x-gap.x-gap.width
+ val free=(gap.width*.42f+1f).coerceAtMost(21f)
+ val offset=free*exp(-max(0f,distance-5f)/55f)
+ (if(leftOfGap)1 else -1)*atan2(offset,r.height)*57.29578f
+ }
+ }
+ val lean by animateFloatAsState(tilt,spring(.54f,166f/weight),label="Shelf contact")
+ val bounce=remember{Animatable(0f)}
+ val kick=remember{Animatable(0f)}
+ LaunchedEffect(dropCount){
+ val impact=places[dropped]?:return@LaunchedEffect
+ if(dropCount==0||abs(impact.y+impact.height-r.y-r.height)>3f)return@LaunchedEffect
+ val distance=r.x+r.width/2-impact.x-impact.width/2
+ if(abs(distance)>195f)return@LaunchedEffect
+ val strength=impulse*exp(-abs(distance)/78f)/weight
+ delay((abs(distance)*.62f).toLong())
+ if(dropped==slot.key){
+ launch{
+ bounce.snapTo(-min(17f,10f*strength))
+ bounce.animateTo(0f,spring(.34f,355f/weight))
+ }
+ }
+ if(slot.ids.isNotEmpty()){
+ val speed=(if(distance<0f)-1 else 1)*min(60f,42f*strength)
+ kick.snapTo(0f)
+ kick.animateTo(0f,spring(.28f,240f/weight),initialVelocity=speed)
+ }
+ }
+ val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
+ val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
+ val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else (left*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift)*density
+ rotationZ=if(held)(drag.x/unit*.035f).coerceIn(-6f,6f) else kick.value
+ scaleX=1f+.055f*lift
+ scaleY=scaleX*pressure
+ shadowElevation=lift*10*density
+ }.then(if(slot.key in selected||slot.key==pileTarget)Modifier.border(2.dp,Color.White,RoundedCornerShape(4.dp)) else Modifier)
+ fun choose(){if(editing)selected=if(slot.key in selected)selected-slot.key else selected+slot.key else if(slot.ids.size>1)stack=slot.key}
+ val ornament=studioByCode[slot.decor]
+ if(ornament!=null){
+ val picture=remember(decor,ornament){decor.image(ornament.code)}
+ val anchor=remember{DecorAnchor()}
+ val moving=lifted.value?.anchor===anchor
+ if(ornament.key=="lamp"&&!held&&!moving){
+ Canvas(Modifier.offset(left.dp,(top-baseY).dp).size(r.width.dp,r.height.dp).zIndex(3f)){
+ val point=Offset(size.width*.5f,size.height*.32f)
+ val radius=size.height*1.42f
+ drawCircle(Brush.radialGradient(listOf(Color(0x77ffdd83),Color.Transparent),point,radius),radius,point,alpha=lit,blendMode=BlendMode.Screen)
+ }
+ }
+ Box(tile.onGloballyPositioned{coordinates->
+ val offset=coordinates.positionInRoot()
+ anchor.rect=Rect(offset,androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(),coordinates.size.height.toFloat()))
+ }.graphicsLayer{alpha=if(moving)0f else 1f}.clickable(interactionSource=null,indication=null,enabled=!historical,onClickLabel="Open "+ornament.label){
+ if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture)
+ }){
+ ObjectView(ornament,picture,Modifier.fillMaxSize())
+ }
+ }else if(slot.decor.isNotBlank())Image(decor.image(slot.decor).asImageBitmap(),"Decoration",tile.clickable{choose()})
+ else if(slot.ids.size>1)Column(tile.clickable{choose()}){slot.ids.forEach{id->
+ val bitmap=art.face(byId.getValue(id),"spine").asImageBitmap()
+ Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current!=null&&movingCover.current==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
+ }}
+ else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(sourceLean provides lean){Pic(b,!slot.face,tile){if(editing)choose() else open(b,it,!slot.face)}}}
+ }}
+ }
+ }
+ }
+ }
+ SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).padding(bottom=if(editing)0.dp else tabClearance.current))
+ }
+ if(editing)Row(Modifier.padding(bottom=tabClearance.current).horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+ val picked=items.filter{it.key in selected};val ids=picked.flatMap{it.ids}
+ Action("Decor"){tray=true}
+ Action("Size"){commit(items.map{if(it.key in selected&&it.decor.isNotBlank())it.copy(size=if(it.size>=124)44 else (it.size+20).coerceAtMost(124)) else it})}
+ Action("Stack / split"){
+ if(ids.size !in 2..6||picked.any{it.ids.isEmpty()})lib.error="Select two to six books, or one stack."
+ else{
+ val result=items.filterNot{it.key in selected}.toMutableList()
+ result.addAll(items.indexOf(picked.first()),if(picked.size==1)ids.map{Slot(it,listOf(it))} else listOf(Slot(uid(),ids)))
+ commit(result)
+ }
+ }
+ Action("Face"){commit(items.map{if(it.key in selected&&it.ids.size==1)it.copy(face=!it.face) else it})}
+ Action("Remove"){if(selected.isNotEmpty())remove(selected)}
+ Action("Restore"){lib.commitShelf(name,items,emptyList())}
+ }
+ }
+ }
+ DisposableEffect(owner){onDispose{if(lifted.value?.owner===owner)lifted.value=null}}
+ fun insertDecor(code:String,edge:Int){
+ val slot=Slot(uid(),decor=code,size=edge)
+ val index=items.indexOfLast{it.key in selected}+1
+ commit(items.toMutableList().apply{add(index,slot)})
+ selected=setOf(slot.key)
+ if(index==0)scope.launch{scroller.scrollTo(0)}
+ tray=false
+ }
+ if(tray)Dialog(onDismissRequest={tray=false}){
+ Surface(shape=RoundedCornerShape(18.dp),color=bg){
+ Column(Modifier.padding(16.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){Title("Studio",24,Modifier.weight(1f));CloseButton{tray=false}}
+ Hint("Tap to add, then drag on the shelf to place.")
+ Spacer(Modifier.height(12.dp))
+ StudioGrid(decor){insertDecor(it.code,it.size)}
+ }
+ }
+ }
+ items.firstOrNull{it.key==stack}?.let{pile->
+ ShelfDialog(onDismissRequest={stack=""},title={Title("Stack",22)},text={Column{
+ pile.ids.forEachIndexed{i,id->val b=byId.getValue(id)
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text(b.str("title"),Modifier.weight(1f).clickable{stack="";lib.selected=id;stackBounds[id]?.let{open(b,it,true)}})
+ if(i>0)TextButton({val ids=pile.ids.toMutableList();java.util.Collections.swap(ids,i,i-1);commit(items.map{if(it==pile)pile.copy(ids=ids) else it})}){Text("↑")}
+ TextButton({val rest=pile.ids-id;commit(items.flatMap{if(it!=pile)listOf(it) else listOf(pile.copy(ids=rest),Slot(id,listOf(id)))});if(rest.size==1)stack=""}){Text("Out")}
+ }
+ }
+ }},confirmButton={DialogAction({stack=""}){Text("Done")}})
+ }
+}
+
+
+
+
+internal data class ShelfFinish(val wood:String,val color:Int,val light:Int,val image:String=""){
+ fun json()=JSONObject().put("wood",wood).put("color",color).put("light",light).put("image",image)
+}
+internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
+ val all=optJSONObject("shelfFinishes")
+ val selected=all?.optJSONObject(name)?:all?.optJSONObject("")
+ return ShelfFinish(selected?.optString("wood")?:str("wood"),
+     selected?.optInt("color",0)?.coerceIn(0,100)?:0,
+     selected?.optInt("light",50)?.coerceIn(0,100)?:50,selected?.str("image").orEmpty())
+}
+
+@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier){
+ val lamp=lampLocal.current
+ val filter=remember(finish.color){ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
+ val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
+ Box(modifier){
+ val bitmap=rememberShelfImage(finish.image)
+ if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
+ else Image(painterResource(R.drawable.walnut),null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
+ Spacer(Modifier.matchParentSize().drawWithCache{
+ val h=size.height
+ val vertical=Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
+ val horizontal=Brush.horizontalGradient(listOf(Color(0x66000000),Color.Transparent,Color.Transparent,Color(0x66000000)))
+ val glow=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset(size.width*.5f,h*.12f),max(size.width,h)*.86f)
+ val rim=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset.Zero,size.width*.64f)
+ onDrawBehind{
+ drawRect(tone)
+ drawRect(vertical)
+ drawRect(horizontal)
+ val light=lamp.value
+ val illumination=(finish.light-50)/50f+(light.brightness-.5f)*.42f
+ if(abs(light.tilt)>.015f){
+ val x=size.width*(.5f+.45f*light.tilt)
+ drawContext.canvas.save()
+ drawContext.canvas.translate(x,0f)
+ drawRect(rim,Offset(-x,0f),size,alpha=.11f*abs(light.tilt))
+ drawContext.canvas.restore()
+ }
+ if(illumination<0f)drawRect(Color.Black,alpha=-illumination*.58f)
+ if(illumination>0f)drawRect(glow,alpha=illumination*.36f)
+ }
+ })
+ }
+}
+
+// Propagate contact backwards along each continuous row. A stack or object
+// blocks the load, and only the travel below the shorter neighbour is shared.
+internal fun restingAngles(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,Float>{
+ val result=mutableMapOf<String,Float>()
+ var neighbour:Place?=null
+ var slope=0f
+ for(slot in items.asReversed()){
+ val p=places.getValue(slot.key)
+ val right=neighbour?.takeIf{abs(it.y+it.height-p.y-p.height)<2}
+ val gap=((right?.x?:edge-3f)-p.x-p.width).coerceAtLeast(0f)
+ slope=when{
+ slot.face||slot.ids.size!=1->0f
+ right==null->min(19f,gap)/p.height
+ slope<=0f->0f
+ else->min(.13f,slope*.94f+max(0f,gap-.8f)/min(p.height,right.height))
+ }
+ result[slot.key]=atan(slope)*57.29578f
+ neighbour=p
+ }
+ return result
+}

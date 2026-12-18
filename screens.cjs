@@ -1,0 +1,10 @@
+const {chromium}=require('playwright')
+;(async()=>{const b=await chromium.launch({channel:'msedge'})
+try{let p=await b.newPage({viewport:{width:411,height:855}})
+p.on('pageerror',console.log)
+await p.goto(require('url').pathToFileURL(require('path').resolve('q04ti-shelf.html')).href)
+for(let i of [1,0,2,3,4,5,6,7]){await p.evaluate(i=>i<5?go(i):i===5?edit():i===6?detail(db.books[0].id):settings(),i)
+await p.waitForTimeout(380)
+console.log(i,await p.evaluate(()=>[document.body.scrollWidth,modal.scrollWidth,modal.clientWidth]))
+await p.screenshot({path:'test-results/ui'+i+'.png'})}
+}finally{await b.close()}})()
