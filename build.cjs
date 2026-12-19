@@ -26,11 +26,14 @@ const html = read("index.html")
   .replace("/*MODULES*/", () =>
     ["scan", "features", "cloud","controls","paper","jackets"].map((n) => read(n + ".js")).join("\n"),
   );
-const mobile =
-  process.env.SHELF_QA === "1"
-    ? html
-        .replace("</body>", "")
-        .concat("<script>", read("phone-test.js"), "</script>")
-    : html;
-fs.writeFileSync("screen.js", "export default " + JSON.stringify(mobile));
-fs.writeFileSync("q04ti-shelf.html", html);
+module.exports = html;
+if (require.main === module) {
+  const mobile =
+    process.env.SHELF_QA === "1"
+      ? html
+          .replace("</body>", "")
+          .concat("<script>", read("phone-test.js"), "</script>")
+      : html;
+  fs.writeFileSync("screen.js", "export default " + JSON.stringify(mobile));
+  fs.writeFileSync("q04ti-shelf.html", html);
+}

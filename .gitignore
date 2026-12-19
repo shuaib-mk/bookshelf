@@ -19,3 +19,4 @@ keystore.properties
 native/build/
 native/.gradle/
 native/.kotlin/
+/web-preview/

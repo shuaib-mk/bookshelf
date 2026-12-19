@@ -36,15 +36,17 @@ function openPaper(b, edit = false) {
     };
     return;
   }
+  const preview = typeof webStock === "function";
   pop(
     esc(b.title),
     `<canvas id=leaf aria-label="Reading page"></canvas>
  <div class=paperNav><button id=prevLeaf aria-label="Previous page">‹</button><button id=editLeaf>Text</button><small id=folioNumber></small><button id=typeLeaf aria-label="Reading settings">Aa</button><button id=nextLeaf aria-label="Next page">›</button></div>
  <button id=showTools aria-label="Show reading controls">Aa</button>
  <div id=readingPrefs hidden>
- <label>Text size<input id=point type=range min=14 max=30></label>
- <label>Line spacing<input id=leading type=range min=12 max=20></label>
- <label>Margins<input id=inset type=range min=12 max=48></label>
+ <label>Text size<input id=point type=range min=14 max=${preview?32:30}></label>
+ <label>Line spacing<input id=leading type=range ${preview?"min=10.5 max=16.5 step=0.5":"min=12 max=20"}></label>
+ <label>Margins<input id=inset type=range min=12 max=${preview?46:48}></label>
+ ${preview ? '<label>Paper<select id=stock><option>Classic</option><option>Fine</option><option>Linen</option><option>Recycled</option></select></label><label>Texture<input type=range min=0 max=100 id=strength></label><label>Page sounds<input type=checkbox id=bookSounds></label>' : ""}
  <div class=row><button id=nightLeaf></button><button id=doneLeaf>Done</button></div></div>`,
   );
   const leaf = $("#leaf"),
@@ -52,11 +54,26 @@ function openPaper(b, edit = false) {
     W = 720;
   const settings = $("#readingPrefs");
   const opts = (db.readingStyle ??= {
-    point: 20,
-    leading: 15,
-    inset: 24,
+    point: preview ? 17 : 20,
+    leading: preview ? 11.5 : 15,
+    inset: preview ? 20 : 24,
     night: false,
   });
+  if(preview){
+    $("#bookSounds").checked=!!db.bookSounds;
+    $("#bookSounds").onchange=e=>{db.bookSounds=e.target.checked;save(true)};
+    opts.stock ??= "Recycled";
+    opts.strength ??= 70;
+    for(const key of ["stock","strength"]){
+      const control=$("#"+key);
+      control.value=opts[key];
+      control.onchange=()=>{
+        opts[key]=key==="strength"?Number(control.value):control.value;
+        refresh();
+        save(true);
+      };
+    }
+  }
   const tools = (visible) => {
     leaf.classList.toggle("tools", visible);
     settings.hidden = true;
@@ -74,6 +91,8 @@ function openPaper(b, edit = false) {
     inset,
     size,
     lines,
+    offsets,
+    printing,
     count,
     index,
     drag,
@@ -84,7 +103,8 @@ function openPaper(b, edit = false) {
     H = leaf.height = Math.round(Math.max(1, leaf.clientHeight) * ratio);
     size = opts.point * ratio;
     inset = Math.min(opts.inset * ratio, W * 0.23);
-    step = (size * opts.leading) / 10;
+    step = (size * opts.leading) / 10 * (preview ? 1.18 : 1);
+    if(preview) inset=Math.max(inset,(W-(opts.point*34+40)*ratio)/2+opts.inset*ratio);
     rows = Math.max(1, Math.floor((H - 82 * ratio) / step));
     face = size + 'px "Anthropic Serif",Georgia,serif';
     ctx.font = face;
@@ -93,47 +113,62 @@ function openPaper(b, edit = false) {
       space = ctx.measureText(" ").width,
       cache = new Map();
     // Cache individual word advances instead of measuring every partial line.
-    for (const para of b.paperText.split(/\r?\n/)) {
-      let line = "",
-        used = 0;
-      for (const word of para.split(/\s+/)) {
+    if(preview)printing=printInfo(b.paperText);
+    const body=printing?.body??b.paperText;
+    offsets=[];
+    let cursor=0;
+    for (const para of body.split("\n")) {
+      let start=cursor;
+      cursor+=para.length+1;
+      if(printing?.layout(ctx,para,start,lines,offsets,size,face,limit,rows))continue;
+      const indent=para.startsWith("\u2003")?"\u2003":"";
+      let line = indent, used = indent ? size : 0;
+      let first=true;
+      for (const match of para.matchAll(/\S+/g)) {
+        const word=match[0];
+        const wordStart=cursor-para.length-1+match.index;
         if (!word) continue;
         let w = cache.get(word);
         if (w === undefined) {
           w = ctx.measureText(word).width;
           if (cache.size < 15000) cache.set(word, w);
         }
-        if (line && used + space + w > limit) {
+        if (!first && used + space + w > limit) {
+          offsets.push(start);
+          start=wordStart;
+          first=true;
           lines.push(line);
           line = "";
           used = 0;
         }
         if (w <= limit) {
-          used += w + (line ? space : 0);
-          line += (line ? " " : "") + word;
+          used += w + (first ? 0 : space);
+          line += (first ? "" : " ") + word;
+          first=false;
           continue;
         }
+        let pos=wordStart;
+        first=false;
         for (const ch of word) {
           const advance = ctx.measureText(ch).width;
           if (used + advance > limit) {
+            offsets.push(start);
+            start=pos;
             lines.push(line);
             line = "";
             used = 0;
           }
+          pos+=ch.length;
           line += ch;
           used += advance;
         }
       }
+      offsets.push(start);
       lines.push(line);
     }
     count = Math.ceil(lines.length / rows);
-    let offset = 0,
-      lineNo = 0;
-    while (
-      lineNo < lines.length - 1 &&
-      offset + lines[lineNo].length + 1 <= (b.paperOffset || 0)
-    )
-      offset += lines[lineNo++].length + 1;
+    let lineNo=0;
+    while(lineNo+1<offsets.length && offsets[lineNo+1]<=(b.paperOffset||0)) lineNo++;
     index = Math.max(
       0,
       Math.min(
@@ -164,12 +199,14 @@ function openPaper(b, edit = false) {
     const c = sheet.getContext("2d");
     c.fillStyle = opts.night ? "#181818" : "#f6f6f4";
     c.fillRect(0, 0, W, H);
+    if(preview) webStock(c,opts,b.id,n,W/leaf.clientWidth);
     c.fillStyle = opts.night ? "#e0e0df" : "#232323";
     c.font = face;
     lines
       .slice(n * rows, (n + 1) * rows)
-      .forEach((line, i) =>
-        c.fillText(
+      .forEach((line, i) => printing
+        ? printing.draw(c,line,n*rows+i,inset,size+(W/leaf.clientWidth)*40+i*step,W-2*inset,size)
+        : c.fillText(
           line,
           inset,
           size + (W / leaf.clientWidth) * 40 + i * step,
@@ -220,7 +257,8 @@ function openPaper(b, edit = false) {
     const c = reverse.getContext("2d");
     c.fillStyle = opts.night ? "#292929" : "#ecece9";
     c.fillRect(0, 0, W, H);
-    c.globalAlpha = 0.066;
+    if(preview)webStock(c,opts,b.id,index,W/leaf.clientWidth);
+    c.globalAlpha = preview ? .106 : .066;
     c.drawImage(current, 0, 0);
     return {
       dir,
@@ -229,7 +267,7 @@ function openPaper(b, edit = false) {
       reverse,
       t: 0,
       y,
-      angle: 0,
+      angle: preview ? (y<H/2?-.42:.42) : 0,
     };
   }
   // Rotate into fold coordinates. The crease bisects the line from the
@@ -247,7 +285,7 @@ function openPaper(b, edit = false) {
       ny = Math.sin(angle);
     const radius = Math.min(52, Math.sqrt(t) * 105, (1 - t) * 240);
     const edgeX = d.dir > 0 ? W : 0;
-    const distance = (W * t) / Math.abs(nx);
+    const distance = preview ? W*t : (W * t) / Math.abs(nx);
     const fx = edgeX - nx * distance,
       fy = d.y - ny * distance;
     ctx.save();
@@ -315,26 +353,36 @@ function openPaper(b, edit = false) {
     ctx.restore();
   }
 
-  function settle(d, commit = true) {
+  function settle(d, commit = true, speed = 0) {
     if (!d || busy) return;
     busy = true;
+    leaf.setAttribute("aria-busy","true");
+    if(preview && db.bookSounds && (commit || d.t>.06)){
+      const flick=Math.min(1,Math.abs(speed)/1800);
+      const audio=new Audio(!commit?"riffle.wav":flick>.78?"flutter.wav":"paper.wav");
+      const rate={Fine:1.13,Linen:.94,Recycled:.88}[opts.stock]||1;
+      audio.volume=!commit?.17:flick>.78?.29:.48;
+      audio.playbackRate=commit?Math.min(1.31,Math.max(1,rate+.12+flick*.18)):.87;
+      audio.play().catch(()=>{});
+    }
     const tilt = d.angle,
       from = d.t,
       target = Number(commit),
       time = performance.now();
     function frame(now) {
       if (!leaf.isConnected || !modal.open) return;
-      const u = reduced
+      let u = reduced
         ? 1
         : Math.min(
             1,
-            (now - time) / Math.max(80, 395 * Math.abs(target - from)),
+            (now - time) / (preview ? (commit?470:280) : Math.max(80, 395 * Math.abs(target - from))),
           );
+      if(preview)u=turnEase(Math.max(0,u));
       if (u < 1) {
         draw(
           d,
-          from + (target - from) * (1 - (1 - u) ** 2),
-          tilt * (1 - u) + (from === 0 ? 0.38 * Math.sin(Math.PI * u) : 0),
+          from + (target - from) * (preview ? u : 1 - (1 - u) ** 2),
+          tilt * (1 - u) + (!preview && from === 0 ? 0.38 * Math.sin(Math.PI * u) : 0),
         );
         requestAnimationFrame(frame);
         return;
@@ -342,13 +390,12 @@ function openPaper(b, edit = false) {
       if (commit) {
         index += d.dir;
         b.paperIndex = index;
-        b.paperOffset = 0;
-        for (let i = 0; i < index * rows; i++)
-          b.paperOffset += lines[i].length + 1;
+        b.paperOffset = offsets[index * rows];
         save(true);
       }
       refresh(commit ? d.under : d.top);
       busy = false;
+      leaf.setAttribute("aria-busy","false");
     }
     requestAnimationFrame(frame);
   }
@@ -363,6 +410,7 @@ function openPaper(b, edit = false) {
         x: e.clientX,
         y: e.clientY,
         anchor: (e.offsetY / leaf.clientHeight) * H,
+        lastX:e.clientX, lastTime:e.timeStamp, speed:0,
         id: e.pointerId,
       };
     }
@@ -370,12 +418,17 @@ function openPaper(b, edit = false) {
   leaf.onpointermove = (e) => {
     if (drag?.id !== e.pointerId) return;
     const dx = drag.x - e.clientX;
-    if (!drag.d && Math.abs(dx) > 5)
+    if(preview && e.timeStamp>drag.lastTime){
+      drag.speed=.35*drag.speed+.65*1000*(drag.lastX-e.clientX)/(e.timeStamp-drag.lastTime);
+      drag.lastTime=e.timeStamp;
+      drag.lastX=e.clientX;
+    }
+    if (!drag.d && Math.abs(dx) > (preview?3:5))
       drag.d = start(
-        drag.x - leaf.getBoundingClientRect().left < leaf.clientWidth / 2
+        preview ? Math.sign(dx) : drag.x - leaf.getBoundingClientRect().left < leaf.clientWidth / 2
           ? -1
           : 1,
-        drag.anchor,
+        preview ? (drag.anchor<H/2?0:H) : drag.anchor,
       );
     if (drag.d) {
       const progress = Math.max(0, (dx * drag.d.dir) / leaf.clientWidth);
@@ -386,6 +439,15 @@ function openPaper(b, edit = false) {
       );
       drag.d.t = Math.min(0.72, progress / 2);
       drag.d.angle = tilt;
+      if(preview){
+        const width=leaf.clientWidth, x=Math.max(0,dx*drag.d.dir-2);
+        const sense=drag.d.y===0?-1:1;
+        const weight=Math.min(1,Math.abs(drag.anchor/H-.5)*2);
+        const curl=(.22+.12*weight)*(1-.54*Math.min(1,x/width));
+        const manual=Math.atan2(sense*Math.max(0,sense*(drag.y-e.clientY)),Math.max(x,36));
+        drag.d.angle=Math.max(-.82,Math.min(.82,manual*(.48+.52*weight)+sense*curl*(1-Math.min(1,Math.abs(manual)))));
+        drag.d.t=Math.min(.7,x/(2*width*Math.cos(drag.d.angle)));
+      }
       if (!pendingFrame)
         pendingFrame = requestAnimationFrame(() => {
           pendingFrame = 0;
@@ -395,7 +457,11 @@ function openPaper(b, edit = false) {
   };
   leaf.onpointerup = (e) => {
     if (drag?.id !== e.pointerId) return;
-    if (drag.d) settle(drag.d, drag.d.t > 0.13);
+    if (drag.d && preview) {
+      const fraction=drag.d.t*2*Math.cos(drag.d.angle);
+      const speed=e.timeStamp-drag.lastTime>90?0:drag.speed*drag.d.dir;
+      settle(drag.d,(fraction>=.27&&speed> -450)||(fraction>=.14&&speed>=720),speed);
+    } else if (drag.d) settle(drag.d, drag.d.t > 0.13);
     else if (
       Math.abs(drag.x - e.clientX) < 6 &&
       e.offsetX > leaf.clientWidth * 0.32 &&
@@ -403,7 +469,7 @@ function openPaper(b, edit = false) {
     )
       tools(!leaf.classList.contains("tools"));
     else if (Math.abs(drag.x - e.clientX) < 6)
-      settle(start(e.offsetX < leaf.clientWidth / 2 ? -1 : 1, drag.anchor));
+      settle(start(e.offsetX < leaf.clientWidth / 2 ? -1 : 1, preview ? (drag.anchor<H/2?0:H) : drag.anchor));
     drag = null;
   };
   leaf.onpointercancel = () => {

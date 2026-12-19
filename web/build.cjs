@@ -1,0 +1,99 @@
+const fs=require("node:fs"),hash=require("node:crypto").createHash("sha256");
+const out="web-preview/",assets="native/src/main/assets/",files=[];
+function emit(name,data){
+ fs.mkdirSync(require("node:path").dirname(out+name),{recursive:true});
+ fs.writeFileSync(out+name,data);hash.update(name).update(data);files.push(name);
+}
+for(const [folder,prefix,ext] of [["native/src/main/res/raw/","",".wav"],[assets+"decor/","decor/",".png"]])
+ for(const f of fs.readdirSync(folder).filter(f=>f.endsWith(ext)))emit(prefix+f,fs.readFileSync(folder+f));
+for(const [name,source] of Object.entries({"barcode.js":"dist/iife/reader/index.js","barcode.wasm":"dist/reader/zxing_reader.wasm","barcode-license.txt":"LICENSE"}))
+ emit(name,fs.readFileSync("node_modules/zxing-wasm/"+source));
+emit("decor/land.geojson",fs.readFileSync(assets+"decor/land.geojson"));
+const books=require("../"+assets+"archive.json").map(b=>{
+ const path="books/"+b.archiveId;
+ const text=fs.readFileSync(assets+path+".txt","utf8");
+ emit(path+".txt",text);emit(path+".jpg",fs.readFileSync(assets+path+".jpg"));
+ return {...b,paperOffset:require("./edition.cjs").opening(b,text),total:b.estimatedPages,image:path+".jpg"};
+});
+const head='<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#151515"><script defer src="install.js"></script>';
+const read=name=>fs.readFileSync("web/"+name,"utf8");
+emit("index.html",read("index.html").replace("<!--install-->",head));
+let html=require("../build.cjs").replaceAll("q04ti Shelf","Shelf");
+function patch(key,value){
+ const next=html.replace(key,()=>value);
+ if(html===next)throw Error("Missing web integration point "+key);
+ html=next;
+}
+patch("</style>",read("room.css")+"</style>");
+patch("decor: [ornament(4, 26)]",'decor: ["bonsai"]');
+patch("function room() {","function room() { return webRoom();");
+patch(": esc(x.d)",`: studio.includes(x.d) ? '<img class=studioItem draggable=false src="'+studioURL(x.d)+'">' : esc(x.d)`);
+patch("if (x.d) {","if (x.d) { if(studio.includes(x.d))return inspectStudio(source,x.d);");
+patch("chosenBooks().slice(0, 8)","chosenBooks()");
+patch('<button onclick="companion()">Reading companion</button>','<button onclick="room()">Customize</button>');
+patch('<h1 class=grow>Library</h1>','<h1 class=grow>Library</h1><button onclick="room()">Style</button><button onclick="edit()">＋</button>');
+patch('Style</button>', 'Style</button><button onclick="libraryExplore()">Explore</button>');
+patch("function width(b) {","function width(b) { return webWidth(b);");
+patch("128 + (Math.abs(fingerprint(b.id)) % 30)",'(b.binding==="Paperback"?121:132)+Math.floor(editionSeed(b)/137)%41');
+patch("space += w + 5;","space += w + (x.d?5:.8);");
+patch('space + w + 5 > max','space + w > max');
+patch('class="binding ${flat', 'data-edition="${editionSeed(b)%5}" class="binding ${flat');
+patch('>${b.spine ?', '><i class=grain style="${fabric(b)}"></i>${b.spine ?');
+patch('<div class=side>${jacket(b, "spine")}', '<div class=side>${jacket(b, "spine")}<i class=grain style="${fabric(b)}"></i>');
+patch('<button id=turn>Spine</button>', '<button id=turn>Spine</button><button onclick="bindingPanel(book())">Binding</button>');
+patch('<div class=menu><button onclick="modal.close();toggleEdit()">','<div class=menu><button onclick="gravityMap()">Reading gravity</button><button onclick="modal.close();toggleEdit()">');
+patch('q04ti editions','Shelf editions');
+patch("<title>",head+"<title>");
+patch(/books: \[\s*"The Secret Garden[\s\S]*?  logs: \[\],/,"books: "+JSON.stringify(books)+", logs: [],");
+patch("function openPaper(b, edit = false) {",["objects.js","photo.js","instruments.js","room.js","gravity.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
+patch("  let pendingFrame;",read("gestures.js")+"\n"+read("margins.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
+patch("function dismissSheet() {", 'function dismissSheet() { if($("#spreadView"))return $(".spreadExit").click(); if($("#leaf")&&returnSpot){playStock("cover_close");return viewBook(current,returnSpot.key)}');
+patch("let tab = 1,", "let tab = [0,1,2,3,4].includes(db.launchTab)?db.launchTab:1,");
+patch('  trackChanges();','  shelfHistory.record(); trackChanges();');
+patch('}, reader.</h1>', '}, ${esc(db.readerName||"reader")}.</h1>');
+patch("][tab]();","][tab](); syncHome();");
+patch('<form onsubmit="event.preventDefault();(db.goals', '<button onclick="personalize()">Personalize</button><form onsubmit="event.preventDefault();(db.goals');
+patch('duration: toDetails ? 395 : 380','duration: motionTime((toDetails ? 395 : 380)*bookMass(b))');
+patch('duration: 390,','duration: motionTime(390),');
+patch('const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;', 'const reduced = !motionTime(310);');
+patch('preview ? (commit?470:280)', 'preview ? motionTime(commit?470:280)');
+patch("const angle = (y * Math.PI) / 180;", "const angle = (y * Math.PI) / 180; projectFaces(m,y,x,z);jacketFinish(m,b);");
+patch('m.style.transition = "transform 235ms ease-out";','m.style.transition = "transform "+motionTime(235)+"ms ease-out";');
+patch('onclick="go(2)">▶ Read now','onclick="readSelected()">▶ Read now');
+patch('onclick="go(2)">Read</button>','onclick="readSelected()">Read</button>');
+patch('onclick="logEntry()">Manual log</button>', 'onclick="logEntry()">Manual log</button><button onclick="readSelected()">Read</button>');
+patch('<input type=month value="${month}" onchange="if(this.value){month=this.value;render()}">','<div class=row><button aria-label="Previous month" onclick="stepMonth(-1)">‹</button><span>${new Date(month+"-01T12:00:00").toLocaleString(undefined,{month:"long",year:"numeric"})}</span><button aria-label="Next month" onclick="stepMonth(1)">›</button></div>');
+patch('    c.font = face;', '    pageFinish(c,b,n,W/leaf.clientWidth,opts.night);c.font = face;');
+patch('    return sheet;', `    c.globalAlpha=1;drawMarks(c,n);
+    if(b.folds?.some(at=>at>=offsets[n*rows]&&at<(offsets[(n+1)*rows]??Infinity))){
+     const w=W/leaf.clientWidth*34;
+     c.fillStyle=opts.night?"#47433c":"#c7bea9";c.beginPath();c.moveTo(W-w,0);c.lineTo(W-w,w);c.lineTo(W,w);c.fill();
+    }
+    return sheet;`);
+patch('b.paperOffset = offsets[index * rows];','b.paperOffset = offsets[index * rows];recordTurn(b,index,count);');
+patch(/    x = 0;\s+z = 1;\s+y = deg [^;]+;\s+m.style.transition = [^;]+;\s+pose\(\);/,`    const end=deg+360*Math.round((y-deg)/360);
+    const ax=x,ay=y,az=z,now=performance.now(),ms=motionTime(235);
+    m.style.transition="none";
+    cancelAnimationFrame(poseFrame);
+    function rotateFrame(time){
+      if(!m.isConnected)return;
+      const t=ms?Math.min(1,Math.max(0,(time-now)/ms)):1;
+      const u=1-(1-t)**3;
+      x=ax*(1-u);y=ay+(end-ay)*u;z=az+(1-az)*u;
+      pose();if(t<1)poseFrame=requestAnimationFrame(rotateFrame);
+    }
+    rotateFrame(now);`);
+patch('    s.setPointerCapture(e.pointerId);','    cancelAnimationFrame(poseFrame);poseFrame=0;s.setPointerCapture(e.pointerId);');
+patch('<button type=button onclick="editPhotos()">Book photos', '<label>ISBN scan<input type=file id=isbnPhoto accept="image/*" onchange="readISBN(this.files[0])"></label><button type=button onclick="editPhotos()">Book photos');
+patch('<button onclick="room()">Customize room</button>', '<button onclick="room()">Shelf appearance</button><button onclick="personalize()">Home, lighting & motion</button><button onclick="room();document.querySelector(&quot;.studio&quot;).scrollIntoView()">Add decor</button>${layout().hidden.length?\'<button onclick="layout().hidden=[];save();render();modal.close()">Restore hidden items</button>\':""}');
+patch('<button onclick="room()">Style</button>','');
+patch('<button class=icon aria-label="Arrange books"', '<button class=icon aria-label="Shelf appearance" onclick="room()">◐</button><button class=icon aria-label="Arrange books"');
+patch('<div id=filters ${query', '<div id=filters ${query.trim()');
+patch('<input id=search type=search', '<button onclick="exploreShelf()">Internet Archive</button><input id=search type=search');
+patch('onclick="logEntry(true)">Finish session</button>', 'onclick="logEntry(true)">Finish session</button><button onclick="readSelected()">Read</button>');
+patch('<details><summary>Sound & clock</summary>${ambience()}</details>','<div class=ambient>${ambience()}</div>');
+patch('<details><summary>Literary clock</summary><h3 id=literary>${literary()}</h3></details>', '<p id=literary>${literary()}</p>');
+emit("reader.html",html);
+for(const file of ["app.webmanifest","install.js","icon.png","icon192.png"])emit(file,fs.readFileSync("web/"+file));
+const worker=read("worker.js");
+fs.writeFileSync(out+"worker.js",worker.replace("VERSION",hash.update(worker).digest("hex")).replace("FILES",JSON.stringify(files)));
