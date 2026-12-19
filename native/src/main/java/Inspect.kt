@@ -41,6 +41,8 @@ import kotlin.math.*
  }
  }
  }
+ val weight=remember(b){b.weightProfile()}
+ val handling=handlingLocal.current
  val turn=remember{Animatable(42f)}
  val scope=rememberCoroutineScope()
  var momentum by remember{mutableStateOf<Job?>(null)}
@@ -55,7 +57,7 @@ import kotlin.math.*
  val target=to+360*round((now-to)/360)
  drag=0f
  turn.snapTo(now)
- turn.animateTo(target,tween(430)){
+ turn.animateTo(target,tween((430*weight.time).toInt())){
  val u=if(abs(target-now)<.01f)1f else ((value-now)/(target-now)).coerceIn(0f,1f)
  pitch=oldPitch*(1-u);zoom=1f+(oldZoom-1f)*(1-u)
  }
@@ -91,10 +93,10 @@ import kotlin.math.*
  lastMovement=pt.uptimeMillis
  }else released=pt.uptimeMillis
  }while(event.changes.any{it.pressed})
- if(down.position.y<size.height*.66f&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
+ if(!handling.held&&down.position.y<size.height*.66f&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
  val v=tracker.calculateVelocity()
- val mass=(vol.depth/104f).coerceIn(.65f,1.5f)
- val vx=(v.x/density*.72f).coerceIn(-920f,920f)
+ val mass=weight.mass
+ val vx=(v.x/density*.72f*weight.resistance).coerceIn(-920f,920f)
  val vy=(-v.y/density*.38f).coerceIn(-280f,280f)
  if(abs(vx)+abs(vy)>48f)momentum=scope.launch{
  val initial=drag;val tilt=pitch
@@ -108,12 +110,14 @@ import kotlin.math.*
  }
  }
  }.pointerInput(Unit){detectTransformGestures{point,pan,z,_->
- if(point.y>=size.height*.66f)return@detectTransformGestures
+ if(handling.held||point.y>=size.height*.66f)return@detectTransformGestures
  if(draft==null&&z>1f&&zoom*z>1.38f&&progress.value>.98f&&!directRead){draft=b;rotate(49f)}
  else if(draft==null)zoom=(zoom*z).coerceIn(.55f,1.65f)
  else if(z<.92f){draft=null;rotate(42f)}
- drag+=pan.x/density*.72f;pitch=(pitch-pan.y/density*.52f).coerceIn(-85f,85f)
- }}){
+ drag+=pan.x/density*.72f*weight.resistance;pitch=(pitch-pan.y/density*.52f*weight.resistance).coerceIn(-85f,85f)
+ }}.then(if(side&&!directRead&&draft==null)Modifier.bookGrip(handling,b,true){point->
+ progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
+ } else Modifier)){
  val landscape=maxWidth>=560.dp && maxWidth>maxHeight*1.1f
  Canvas(Modifier.fillMaxSize()){
  val t=progress.value

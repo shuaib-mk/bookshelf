@@ -213,6 +213,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
 
 @Composable fun Reader(lib:Library,b:JSONObject,close:()->Unit){
  val activity=LocalContext.current as ComponentActivity
+ val handling=handlingLocal.current
+ val weight=remember(b){b.weightProfile()}
+ var edge by remember{mutableStateOf<EdgeBrowse?>(null)}
  val art=artLocal.current
  val density=LocalDensity.current.density
  var tools by remember{mutableStateOf(false)}
@@ -252,18 +255,42 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  var leaving by remember{mutableStateOf(false)}
  val ms=lib.data.optInt("motionMs",310).coerceIn(0,600)
  var ready by remember{mutableStateOf(false)}
- LaunchedEffect(Unit){bridge.ending=false}
+ LaunchedEffect(Unit){
+ bridge.ending=false
+ if(weight.leather)handling.play(R.raw.hinge,.13f,.9f)
+ }
+ LaunchedEffect(bridge){
+ var stage=0
+ snapshotFlow{bridge.open}.collect{t->
+ if(!leaving&&stage==0&&t>.015f){
+ handling.play(R.raw.cover_open,if(weight.soft).18f else .25f,.89f*weight.resistance)
+ stage++
+ }
+ if(!leaving&&stage==1&&t>.16f){
+ handling.play(R.raw.paper,.49f,(1.07f*weight.resistance).coerceIn(.94f,1.19f))
+ stage++
+ }
+ if(!leaving&&stage==2&&t>.58f){
+ handling.play(R.raw.flutter,.18f,.9f)
+ stage++
+ }
+ if(leaving&&stage>0&&t<.055f){
+ handling.play(R.raw.cover_close,if(weight.soft).11f else .18f,.87f*weight.resistance)
+ stage=0
+ }
+ }
+ }
  LaunchedEffect(ready,leaving){
  if(!ready&&!leaving&&ms>0){
- bridge.phase.animateTo(.28f,tween((ms*1.484f).roundToInt(),easing=LinearEasing))
+ bridge.phase.animateTo(.28f,tween((ms*weight.time*1.484f).roundToInt(),easing=LinearEasing))
  }
  if(ready||leaving){
- bridge.phase.animateTo(if(leaving)0f else 1f,tween(((if(leaving)ms*4.1f else ms*5.3f)*abs((if(leaving)0f else 1f)-bridge.phase.value)).roundToInt(),easing=LinearEasing))
+ bridge.phase.animateTo(if(leaving)0f else 1f,tween(((if(leaving)ms*4.1f else ms*5.3f)*weight.time*abs((if(leaving)0f else 1f)-bridge.phase.value)).roundToInt(),easing=LinearEasing))
  if(leaving)close()
  }
  }
  DisposableEffect(bridge){onDispose{if(bridge.phase.value>0f)activity.lifecycleScope.launch{bridge.phase.snapTo(0f)}}}
- BackHandler{when{desk.isNotEmpty()->desk="";writing->writing=false;tools->dismissSettings();else->leaving=true}}
+ BackHandler{when{edge!=null->edge=null;desk.isNotEmpty()->desk="";writing->writing=false;tools->dismissSettings();else->leaving=true}}
 
  val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
  val sideInset=max(bars.getLeft(LocalDensity.current,LayoutDirection.Ltr),bars.getRight(LocalDensity.current,LayoutDirection.Ltr))
@@ -385,7 +412,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val latest by rememberUpdatedState(b)
  val liveLayout by rememberUpdatedState(layout)
  LaunchedEffect(layout){
- snapshotFlow{opened&&!leaving&&!busy&&progress==0f&&!writing&&desk.isBlank()}.collect{canSwap.value=it}
+ snapshotFlow{edge==null&&opened&&!leaving&&!busy&&progress==0f&&!writing&&desk.isBlank()}.collect{canSwap.value=it}
  }
 
  val section=remember(mapping){text.substring(mapping.start.coerceIn(0,text.length),mapping.end.coerceIn(0,text.length))}
@@ -420,11 +447,16 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  lib.update((if(turn)latest.recordReadingDay() else latest).with("progressText" to (if(layout.partial)layout.ink(n).end.toDouble()/text.length else (n+1.0)/layout.lines.size),"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
  }
 
- fun settle(commit:Boolean){
+ fun settle(commit:Boolean,speed:Float=0f){
  if(busy)return
  if(i+dir !in layout.lines.indices){progress=0f;if(commit&&dir==1&&!layout.partial)desk="Last page";return}
  busy=true
  val start=progress;val tilt=angle
+ val stockRate=when(stock){"Recycled"->.88f;"Fine"->1.13f;"Linen"->.94f;else->1f}
+ if(commit){
+ val flick=(abs(speed)/1800f).coerceIn(0f,1f)
+ handling.play(if(flick>.78f)R.raw.flutter else R.raw.paper,if(flick>.78f).29f else .48f,(stockRate+.12f+flick*.18f).coerceIn(1f,1.31f))
+ }else if(start>.06f)handling.play(R.raw.riffle,.17f,.87f)
  scope.launch{
  animate(0f,1f,animationSpec=tween(if(commit)470 else 280,easing=FastOutSlowInEasing)){u,_->
  progress=start+((if(commit)1f else 0f)-start)*u
@@ -442,12 +474,32 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  androidx.activity.compose.BackHandler(wide){wide=false}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
  if(!tools&&!writing)awaitEachGesture{
- val grip=awaitFirstDown(false,PointerEventPass.Initial).position
- down.set(grip.x,grip.y)
+ val grip=awaitFirstDown(false,PointerEventPass.Initial)
+ down.set(grip.position.x,grip.position.y)
+ val p=grip.position
+ if(opened&&!busy&&!wide&&edge==null&&(p.x>w*.87f||p.x<w*.13f)&&holdStill(grip)){
+ handling.tick()
+ edge=EdgeBrowse(i,if(p.x>w*.5f)1 else -1,p.y/h)
+ }
+ if(currentEvent.changes.none{it.pressed})return@awaitEachGesture
  var ratio=1f
  var multi=false
  do{
  val event=awaitPointerEvent(PointerEventPass.Initial)
+ val fan=edge
+ if(fan!=null&&!fan.released){
+ val pt=event.changes.firstOrNull{it.id==grip.id}
+ if(event.changes.size>1||pt==null){
+ fan.cancelled=true;fan.released=true
+ }else{
+ fan.move(pt.position.y.coerceIn(0f,h.toFloat())/h,layout.lines.lastIndex,handling,pt.uptimeMillis)
+ if(!pt.pressed){
+ if(fan.moved)fan.released=true else{edge=null;desk="Fan"}
+ }
+ }
+ event.changes.forEach{it.consume()}
+ continue
+ }
  if(event.changes.count{it.pressed}>1&&!busy&&opened){
  multi=true
  ratio*=event.calculateZoom()
@@ -458,9 +510,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }while(event.changes.any{it.pressed})
  }
  }.pointerInput(layout){
- detectTapGestures(onLongPress={p->
- if(!busy&&!tools&&!wide&&(p.x>w*.87f||p.x<w*.13f))desk="Fan"
- }){p->if(!busy){
+ detectTapGestures{p->if(!busy&&edge==null){
  if(wide&&p.x in w*.32f..w*.68f)wide=false else if(tools)dismissSettings() else if(p.x in w*.32f..w*.68f)tools=true
  else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(p.y,h.toFloat()) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
  }}
@@ -471,7 +521,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  var directionLocked=false
  val velocity=androidx.compose.ui.input.pointer.util.VelocityTracker()
  detectDragGestures(onDragStart={p->
- tracking=!busy&&!tools&&desk.isBlank()&&opened
+ tracking=edge==null&&!busy&&!tools&&desk.isBlank()&&opened
  directionLocked=false
  if(tracking){
  velocity.resetTracking()
@@ -483,7 +533,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  },onDragEnd={
  if(tracking&&!busy&&directionLocked){
  val speed=-dir*velocity.calculateVelocity().x/density
- settle(commitTurn(if(wide)progress else progress*2*cos(angle),speed))
+ settle(commitTurn(if(wide)progress else progress*2*cos(angle),speed),speed)
  }
  },onDragCancel={if(tracking&&!busy)settle(false)}){change,_->
  if(tracking&&!busy){
@@ -553,7 +603,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  Action("Slip"){dismissSettings();desk="Slip"}
  if(!layout.partial&&i==layout.lines.lastIndex)Action("Finish"){dismissSettings();desk="Last page"}
  }
- Hint("Hold the page edge to fan pages. Pull a margin mark for related notes.")
+ Hint("Hold an edge and slide up or down to browse. Release to open. Pull a margin mark for related notes.")
  val folds=b.optJSONArray("folds")?.strings().orEmpty().mapNotNull{it.toIntOrNull()}
  val here=folds.firstOrNull{it in mapping.start until mapping.end}
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -632,6 +682,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
  }
+ }
+ edge?.let{fan->
+ EdgeLeaves(layout,fan,ms,{jump(it)},{edge=null})
  }
  if(!opened){
  BookEntrance(b,bridge,layout,i)

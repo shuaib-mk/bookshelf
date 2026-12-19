@@ -72,7 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
  c.clipRect(0,0,layout.w,layout.h)
  c.drawColor(layout.paper)
  c.save()
- c.translate(layout.pad.toFloat(),24*layout.density-y)
+ c.translate(layout.pad.toFloat(),layout.ink(n).top.toFloat())
  c.clipRect(0,y,layout.w,end);block.draw(c);c.restore()
  layout.ink(n).draw(c,layout.marks?.objects().orEmpty(),layout.night)
  tint.color=android.graphics.Color.BLACK;tint.alpha=(abs(x)*41).toInt()

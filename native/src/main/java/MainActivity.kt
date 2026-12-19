@@ -1,5 +1,6 @@
 package app.q04ti.shelf.compose
 import androidx.activity.compose.*
+import kotlinx.coroutines.flow.collect
 import androidx.activity.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -67,7 +68,7 @@ class MainActivity:ComponentActivity(){
  setContent{
  MaterialTheme(colorScheme=darkColorScheme(onSurface=Color(0xffeeeeee),onBackground=Color(0xffeeeeee),primary=Color.White,onPrimary=bg,background=bg,surface=card,surfaceContainer=card)){
  val bridge=remember{ReadingMotion()}
- CompositionLocalProvider(shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){ShelfApp(lib)}
+ CompositionLocalProvider(handlingLocal provides rememberHandling(lib.data.optBoolean("bookSounds",false)),shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){ShelfApp(lib)}
  }
  }
  }
@@ -83,7 +84,7 @@ private class CoverPosition {
  var node:LayoutCoordinates?=null
  fun bounds()=node?.takeIf{it.isAttached}?.boundsInRoot()
 }
-@Composable fun Pic(b:JSONObject,spine:Boolean,mod:Modifier,open:(Rect)->Unit){
+@Composable fun Pic(b:JSONObject,spine:Boolean,mod:Modifier,pullable:Boolean=false,open:(Rect)->Unit){
  val art=artLocal.current
  val launch=shelfLaunch.current
  val side=if(spine)"spine" else "image"
@@ -100,7 +101,14 @@ private class CoverPosition {
  val moving=movingCover.current
  val angle=sourceLean.current
  val pose=poseLocal.current
- Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(moving!=null&&moving==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ val handling=handlingLocal.current
+ val launchBook=rememberUpdatedState {
+ val rect=position.bounds()
+ if(rect!=null){pose.angle=angle;open(rect);pose.angle=0f}
+ rect!=null
+ }
+ val grip=if(pullable)Modifier.bookGrip(handling,b,false){launchBook.value()} else Modifier
+ Image(bitmap,b.str("title"),mod.then(grip).onPlaced{position.node=it}.graphicsLayer{alpha=if(moving!=null&&moving==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -124,7 +132,7 @@ private class CoverPosition {
  c.drawRect(0f,0f,size.width,size.height,paint)
  }
  }
- }.clickable{position.bounds()?.let{rect->pose.angle=angle;open(rect);pose.angle=0f}},contentScale=ContentScale.FillBounds)
+ }.clickable{launchBook.value()},contentScale=ContentScale.FillBounds)
 }
 @Composable fun ShelfApp(lib:Library){
  var explore by remember{mutableStateOf("")}
@@ -152,6 +160,8 @@ private class CoverPosition {
  var opening by remember{mutableStateOf(false)}
  var active by remember{mutableStateOf(false)}
  val motion=remember{Animatable(0f)}
+ val handling=handlingLocal.current
+ SideEffect{handling.close={opening=false}}
  var directRead by remember{mutableStateOf(false)}
  var sort by remember{mutableStateOf("Custom")}
 
@@ -176,13 +186,14 @@ private class CoverPosition {
  }
  fun show(b:JSONObject,rect:Rect,side:Boolean){
  if(active)return
+ handling.dropped=false
  startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
  }
  val bridge=readingMotion.current
  val art=artLocal.current
  val b=lib.book
  var prepared by remember{mutableStateOf<Pair<JSONObject,Volume>?>(null)}
- LaunchedEffect(opening,active){
+ LaunchedEffect(active){
  if(active){
  if(opening && b!=null && prepared==null){
  bridge.ending=false
@@ -197,9 +208,42 @@ private class CoverPosition {
  withFrameNanos{}
  }
 
- motion.animateTo(if(opening)1f else 0f,tween((lib.data.optInt("motionMs",310).coerceIn(0,600)*1.56f).toInt(),easing=FastOutSlowInEasing))
- if(!opening){active=false;directRead=false;prepared=null}else if(directRead)overlay="Read"
- }else{prepared=null;motion.snapTo(0f)}
+ }
+ }
+ LaunchedEffect(opening,active,prepared,handling.held){
+ if(!active){
+ prepared=null
+ motion.snapTo(0f)
+ return@LaunchedEffect
+ }
+ if(prepared==null){
+ if(!opening){handling.dropped=false;active=false}
+ return@LaunchedEffect
+ }
+ val weight=prepared!!.first.weightProfile()
+ if(handling.held&&opening){
+ snapshotFlow{handling.target}.collect{motion.snapTo(it)}
+ return@LaunchedEffect
+ }
+ val duration=lib.data.optInt("motionMs",310).coerceIn(0,600)
+ val target=if(opening)1f else 0f
+ val dropped=handling.dropped
+ handling.dropped=false
+ if(!dropped){
+ handling.releaseSpeed=0f
+ if(spine)handling.slide(weight,1f)
+ }
+ if(dropped&&duration>0){
+ val stiffness=200f*(310f/duration).let{it*it}/weight.mass
+ val velocity=handling.releaseSpeed
+ motion.updateBounds(0f,1f)
+ try{motion.animateTo(target,spring(.88f,stiffness,.001f),initialVelocity=velocity)}
+ finally{motion.updateBounds(null,null)}
+ }else motion.animateTo(target,tween((duration*1.56f*weight.time*abs(target-motion.value)).toInt(),easing=FastOutSlowInEasing))
+ if(!opening){
+ if(spine)handling.land(weight)
+ active=false;directRead=false;prepared=null
+ }else if(directRead)overlay="Read"
  }
  LaunchedEffect(lib.account){while(lib.account!=null){delay(60000);lib.sync()}}
  TimerEvents(lib){overlay=it}

@@ -294,7 +294,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val bitmap=art.face(byId.getValue(id),"spine").asImageBitmap()
  Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current!=null&&movingCover.current==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
- else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(sourceLean provides lean){Pic(b,!slot.face,tile){if(editing)choose() else open(b,it,!slot.face)}}}
+ else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(sourceLean provides lean){Pic(b,!slot.face,tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
  }

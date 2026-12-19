@@ -44,6 +44,14 @@ fun Library.collections()=((data.optJSONArray("collections")?.strings()?:emptyLi
  for((key,label) in listOf("showDaily" to "Daily reading","showShelf" to "Bookshelf","showJournal" to "From your journal")){
  Row(verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(lib.data.optBoolean(key,true),{lib.save(lib.data.with(key to it))})}
  }
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Column(Modifier.weight(1f)){
+ Text("Book sounds")
+ Hint("Paper, bindings and shelf movement")
+ }
+ Switch(lib.data.optBoolean("bookSounds",false),{lib.save(lib.data.with("bookSounds" to it))})
+ }
+ Hint("Hold a spine and drag to pull it out. Hold the open book cover and drag to return it.")
  Title("Animation speed",20)
  Row(Modifier.horizontalScroll(rememberScrollState())){
  for((v,label) in listOf(0 to "Off",210 to "Quick",310 to "Standard",440 to "Slow"))TextButton({lib.save(lib.data.with("motionMs" to v))}){Text(label,color=if(lib.data.optInt("motionMs",310)==v)Color.White else muted)}
