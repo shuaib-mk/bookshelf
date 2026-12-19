@@ -26,6 +26,18 @@ function patch(key,value){
 }
 patch("</style>",read("room.css")+"</style>");
 patch("decor: [ornament(4, 26)]",'decor: ["bonsai"]');
+patch("const w = Math.min(53, Math.max(15, 8 + (b.total || 220) * 0.087));","const w = volumeDepth(b);");
+patch('function backup(kind = "json", id = "") {',`async function backup(kind = "json", id = "") {
+  if(kind==="json"){
+   try{download(JSON.stringify(await portableLibrary()),kind)}
+   catch(err){alert("Could not complete backup. "+err.message)}
+   return;
+  }`);
+patch('        db = v;','        await restorePortable(v);');
+patch('!/^\\w+$/.test(b.id) || !b.title','!b.title');
+patch("round: (b.round || 1) + 1,", "round: (b.round || 1) + 1, paperIndex:0, paperOffset:0, progressText:0, furthest:0, visitedOffsets:[],");
+require("./inspection.cjs")(patch);
+patch('${jacket(b, "image")}</div><div class=back>${jacket(b, "back")}</div>', '${jacket(b, "image")}${patina(b,"image")}</div><div class=back>${jacket(b, "back")}${patina(b,"back")}</div>');
 patch("function room() {","function room() { return webRoom();");
 patch(": esc(x.d)",`: studio.includes(x.d) ? '<img class=studioItem draggable=false src="'+studioURL(x.d)+'">' : esc(x.d)`);
 patch("if (x.d) {","if (x.d) { if(studio.includes(x.d))return inspectStudio(source,x.d);");
@@ -45,8 +57,8 @@ patch('<div class=menu><button onclick="modal.close();toggleEdit()">','<div clas
 patch('q04ti editions','Shelf editions');
 patch("<title>",head+"<title>");
 patch(/books: \[\s*"The Secret Garden[\s\S]*?  logs: \[\],/,"books: structuredClone(bundledCatalog), logs: [],");
-patch("function openPaper(b, edit = false) {",["jackets.js","objects.js","photo.js","instruments.js","room.js","gravity.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
-patch("  let pendingFrame;",read("gestures.js")+"\n"+read("margins.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
+patch("function openPaper(b, edit = false) {",["patina.js","jackets.js","objects.js","photo.js","instruments.js","room.js","gravity.js","gallery.js","portable.js","memories.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
+patch("  let pendingFrame;",read("gestures.js")+"\n"+read("margins.js")+"\n"+read("desk.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
 patch("function dismissSheet() {", 'function dismissSheet() { if($("#spreadView"))return $(".spreadExit").click(); if($("#leaf")&&returnSpot){playStock("cover_close");return viewBook(current,returnSpot.key)}');
 patch("let db = JSON.parse(",read("upgrade.js")+"\nconst bundledCatalog="+JSON.stringify(books)+";\nlet db = JSON.parse(");
 patch("let tab = 1,", "upgradeLibrary(db,bundledCatalog);let tab = [0,1,2,3,4].includes(db.launchTab)?db.launchTab:1,");
@@ -97,9 +109,9 @@ patch('<details><summary>Literary clock</summary><h3 id=literary>${literary()}</
 patch('function spine(b, flat = false) {', `function spine(b, flat = false) {
  if(!flat&&!b.spine){
   const w=webWidth(b),h=b.height?Math.max(110,Math.min(175,b.height*.7)):(b.binding==="Paperback"?121:132)+Math.floor(editionSeed(b)/137)%41;
-  return '<div class="binding edition" style="width:'+w+'px;height:'+h+'px;--c:'+esc(b.color)+'">'+printedSpine(b,w,h)+'<i class="grain" style="'+fabric(b)+'"></i></div>';
+  return '<div class="binding edition" style="width:'+w+'px;height:'+h+'px;--c:'+esc(b.color)+'">'+printedSpine(b,w,h)+patina(b,'spine')+'<i class="grain" style="'+fabric(b)+'"></i></div>';
  }`);
-patch('<div class=side>${jacket(b, "spine")}', '<div class=side>${b.spine?jacket(b,"spine"):printedSpine(b,webWidth(b),150)}');
+patch('<div class=side>${jacket(b, "spine")}', '<div class=side>${b.spine?jacket(b,"spine"):printedSpine(b,webWidth(b),150)}${patina(b,"spine")}');
 patch('<button onclick="gravityMap()">Reading gravity</button>', '<button data-install onclick="installShelf()">Install Shelf</button><button onclick="gravityMap()">Reading gravity</button>');
 patch('<button onclick="personalize()">Personalize</button>', '<button data-install onclick="installShelf()">Install Shelf</button><button onclick="personalize()">Personalize</button>');
 patch("modal.showModal();", "modal.showModal();window.installButtons?.();");

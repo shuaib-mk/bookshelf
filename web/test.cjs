@@ -38,6 +38,11 @@ server.listen(0,"127.0.0.1",async()=>{
    document.querySelector("#stock").dispatchEvent(new Event("change"));
  }});
  assert.equal(await page.isChecked("#bookSounds"),false);
+ await page.evaluate(()=>document.querySelector("#readingPrefs .modeBar button").click());
+ await page.getByText("Write on back",{exact:true}).click();
+ await page.fill(".slipPaper textarea","Remember this line");
+ await page.getByText("Tuck away",{exact:true}).click();
+ assert.equal(await page.evaluate(()=>db.books[0].slipNote),"Remember this line");
  const initial=await page.locator("#folioNumber").textContent();
  await page.evaluate(()=>document.querySelector("#nextLeaf").click());
  await page.waitForFunction(n=>document.querySelector("#folioNumber").textContent!==n,initial);
@@ -102,6 +107,7 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.waitForSelector(".objectView",{state:"detached"});
  for(const i of [0,2,3,4,1])await page.evaluate(i=>go(i),i);
  await page.evaluate(()=>gravityMap());
+ await page.click("#scatterBooks");
  assert.equal(await page.locator("#orbit button").count(),50);
  await page.evaluate(()=>document.querySelectorAll("#orbit button")[2].click());
  await page.getByText("Opposing ideas",{exact:true}).click();
@@ -141,12 +147,18 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.evaluate(()=>{modal.close();go(1)});
  await page.getByRole("button",{name:"Explore",exact:true}).click();
  await page.waitForSelector(".exhibitRail");
+ await page.getByText("Floor plan",{exact:true}).click();
+ await page.locator("#exhibits section button").first().click();
+ await page.waitForSelector(".exhibitRail");
  await page.getByText("Rewind",{exact:true}).click();
  await page.check("#exhibits input[type=checkbox]");
  await page.evaluate(()=>{db.books[0].status="Finished";save();libraryExplore("Rewind")});
  assert.equal(await page.locator("#exhibits input[type=range]").getAttribute("max"),"1");
+ await page.getByText("Play rewind",{exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector("#exhibits input[type=range]").value==="0");
  await page.getByText("Museum",{exact:true}).click();
  assert.ok(await page.locator(".museumRail article").count());
+ await page.waitForSelector(".museumRail .model");
  await page.getByText("Anthology",{exact:true}).click();
  await page.getByText("Bind & open",{exact:true}).click();
  assert.ok(await page.evaluate(()=>find("anthology").paperText.includes("Test margin")));
@@ -192,6 +204,12 @@ server.listen(0,"127.0.0.1",async()=>{
  });
  await page.setInputFiles("#isbnPhoto",{name:"sample.png",mimeType:"image/png",buffer:Buffer.from(barcode,"base64")});
  await page.waitForFunction(()=>document.querySelector("#catalog input[name=q]").value==="9780141439518");
+ assert.equal(await page.evaluate(async()=>{
+  const copy=await portableLibrary(),id=copy.books.find(b=>b.offlineText).id;
+  if(!validBackup(copy))return "invalid backup";
+  await restorePortable(JSON.parse(JSON.stringify(copy)));
+  return await archiveStore(find(id).textKey);
+ }),"Test book.");
  assert.deepEqual(errors,[]);
  console.log(browser.browserType().name(),"offline",initial,next,"restored");
  }catch(e){console.error(e);process.exitCode=1}

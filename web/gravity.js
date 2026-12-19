@@ -1,6 +1,6 @@
 function gravityMap(){
- if(!db.books.length)return;
- pop("Reading gravity",'<small>Drag or flick a cover. Select two books to compare.</small><select id=focusBook></select><div id=orbit><canvas></canvas></div><div id=compareBooks></div>');
+ if(!db.books.length)return pop("Reading gravity","<p>Add books to see connections.</p>");
+ pop("Reading gravity",'<small>Drag or flick a cover. Select two books to compare.</small><button id=scatterBooks>Scatter</button><select id=focusBook></select><div id=orbit><canvas></canvas></div><div id=compareBooks></div>');
  const orbit=$("#orbit"),ink=orbit.firstChild,select=$("#focusBook"),panel=$("#compareBooks");
  const c=ink.getContext("2d");
  let focus=book(),second,points=[],edges=[],grab,frame,remaining;
@@ -88,5 +88,23 @@ function gravityMap(){
   }
   if(--remaining>0)frame=requestAnimationFrame(step);
  }
+ $("#scatterBooks").onclick=()=>{
+  const w=ink.width/2,h=ink.height/2;
+  points.forEach((p,i)=>{
+   const a=2*Math.PI*i/points.length,x=Math.cos(a),y=Math.sin(a);
+   p.x=w*(.5+x*.19);p.y=h*(.5+y*.19);
+   p.vx=w*x*.034;p.vy=h*y*.034;
+  });
+  wake();
+ };
+ const resize=new ResizeObserver(()=>{
+  if(!orbit.isConnected||!modal.open){resize.disconnect();return}
+  const w=orbit.clientWidth,h=orbit.clientHeight;
+  if(!w||!h||w*2===ink.width&&h*2===ink.height)return;
+  for(const p of points){p.x*=2*w/ink.width;p.y*=2*h/ink.height}
+  ink.width=w*2;ink.height=h*2;c.scale(2,2);wake();
+ });
+ resize.observe(orbit);
+ modal.addEventListener("close",()=>resize.disconnect(),{once:true});
  select.onchange=()=>{focus=find(select.value);reset()};reset();
 }

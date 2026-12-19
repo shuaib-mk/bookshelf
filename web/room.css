@@ -117,3 +117,39 @@ body nav{padding-bottom:4px}
 .model>.side:has(.printed):after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0009,transparent 16%,#fff3 37%,transparent 68%,#0008);pointer-events:none}
 .model .side>svg.printed,.binding.edition>svg.printed{height:100%;width:100%;max-height:none;max-width:none;writing-mode:horizontal-tb}
 .model .side:has(.printed){writing-mode:horizontal-tb;display:block}.model .side>svg.printed{height:270px}
+
+#exhibits .exhibitRail button{zoom:var(--roomScale,1)}
+.museumRail{position:relative;scroll-snap-type:x mandatory}
+.museumRail article{min-width:0;overflow-wrap:anywhere}
+.museumRail article .stage{height:242px;width:100%;display:grid;place-items:center;position:relative;touch-action:auto;cursor:pointer}
+.museumRail article .stage>*{pointer-events:none}
+.museumRail article .stage:before{content:"";position:absolute;inset:92% 22% 1%;background:radial-gradient(ellipse,#0009,transparent 70%)}
+.slipPaper{background:#e7dfcd;color:#242220;padding:18px;border-radius:6px;font:18px/1.42 var(--serif);touch-action:pan-y;overflow-wrap:anywhere}
+.slipPaper textarea{color:inherit;background:transparent;font:inherit;width:100%;min-height:125px}
+
+#exhibits section{display:block;padding:0;margin:0;border:none;background:none;min-width:0}
+#exhibits section h3{margin:12px 0 5px}
+dialog:has(.inspectBinding)>.row:has(.inspectBinding){flex-direction:row;justify-content:space-between}
+dialog:has(.inspectBinding)>.row:has(.inspectBinding) h3{display:none}
+dialog:has(.inspectBinding)>.row:has(.inspectBinding) button{border:0;background:none;font-size:15px;box-shadow:none}
+dialog:has(.inspectBinding)>.angles{max-width:330px;width:80%;margin:15px auto 0;justify-content:space-around;border-bottom:1px solid #ffffff20;padding-bottom:7px}
+dialog:has(.inspectBinding)>.angles button{color:#aaa;font-weight:600}
+dialog:has(.inspectBinding)>.angles button[aria-pressed=true]{color:#fff}
+dialog:has(.inspectBinding)>aside{display:grid;grid-template-columns:repeat(4,1fr);width:min(100%,520px)}
+dialog:has(.inspectBinding)>aside button{min-width:0;padding:0;height:40px;font-size:clamp(11px,3.4vw,14px);font-weight:600;border:1px solid #393939}
+@media(orientation:landscape) and (min-width:620px){
+ dialog[open]:has(.inspectBinding){display:flex;flex-direction:column;justify-content:center;padding-left:51vw;width:100vw;max-width:none}
+ dialog:has(.inspectBinding)>.row:has(.inspectBinding){position:absolute;inset:var(--top) 16px auto;z-index:2}
+ dialog:has(.inspectBinding)>.stage{position:absolute;left:0;top:0;width:50%;height:100%;min-height:0}
+}
+
+dialog[open]:has(.inspectBinding)>.row:has(.inspectBinding){display:flex!important;width:100%;max-width:none;flex-direction:row!important;margin:0 auto;justify-content:space-between!important}
+dialog[open]:has(.inspectBinding)>.row:has(.inspectBinding) button{background:none!important;border:none!important;width:auto;min-width:44px}
+dialog[open]:has(.inspectBinding)>.row:has(.inspectBinding) button:first-of-type{margin-right:auto}
+@media(orientation:landscape) and (min-width:620px){dialog[open]:has(.inspectBinding)>.row:has(.inspectBinding){width:auto}}
+.slipPaper [hidden]{display:none!important}
+
+.patina{position:absolute;inset:0;z-index:3;background-size:100% 100%;pointer-events:none}
+.binding.edition:after,.model>.side:has(.printed):after{
+ background:linear-gradient(90deg,#00000073,#00000014 10%,#ffffff28 32%,#ffffff08 57%,#00000018 83%,#00000070),linear-gradient(#00000044,#ffffff26 .5%,transparent 1.7%,transparent 97.5%,#00000030 99.3%,#00000066);pointer-events:none
+}

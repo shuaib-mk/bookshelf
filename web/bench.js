@@ -1,9 +1,12 @@
-function bookMass(b){
+function physicalMass(b){
  const soft=b.binding==="Paperback";
  const height=b.height?Math.max(110,Math.min(175,b.height*.7)):(soft?121:132)+Math.floor(editionSeed(b)/137)%41;
  const pages=b.total||b.estimatedPages||Math.floor((b.paperText?.length||0)/1700)||280;
  const weight=(soft?.17:material(b)[0]==="Leather"?.6:.45)+Math.max(24,Math.min(1800,pages))*.00165*(height/150)**2;
- return Math.max(.83,Math.min(1.26,Math.sqrt(weight)));
+ return Math.max(.52,Math.min(1.92,weight));
+}
+function bookMass(b){
+ return Math.max(.83,Math.min(1.26,Math.sqrt(physicalMass(b))));
 }
 function jacketFinish(model,b){
  model.style.setProperty("--c",b.color);

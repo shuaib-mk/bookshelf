@@ -33,7 +33,7 @@ function exploreShelf(){
      if(existing&&!text){viewBook(existing.id);return}
      const b=existing||{title,author,image,archiveKey:id,id:uid(),shelf:"Internet Archive",format:"Ebook",status:statuses[0],color:colors[db.books.length%colors.length],page:0,total:0};
      if(text){
-      await archiveStore(b.id,text);b.offlineText=true;
+      await archiveStore(b.textKey||b.id,text);b.offlineText=true;
       b.total||=Math.ceil(text.length/1700);
      }
      if(!existing)db.books.push(b);

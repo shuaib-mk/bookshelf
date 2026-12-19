@@ -18,7 +18,10 @@ const shelfHistory=(()=>{
   while(frames.length>2&&(frames.length>90||JSON.stringify(frames).length>600000))frames.shift();
   try{localStorage.setItem(key,JSON.stringify(frames))}catch{frames.pop()}
  }
- return {record,get frames(){return frames},reset(){frames=[];prior=snapshot();localStorage.removeItem(key)}};
+ return {record,replace(next){
+  frames=next;prior=snapshot();
+  try{localStorage.setItem(key,JSON.stringify(frames))}catch{localStorage.removeItem(key);alert("History is available for this session only. Storage is full.")}
+ },get frames(){return frames},reset(){frames=[];prior=snapshot();localStorage.removeItem(key)}};
 })();
 function libraryExplore(mode="Rooms"){
  if(mode==="Gravity")return gravityMap();
@@ -29,36 +32,35 @@ function libraryExplore(mode="Rooms"){
  const make=(tag,text,parent=root)=>{
   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
  };
- if(mode==="Rooms"){
-  make("p","Browse your collections as shelves. Tap a book to open it.");
-  for(const name of ["All books",...collections().filter(n=>n!=="All books")]){
-   const group=db.books.filter(b=>name==="All books"||b.shelf===name||b.shelves?.includes(name));
-   if(!group.length)continue;
-   const row=make("button",name+" · "+group.length+"  ›");row.onclick=()=>{filter=name==="All books"?"":name;query="";go(1)};
-   const strip=make("div","");strip.className="exhibitRail";
-   group.forEach(b=>{const cell=make("button","",strip);cell.innerHTML=spine(b);cell.setAttribute("aria-label",b.title);cell.onclick=()=>viewBook(b.id)});
-  }
- }
+ if(mode==="Rooms")rooms(make);
  if(mode==="Museum"){
-  const finished=db.books.filter(b=>b.status===statuses[2]||db.logs.some(l=>l.done&&l.id===b.id));
+  const dates=b=>[b.finished,...(b.reads||[]).map(r=>r.finished),...db.logs.filter(l=>l.done&&l.id===b.id).map(l=>l.date)].filter(Boolean).sort().reverse();
+  const finished=db.books.filter(b=>b.status===statuses[2]||dates(b).length).sort((a,b)=>(dates(b)[0]||"").localeCompare(dates(a)[0]||""));
+  const memories=bookPassages();
   make("p",finished.length?"Swipe through finished books. Tap a cover to inspect it.":"Finish a book to display it here.");
   const rail=make("div","");rail.className="museumRail";
   finished.forEach(b=>{
    const section=make("article","",rail);
-   const art=make("div","",section);art.innerHTML=cover(b);
+   const art=make("div","",section);art.className="stage";art.dataset.book=b.id;
+   art.setAttribute("role","button");art.tabIndex=0;art.setAttribute("aria-label",b.title);
+   art.onkeydown=e=>{if(e.key==="Enter"||e.key===" ")art.click()};
    art.onclick=e=>{e.stopPropagation();viewBook(b.id)};
    make("h2",b.title,section);make("small",b.author,section);
-   for(const n of db.notes.filter(n=>n.id===b.id&&n.text)){
+   const seconds=db.logs.reduce((n,l)=>n+(l.id===b.id?l.seconds:0),0);
+   make("p",([...new Set(dates(b))].join(" · ")||"Completed")+" · "+Math.round(seconds/60)+" min",section);
+   if(b.review)make("p",b.review,section);
+   for(const n of memories.filter(n=>n.id===b.id).sort((a,c)=>Number(c.text===b.museumFavourite)-Number(a.text===b.museumFavourite))){
     const pin=make("button","",section);
     const update=()=>pin.textContent=(b.museumFavourite===n.text?"★ ":"☆ ")+n.text;
     pin.onclick=()=>{b.museumFavourite=b.museumFavourite===n.text?"":n.text;save();update()};update();
    }
   });
+  museumPose(rail);
  }
  if(mode==="Rewind"){
   const toggle=make("label","Keep local history ");
   const check=make("input","",toggle);check.type="checkbox";check.checked=!!db.keepTimeline;
-  check.onchange=()=>{db.keepTimeline=check.checked;if(!check.checked)shelfHistory.reset();save();libraryExplore(mode)};
+  check.onchange=()=>{db.keepTimeline=check.checked;save();libraryExplore(mode)};
   const frames=shelfHistory.frames;
   make("p",frames.length?"Move through saved snapshots of your library.":"No saved changes yet. History stays on this device.");
   if(!frames.length)return;
@@ -76,15 +78,15 @@ function libraryExplore(mode="Rooms"){
    for(const b of books){const item=make("button","",rail);item.innerHTML=spine(b);item.onclick=()=>date.textContent=b.title+" · "+b.status+" · "+b.page+"/"+b.total}
   };
   range.oninput();
-  make("button","Latest").onclick=()=>{range.value=range.max;range.oninput()};
+  rewindControls(make,range,scene);
   make("button","Clear").onclick=async()=>{if(await askUser("Delete history?")){shelfHistory.reset();libraryExplore(mode)}};
  }
  if(mode==="Anthology"){
-  const list=db.notes.filter(n=>n.id!=="anthology"&&n.text?.trim()&&find(n.id)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const list=bookPassages().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   if(!list.length){make("p","Highlight a passage or save a note to start your anthology.");return}
   const paperText=list.map(n=>find(n.id).title+(n.date?" · "+n.date:"")+"\n\n"+n.text).join("\n\n\n");
   const old=find("anthology");
-  const volume={status:statuses[0],page:0,...old,id:"anthology",title:"Your Anthology",author:db.readerName||"Personal collection",color:find(list[0].id).color,shelf:"Personal",format:"Ebook",paperText,total:Math.ceil(paperText.length/700)};
+  const volume={status:statuses[0],page:0,...old,id:"anthology",title:"Your Anthology",author:db.readerName||"Personal collection",color:find(list[0].id).color,shelf:"Personal",format:"Ebook",paperText,bands:[...new Set(list.map(n=>find(n.id).color))],total:Math.ceil(paperText.length/700)};
   const stage=make("div","");stage.className="stage";stage.innerHTML=modelMarkup(volume);
   let angle=38;
   const pose=()=>{projectFaces(stage.firstChild,angle,-4)};

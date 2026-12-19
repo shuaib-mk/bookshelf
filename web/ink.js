@@ -72,6 +72,10 @@ function stationery(){
   }
   if(e.type!=="pointerup")return;
   const item=stroke;stroke=null;item.at=item.points[0][0];
+  if(mode==="Highlight"||mode==="Thread"){
+   const positions=item.points.map(p=>p[0]);
+   item.text=b.paperText.slice(Math.min(...positions),Math.max(...positions)+1).trim();
+  }
   if(mode==="Sticky"){
    const prompt=document.createElement("dialog");
    prompt.innerHTML='<form method=dialog><label>Sticky note<textarea maxlength=36 required></textarea></label><button value=place>Place</button><button value=cancel formnovalidate>Cancel</button></form>';

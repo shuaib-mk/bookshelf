@@ -5,7 +5,15 @@ function editionSeed(b){
 }
 function webWidth(b){
  const seed=editionSeed(b);
- return Math.min(43,Math.max(13,(b.total||b.estimatedPages||230)*(.045+seed%17*.0018)+(b.binding==="Paperback"?4:8)+(Math.floor(seed/19)%7-3)));
+ return Math.min(43,Math.max(13,(b.total||b.estimatedPages||Math.floor((b.paperText?.length||0)/1700)||230)*(.045+seed%17*.0018)+(b.binding==="Paperback"?4:8)+(Math.floor(seed/19)%7-3)));
+}
+function spineUnits(b){
+ if(b.id==="anthology")return Math.max(42,Math.min(150,Math.floor(38+10*Math.sqrt(b.total||0))));
+ const h=b.height>0?Math.max(110,Math.min(175,b.height*.7)):(b.binding==="Paperback"?121:132)+Math.floor(editionSeed(b)/137)%41;
+ return Math.max(50,Math.min(182,Math.round(webWidth(b)*720/h)));
+}
+function volumeDepth(b){
+ return spineUnits(b)*270/720*(b.binding==="Paperback"?.79:b.binding==="Leather"?1.12:1);
 }
 function material(b){
  const type=b.spineMaterial&&b.spineMaterial!=="Auto"?b.spineMaterial:b.binding==="Paperback"?"Paper":b.binding==="Leather"?"Leather":"Cloth";
@@ -21,15 +29,24 @@ function bindingPanel(b){
  const model=modal.querySelector(".model");
  $("#acceptBinding").insertAdjacentHTML("beforebegin",'<label><input id=aging type=checkbox '+(b.aging?"checked":"")+'> Age as I read</label><label>Wear intensity<input type=range min=40 max=180 id=wear value="'+Math.round((b.wearRate||1)*100)+'"></label><button id=restoreCover>Restore edges</button>');
  $("#restoreCover").onclick=()=>{draft.restored=wearOf({...draft,aging:true,restored:0});update()};
- let yaw=63;
+ let yaw=63,geometry;
  const stage=model.parentNode;
  stage.onpointerdown=e=>stage.setPointerCapture(e.pointerId);
  stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId)){yaw+=e.movementX*.65;projectFaces(model,yaw)}};
  projectFaces(model,63);
  const update=()=>{
   draft.aging=$("#aging").checked;draft.wearRate=+$("#wear").value/100;
-  jacketFinish(model,draft);
+
   draft.spineMaterial=$("#weave").value;draft.spineTexture=+$("#weaveAmount").value;
+  const key=[draft.binding,draft.color,draft.spineMaterial].join("/");
+  if(geometry!==key){
+   geometry=key;
+   const tmp=document.createElement("template");tmp.innerHTML=modelMarkup(draft);
+   model.replaceChildren(...tmp.content.firstChild.childNodes);
+   model.style.setProperty("--depth",volumeDepth(draft)+"px");
+   projectFaces(model,yaw);
+  }
+  applyPatina(model,draft);jacketFinish(model,draft);
   model.querySelector(".side .grain").style.cssText=fabric(draft);
  };
  update();$("#aging").onchange=$("#wear").oninput=$("#weave").onchange=$("#weaveAmount").oninput=update;

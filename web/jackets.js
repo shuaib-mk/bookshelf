@@ -1,10 +1,12 @@
 // Match the nine native Jacket layouts in a 720-unit spine coordinate system.
 function printedSpine(b,width,height){
  const seed=editionSeed(b),style=material(b)[0]==="Leather"?0:Math.floor(seed/11)%9;
- const w=Math.max(50,Math.min(182,Math.round(width*720/height)));
+ const w=spineUnits(b);
  const title=b.title,author=(b.author||"").split(",")[0].trim().split(/\s+/).pop();
  const ink=/^#[\da-f]{6}$/i.test(b.color)?b.color:"#354d68";
+ const luminance=ink.slice(1).match(/../g).map(c=>parseInt(c,16)/255).reduce((sum,x,i)=>sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4),0);
  const paper="rgb("+(235-seed%16)+","+(230-seed%13)+","+(212-seed%18)+")",dark="#1b1d1f";
+ const accent=luminance>.42?dark:paper;
  const sans="bold 100px Arial",serif='100px "Anthropic Serif",Georgia,serif',italic="italic 100px Georgia";
  const face=style%2? sans:serif;
  const parts=[];
@@ -32,12 +34,12 @@ function printedSpine(b,width,height){
    line(author,573,696,italic,paper,w*.45);break;
   case 3:
    block(0,720,"#0003");block(100,580,paper);line(title,122,558,serif,dark,w*.56,true);
-   line(author.toUpperCase(),591,702,sans,paper,w*.32,true);break;
+   line(author.toUpperCase(),591,702,sans,accent,w*.32,true);break;
   case 4:
    art(0,720);block(0,720,"#0008");line(title,68,538,"bold "+serif,"white",w*.72);
    line(author,553,685,sans,"white",w*.38);break;
   case 5:
-   line(title.toUpperCase(),45,520,sans,paper,w*.74,true);line(author,551,697,serif,paper,w*.37,true);break;
+   line(title.toUpperCase(),45,520,sans,accent,w*.74,true);line(author,551,697,serif,accent,w*.37,true);break;
   case 8:
    block(0,720,dark);line(author.toUpperCase(),22,171,sans,paper,w*.39);
    line(title,193,575,italic,"white",w*.68);art(590,698);break;
@@ -45,8 +47,13 @@ function printedSpine(b,width,height){
    const gold="#f0d699";
    parts.push('<rect x="5" y="12" width="'+(w-10)+'" height="696" rx="6" fill="none" stroke="#d6ae72" stroke-width="2"/>');
    for(const y of [25,110,579,693])block(y,y+2,gold);
-   parts.push('<text x="50%" y="86" text-anchor="middle" font-size="'+Math.min(w*.64,49)+'" fill="'+gold+'">'+["❦","✥","❧","✳"][seed%4]+'</text>');
+   const rays=6+2*(seed%4);
+   for(let i=0;i<rays;i++)parts.push('<path transform="translate('+w/2+' 66) rotate('+360*i/rays+')" d="M0 -3 L-3 -11 L0 -20 L3 -11 Z" fill="'+gold+'"/>');
    line(title,127,562,serif,gold,w*.52,true);line(author.toUpperCase(),594,679,serif,gold,w*.27,true);
+ }
+ if(b.id==="anthology"&&Array.isArray(b.bands)){
+  const step=96/b.bands.length;
+  b.bands.forEach((tone,i)=>block(492+i*step,492+(i+1)*step,/^#[0-9a-f]{6}$/i.test(tone)?tone:"#888"));
  }
  return '<svg class="printed" aria-hidden="true" viewBox="0 0 '+w+' 720" preserveAspectRatio="none">'+parts.join("")+'</svg>';
 }

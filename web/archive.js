@@ -3,7 +3,7 @@ function openPaper(b, edit = false) {
   const target = modal.querySelector(".stage");
   const button = modal.querySelector("#hide")?.previousElementSibling;
   if (button) { button.disabled = true; button.textContent = "Opening…"; }
-  (b.offlineText ? archiveStore(b.id) : fetch("books/"+b.archiveId+".txt").then(response=>{
+  (b.offlineText ? archiveStore(b.textKey||b.id) : fetch("books/"+b.archiveId+".txt").then(response=>{
     if (!response.ok) throw Error();
     return response.text();
   })).then(text=>{
