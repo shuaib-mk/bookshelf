@@ -22,7 +22,7 @@ async function restorePortable(copy){
   for(const b of copy.books){
    if(!b.offlineText)continue;
    const text=bodies.get(b.id);
-   if(typeof text!=="string"||!text||text.length>4000000)throw Error();
+   if(typeof text!=="string"||!text||text.length>volumeLimit)throw Error();
    // Stage under new keys so an interrupted import cannot replace existing downloads.
    b.textKey="restore_"+uid();
    await archiveStore(b.textKey,text);

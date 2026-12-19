@@ -134,7 +134,7 @@ server.listen(0,"127.0.0.1",async()=>{
   window.fetch=async(url,options)=>{
    if(!url.startsWith("https://archive.org/"))return original(url,options);
    if(url.includes("advancedsearch"))return Response.json({response:{numFound:1,docs:[{identifier:"fixture",title:"Test edition"}]}});
-   if(url.includes("metadata"))return Response.json({metadata:{},files:[{name:"book_djvu.txt",size:10}]});
+   if(url.includes("metadata"))return Response.json({metadata:{},files:[{name:"book_djvu.txt",size:10},{name:"second_djvu.txt",size:7000000}]});
    return new Response("Test book.");
   };
   exploreShelf();
@@ -142,7 +142,11 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.fill("#archiveSearch input[type=search]","Test edition");
  await page.click("#archiveSearch button");
  await page.getByText("Download text",{exact:true}).click();
+ await page.selectOption("#hits select","book_djvu.txt");
+ await page.getByText("Download volume",{exact:true}).click();
  await page.waitForSelector('#hits button:text("Saved offline")');
+ assert.equal(await page.evaluate(()=>db.books.at(-1).archiveFile),"book_djvu.txt");
+ assert.equal(await page.evaluate(async()=>{const text="كتاب ".repeat(250000);return (await volumeText(new Response(text)))===text}),true);
  assert.equal(await page.evaluate(()=>archiveStore(db.books.at(-1).id)),"Test book.");
  await page.evaluate(()=>{modal.close();go(1)});
  await page.getByRole("button",{name:"Explore",exact:true}).click();

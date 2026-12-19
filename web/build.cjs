@@ -36,6 +36,24 @@ patch('function backup(kind = "json", id = "") {',`async function backup(kind = 
 patch('        db = v;','        await restorePortable(v);');
 patch('!/^\\w+$/.test(b.id) || !b.title','!b.title');
 patch("round: (b.round || 1) + 1,", "round: (b.round || 1) + 1, paperIndex:0, paperOffset:0, progressText:0, furthest:0, visitedOffsets:[],");
+patch(' maxlength=1000000',' maxlength=16777216');
+patch('f.size > 4000000','f.size > volumeLimit');
+patch('t.length > 1000000','t.length > volumeLimit');
+patch('under one million characters','up to 16 MiB');
+patch('$("#startPaper").onclick = () => {','$("#startPaper").onclick = async () => {');
+patch('        b.paperText = text;',`        if(text.length>1000000){
+          const key="local_"+uid();
+          try{await archiveStore(key,text)}catch{return alert("Could not save text. Check free storage and retry.")}
+          b.textKey=key;b.offlineText=true;
+          Object.defineProperty(b,"paperText",{value:text,configurable:true,writable:true,enumerable:false});
+        }else{
+          delete b.paperText;delete b.textKey;delete b.offlineText;b.paperText=text;
+        }`);
+patch("function scheduleSync() {\n  stamp();",`function scheduleSync(changedBook) {
+  if(changedBook){
+   const meta=db.versions??={},key="books/"+changedBook.id,hash=fingerprint(changedBook);
+   if(meta[key]?.hash!==hash)meta[key]={hash,time:Math.max(Date.now(),(meta[key]?.time||0)+1)};
+  }else stamp();`);
 require("./inspection.cjs")(patch);
 patch('${jacket(b, "image")}</div><div class=back>${jacket(b, "back")}</div>', '${jacket(b, "image")}${patina(b,"image")}</div><div class=back>${jacket(b, "back")}${patina(b,"back")}</div>');
 patch("function room() {","function room() { return webRoom();");
@@ -62,7 +80,7 @@ patch("  let pendingFrame;",read("gestures.js")+"\n"+read("margins.js")+"\n"+rea
 patch("function dismissSheet() {", 'function dismissSheet() { if($("#spreadView"))return $(".spreadExit").click(); if($("#leaf")&&returnSpot){playStock("cover_close");return viewBook(current,returnSpot.key)}');
 patch("let db = JSON.parse(",read("upgrade.js")+"\nconst bundledCatalog="+JSON.stringify(books)+";\nlet db = JSON.parse(");
 patch("let tab = 1,", "upgradeLibrary(db,bundledCatalog);let tab = [0,1,2,3,4].includes(db.launchTab)?db.launchTab:1,");
-patch('  trackChanges();','  shelfHistory.record(); trackChanges();');
+patch('  trackChanges();','  shelfHistory.record(); if(readingOnly===true&&current&&find(current))scheduleSync(find(current));else trackChanges();');
 patch('}, reader.</h1>', '}, ${esc(db.readerName||"reader")}.</h1>');
 patch("][tab]();","][tab](); syncHome();");
 patch('<form onsubmit="event.preventDefault();(db.goals', '<button onclick="personalize()">Personalize</button><form onsubmit="event.preventDefault();(db.goals');

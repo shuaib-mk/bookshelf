@@ -56,6 +56,7 @@ class Library(app:Application):AndroidViewModel(app){
  try{out.write(new.toString().toByteArray());timelineFile.finishWrite(out);frames=new}
  catch(e:Exception){timelineFile.failWrite(out);throw e}
  }
+ private val stateWriter=StateWriter()
  var data by mutableStateOf(loadState(store))
  private set
  // Library writes replace arrays. Reuse their projections across settings and timer changes.
@@ -119,7 +120,7 @@ class Library(app:Application):AndroidViewModel(app){
  widgetJob?.cancel();widgetJob=viewModelScope.launch(Dispatchers.IO){delay(650);runCatching{refreshWidgets(getApplication(),value)}}
  viewModelScope.launch{
  writer.withLock{withContext(Dispatchers.IO){
- runCatching{writeState(store,value);runCatching{capture(last,value)};Unit}.onFailure{error="Storage unavailable. Export a backup."}
+ runCatching{stateWriter.write(store,value);runCatching{capture(last,value)};Unit}.onFailure{error="Storage unavailable. Export a backup."}
  }}
  }
  }

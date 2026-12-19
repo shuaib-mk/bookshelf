@@ -24,7 +24,7 @@ import java.io.ByteArrayOutputStream
 import org.json.*
 
 private const val batch=12
-private const val maxText=4_000_000
+internal const val maxText=16*1024*1024
 private val archiveWorkers=Dispatchers.IO.limitedParallelism(4)
 private fun encode(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
 private class ArchiveProblem(val reason:String):Exception()
@@ -64,15 +64,21 @@ internal fun archiveQuery(input:String,openOnly:Boolean):String {
 }
 private fun JSONObject.label(key:String)=optJSONArray(key)?.strings()?.joinToString(", ")?:str(key)
 private val validId=Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,149}")
-internal fun archiveFile(item:JSONObject):String?{
- val meta=item.optJSONObject("metadata")?:return null
- if(meta.optBoolean("access-restricted-item")||item.optBoolean("is_dark"))return null
+internal fun archiveFile(item:JSONObject)=archiveFiles(item).firstOrNull()
+internal fun archiveFiles(item:JSONObject):List<String>{
+ val meta=item.optJSONObject("metadata")?:return emptyList()
+ if(meta.optBoolean("access-restricted-item")||item.optBoolean("is_dark"))return emptyList()
  return item.optJSONArray("files")?.objects()?.filter{
  val name=it.str("name")
  !it.optBoolean("private")&&name.endsWith(".txt",true)&&'/' !in name&&'\\' !in name&&
  (it.str("format") in listOf("DjVuTXT","Text","Plain Text","UTF-8 Text")||name.endsWith("_djvu.txt"))&&
  !name.startsWith("__")&&it.optLong("size",1) in 1..maxText.toLong()
- }?.maxByOrNull{it.optLong("size",1)}?.str("name")
+ }?.sortedByDescending{it.optLong("size",1)}?.map{it.str("name")}?.distinct().orEmpty()
+}
+internal fun decodeArchive(bytes:ByteArray):ArchiveProse{
+ val text=String(bytes,Charsets.UTF_8).trim()
+ if(text.isBlank()||text.startsWith("<!doctype",true)||text.startsWith("<html",true)||'\u0000' in text)throw ArchiveProblem("This file did not contain readable text.")
+ return archiveProse(text).also{if(it.body.isBlank())throw ArchiveProblem("No readable text found in this file.")}
 }
 private val images=object:android.util.LruCache<String,Bitmap>(8*1024*1024){
  override fun sizeOf(key:String,value:Bitmap)=value.byteCount
@@ -195,8 +201,11 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  val info=item?.optJSONObject("metadata")?:doc
  val title=info.str("title").ifBlank{doc.str("title").ifBlank{id}}
  val author=info.label("creator")
- val file=remember(item){item?.let(::archiveFile)}
- val existing=lib.books.find{it.str("archiveKey")==id}
+ val files=remember(item){item?.let(::archiveFiles).orEmpty()}
+ var choice by remember(id){mutableStateOf<String?>(null)}
+ val file=choice?.takeIf{it in files}?:files.firstOrNull()
+ fun matchingBook()=lib.books.find{it.str("archiveKey")==id && (it.str("archiveFile")==file || it.str("archiveFile").isBlank()&&file==files.firstOrNull())}
+ val existing=matchingBook()
  val restricted=info.optBoolean("access-restricted-item")||item?.optBoolean("is_dark")==true
  fun save(download:Boolean){
  if(saving)return
@@ -205,17 +214,18 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  try{
  val content=if(download&&file!=null)withContext(Dispatchers.IO){
  val bytes=fetchArchive("download/$id/"+encode(file),maxText)
- val text=String(bytes,Charsets.UTF_8).trim()
- if(text.isBlank()||text.startsWith("<!doctype",true)||text.startsWith("<html",true)||'\u0000' in text)throw ArchiveProblem("This file did not contain readable text.")
- if(text.length>1_000_000)throw ArchiveProblem("This text exceeds the reader’s one million character limit.")
- archiveProse(text)
+ decodeArchive(bytes)
  }else null
  val image=withContext(Dispatchers.IO){(cover?:optionalCover(id))?.let(::photoData).orEmpty()}
- val book=lib.books.find{it.str("archiveKey")==id}?.with()?:JSONObject().with(
+ val book=matchingBook()?.with()?:JSONObject().with(
  "id" to uid(),"archiveKey" to id,"title" to title,"author" to author,"color" to palette[(id.hashCode() and Int.MAX_VALUE)%palette.size],
  "format" to "Ebook","status" to states.first(),"shelves" to JSONArray(listOf("Internet Archive")),
  "year" to info.str("date").take(4),"publisher" to info.label("publisher"),"language" to info.label("language"),
  "isbn" to info.label("isbn").substringBefore(","),"description" to info.label("description").take(3500).replace(Regex("<[^>]*>"),""))
+ if(file!=null){
+ book.put("archiveFile",file)
+ if(files.size>1&&existing==null)book.put("title",title+" · "+file.removeSuffix(".txt").removeSuffix("_djvu").substringAfterLast(" ").takeLast(50))
+ }
  if(book.str("image").isBlank())book.put("image",image)
  if(content!=null&&!book.readable())book.put("paperText",content.body).put("proseStart",content.start).put("paperOffset",content.start)
  lib.update(book);lib.selected=book.id();route("Details")
@@ -231,6 +241,14 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  if(error.isNotBlank()){Hint(error);if(item==null)Action("Retry"){attempt++}}
  if(saving||item==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth())
  if(item!=null&&!saving){
+ if(files.size>1){
+ Hint("Choose a volume · Each file is saved separately")
+ LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ items(files,key={it}){name->
+ FilterChip(selected=file==name,onClick={choice=name},label={Text(name.removeSuffix(".txt").removeSuffix("_djvu").takeLast(50))})
+ }
+ }
+ }
  Hint(when{
  existing?.readable()==true->"Available offline"
  restricted->"Restricted edition. Only the catalog entry can be saved."

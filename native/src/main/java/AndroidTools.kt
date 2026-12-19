@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 private val executor=Executors.newSingleThreadExecutor()
 private fun readLibrary(ctx:Context):JSONObject{
  val store=ctx.openOrCreateDatabase("shelf.db",0,null)
- return try{loadState(store)}finally{store.close()}
+ return try{loadState(store,includeText=false)}finally{store.close()}
 }
 private fun launchTab(ctx:Context,tab:Int,action:String=""):PendingIntent{
  val intent=Intent(ctx,MainActivity::class.java).putExtra("tab",tab).putExtra("command",action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

@@ -7,7 +7,7 @@ import org.json.JSONObject
 private const val CHUNK=262144
 // Read old single-row saves and current numbered UTF-8 chunks without loading
 // a multi-megabyte TEXT value into a single Android CursorWindow.
-fun loadState(store:SQLiteDatabase):JSONObject{
+internal fun loadCatalog(store:SQLiteDatabase):JSONObject{
  store.execSQL("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)")
  val chunks=store.rawQuery("SELECT count(*) FROM state WHERE id>=100",null).use{it.moveToFirst();it.getInt(0)}
  val bytes=ByteArrayOutputStream()

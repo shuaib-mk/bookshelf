@@ -105,7 +105,7 @@ import androidx.core.content.FileProvider
  runCatching{
  val text=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()}}
  if(name=="Settings"){pending=text;confirm="Replace this native library with the backup?"}
- else {require(text.isNotBlank()&&text.length<=1000000);replacePaper(text)}
+ else {require(text.isNotBlank()&&text.length<=maxText);replacePaper(text)}
  }.onFailure{lib.error="Could not read this file."}
  busy=false
  }
@@ -185,7 +185,8 @@ import androidx.core.content.FileProvider
  var text by remember{mutableStateOf("")}
  Action("Open a text file"){file.launch(arrayOf("text/plain"))}
  Field("Or paste text",text){text=it}
- Button({replacePaper(text)},enabled=text.isNotBlank()&&text.length<=1000000){Text("Start reading")}
+ if(text.length>maxText)Hint("Text is too long. Import one volume at a time.")
+ Button({replacePaper(text)},enabled=text.isNotBlank()&&text.length<=maxText){Text("Start reading")}
  }
  "Log pages"->{
  var day by remember{mutableStateOf(LocalDate.now())}

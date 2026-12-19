@@ -1,3 +1,26 @@
+const volumeLimit=16*1024*1024;
+async function volumeText(response){
+ if(!response.ok||/html/i.test(response.headers.get("content-type")||"")||+response.headers.get("content-length")>volumeLimit)throw Error();
+ const reader=response.body?.getReader();
+ const decoder=new TextDecoder();
+ let bytes=0,text="";
+ if(reader){
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)break;
+   bytes+=value.length;
+   if(bytes>volumeLimit){await reader.cancel();throw Error()}
+   text+=decoder.decode(value,{stream:true});
+  }
+  text+=decoder.decode();
+ }else{
+  const data=await response.arrayBuffer();
+  if(data.byteLength>volumeLimit)throw Error();
+  text=decoder.decode(data);
+ }
+ if(!text.trim()||text.includes("\0")||/^\s*<(?:html|!doctype)/i.test(text))throw Error();
+ return text;
+}
 function exploreShelf(){
  pop("Explore",'<form id=archiveSearch><input type=search required placeholder="Title, author or ISBN" aria-label="Search Internet Archive"><label><input type=checkbox checked> Open texts only</label><button class=primary>Search Internet Archive</button></form><div id=hits></div>');
  const form=$("#archiveSearch"),hits=$("#hits");
@@ -28,12 +51,21 @@ function exploreShelf(){
     hits.append(row);
     const [add,download]=row.querySelectorAll("button");
     download.disabled=String(doc["access-restricted-item"])==="true";
+    let choices,selector;
     async function store(text){
-     const existing=db.books.find(b=>b.archiveKey===id);
-     if(existing&&!text){viewBook(existing.id);return}
+     const choice=selector?.value;
+     const key=choice||choices?.[0]?.name;
+     const existing=db.books.find(b=>b.archiveKey===id&&(!key||b.archiveFile===key||!b.archiveFile&&key===choices[0].name));
+     if(existing&&(!text||existing.paperText||existing.offlineText)){
+      if(!text||existing.paperText||await archiveStore(existing.textKey||existing.id)){
+       viewBook(existing.id);return;
+      }
+     }
      const b=existing||{title,author,image,archiveKey:id,id:uid(),shelf:"Internet Archive",format:"Ebook",status:statuses[0],color:colors[db.books.length%colors.length],page:0,total:0};
+     if(key)b.archiveFile=key;
+     if(selector&&!existing)b.title=title+" · "+key.replace(/(_djvu)?[.]txt$/i,"").slice(-45);
      if(text){
-      await archiveStore(b.textKey||b.id,text);b.offlineText=true;
+      await archiveStore(b.textKey||b.id,text);b.offlineText=true;delete b.paperText;
       b.total||=Math.ceil(text.length/1700);
      }
      if(!existing)db.books.push(b);
@@ -44,16 +76,27 @@ function exploreShelf(){
     download.onclick=async()=>{
      download.disabled=true;download.textContent="Downloading…";
      try{
+      if(!choices){
       const meta=await (await fetch("https://archive.org/metadata/"+id,{signal})).json();
       if(!meta.metadata||meta.is_dark||String(meta.metadata["access-restricted-item"])==="true")throw Error();
-      const file=meta.files.filter(f=>!f.private&&/^[^/\\]+\.txt$/i.test(f.name)&&!f.name.startsWith("__")&&(/_djvu\.txt$/i.test(f.name)||["Plain Text","DjVuTXT","Text","UTF-8 Text"].includes(f.format))&&+f.size<=4000000).sort((a,b)=>b.size-a.size)[0];
+      choices=meta.files.filter(f=>!f.private&&/^[^/\\]+\.txt$/i.test(f.name)&&!f.name.startsWith("__")&&(/_djvu\.txt$/i.test(f.name)||["Plain Text","DjVuTXT","Text","UTF-8 Text"].includes(f.format))&&(!f.size||+f.size<=volumeLimit)).sort((a,b)=>b.size-a.size);
+      if(choices.length>1){
+       selector=document.createElement("select");selector.setAttribute("aria-label","Choose volume");
+       for(const f of choices)selector.add(new Option(f.name,f.name));
+       selector.onchange=()=>{download.disabled=false;download.textContent="Download volume"};
+       row.insertBefore(selector,add);selector.onchange();return;
+      }
+      }
+      if(selector)selector.disabled=true;
+      const file=choices[selector?.selectedIndex||0];
       if(!file)throw Error();
       const res=await fetch("https://archive.org/download/"+id+"/"+encodeURIComponent(file.name),{signal});
-      if(!res.ok||res.headers.get("content-type")?.includes("html"))throw Error();
-      const bytes=await res.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>4000000)throw Error();
-      await store(new TextDecoder().decode(bytes));
+      const text=await volumeText(res);
+      if(signal.aborted||!row.isConnected)return;
+      await store(text);
       download.textContent="Saved offline";
-     }catch{download.textContent="Text unavailable · Retry";download.disabled=false}
+     }catch{download.textContent="Text unavailable · Retry";download.disabled=false;if(!choices?.length)choices=null}
+     finally{if(selector)selector.disabled=false}
     };
    }
    for(const n of [page-1,page+1])if(n>0&&(n-1)*12<numFound){
