@@ -28,6 +28,9 @@ import kotlin.math.*
  val art=artLocal.current
  val bridge=readingMotion.current
  val lighting=lampLocal.current
+ val shadow=remember{android.graphics.Paint().apply{
+ shader=android.graphics.RadialGradient(0f,0f,1f,0xb0000000.toInt(),0,android.graphics.Shader.TileMode.CLAMP)
+ }}
  var draft by remember(b.id()){mutableStateOf<JSONObject?>(null)}
  val split by animateFloatAsState(if(draft!=null)1f else 0f,spring(.82f,132f),label="Binding")
  BackHandler(draft!=null){draft=null}
@@ -134,12 +137,9 @@ import kotlin.math.*
  if(radius>1f){
  c.save()
  c.translate(x+w*(.02f-lighting.value.tilt*.09f)*t,y+h*(.492f+.05f*lighting.value.elevation)*t)
- c.scale(1f,.16f)
- val shadow=android.graphics.Paint().apply{
- shader=android.graphics.RadialGradient(0f,0f,radius,0xb0000000.toInt(),0,android.graphics.Shader.TileMode.CLAMP)
- alpha=(255*t).toInt()
- }
- c.drawCircle(0f,0f,radius,shadow)
+ c.scale(radius,radius*.16f)
+ shadow.alpha=(255*t).toInt()
+ c.drawCircle(0f,0f,1f,shadow)
  c.restore()
  }
  c.save();c.translate(x-w/2,y-h/2)

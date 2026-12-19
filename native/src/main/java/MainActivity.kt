@@ -51,8 +51,8 @@ class ReadingMotion{
  val open get()=((phase.value-.30f)/.70f).coerceIn(0f,1f)
 }
 val readingMotion=staticCompositionLocalOf{ReadingMotion()}
-val sourceLean=compositionLocalOf{0f}
-val movingCover=compositionLocalOf<Rect?>{null}
+val sourceLean=compositionLocalOf<androidx.compose.runtime.State<Float>>{mutableFloatStateOf(0f)}
+val movingCover=compositionLocalOf<androidx.compose.runtime.State<Rect?>>{mutableStateOf(null)}
 val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
 class MainActivity:ComponentActivity(){
  private val lib by viewModels<Library>()
@@ -104,11 +104,11 @@ private class CoverPosition {
  val handling=handlingLocal.current
  val launchBook=rememberUpdatedState {
  val rect=position.bounds()
- if(rect!=null){pose.angle=angle;open(rect);pose.angle=0f}
+ if(rect!=null){pose.angle=angle.value;open(rect);pose.angle=0f}
  rect!=null
  }
  val grip=if(pullable)Modifier.bookGrip(handling,b,false){launchBook.value()} else Modifier
- Image(bitmap,b.str("title"),mod.then(grip).onPlaced{position.node=it}.graphicsLayer{alpha=if(moving!=null&&moving==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ Image(bitmap,b.str("title"),mod.then(grip).onPlaced{position.node=it}.graphicsLayer{alpha=if(moving.value!=null&&moving.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -203,6 +203,8 @@ private class CoverPosition {
  volume.front.prepareToDraw()
  volume.spine.prepareToDraw()
  volume.back.prepareToDraw()
+ volume.fore.prepareToDraw()
+ volume.page.prepareToDraw()
  b to volume
  }
  withFrameNanos{}
@@ -260,16 +262,20 @@ private class CoverPosition {
  var barHeight by remember{mutableStateOf(86.dp)}
  val lamp=rememberLamp(lib.data.optBoolean("dynamicLight",true)&&overlay.isBlank()&&(active||(explore.isBlank()&&lib.tab<=1)))
  val lifted=remember{mutableStateOf<DecorLift?>(null)}
- val shelfLight=remember(lamp,active){
- if(active)mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{lamp.value}) else lamp
- }
+ // Keep the providers stable during pickup and landing. Only the draw layers
+ // observe lamp samples and the one slot that leaves the shelf.
+ val frozenLight=rememberUpdatedState(remember(lamp,active){
+ androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{lamp.value}
+ })
+ val shelfLight=remember(lamp){derivedStateOf{if(active)frozenLight.value else lamp.value}}
+ val movingOrigin=remember{derivedStateOf{if(active&&prepared!=null)origin else null}}
  // Keep the shelf mounted for the return flight, but cull the entire layer when covered.
- val covered=remember{derivedStateOf{(active&&motion.value>=1f)||bridge.open>=1f}}
+ val covered=remember{derivedStateOf{(active&&prepared!=null&&motion.value>=1f/1.8f)||bridge.open>=1f}}
  Box(Modifier.fillMaxSize().graphicsLayer{
  alpha=if(covered.value)0f else 1f
- compositingStrategy=if(!covered.value&&(lifted.value!=null||active||overlay.isNotEmpty()))CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ compositingStrategy=if(!covered.value&&(lifted.value!=null||overlay.isNotEmpty()))CompositingStrategy.Offscreen else CompositingStrategy.Auto
  }){
- CompositionLocalProvider(liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,movingCover provides (if(active&&prepared!=null)origin else null)){
+ CompositionLocalProvider(liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,movingCover provides movingOrigin){
  val duration=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val density=LocalDensity.current
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
@@ -388,7 +394,7 @@ private class CoverPosition {
  }
  }
  }
- if(explore.isNotBlank())CompositionLocalProvider(movingCover provides (if(active&&prepared!=null)origin else null)){
+ if(explore.isNotBlank())CompositionLocalProvider(movingCover provides movingOrigin){
  Explore(lib,explore,shelf,active,{explore=""}){item,r,side->
  show(item,r,side)
  }

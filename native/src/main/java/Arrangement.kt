@@ -200,7 +200,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  if(!layered)for(n in visible)key(n){ShelfPanel(finish,Modifier.offset(y=(213*n).dp).fillMaxWidth().height(213.dp))}
  val lit by animateFloatAsState(if(scene.optBoolean("deskLamp"))1f else 0f,tween(460),label="Lamp")
- val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current!=null)items.firstOrNull{lib.selected in it.ids}?.key else null
+ val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current.value!=null)items.firstOrNull{lib.selected in it.ids}?.key else null
  val gap=places[source]
  val physics=scene.optBoolean("leanBooks",true)
  val contacts=remember(items,places,max,physics,editing){
@@ -238,7 +238,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  (if(leftOfGap)1 else -1)*atan2(offset,r.height)*57.29578f
  }
  }
- val lean by animateFloatAsState(tilt,spring(.54f,166f/weight),label="Shelf contact")
+ val lean=animateFloatAsState(tilt,spring(.54f,166f/weight),label="Shelf contact")
  val bounce=remember{Animatable(0f)}
  val kick=remember{Animatable(0f)}
  LaunchedEffect(dropCount){
@@ -262,7 +262,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
- val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else (left*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean)*.017453293f))*density
+ val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else (left*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.035f).coerceIn(-6f,6f) else kick.value
  scaleX=1f+.055f*lift
  scaleY=scaleX*pressure
@@ -292,7 +292,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }else if(slot.decor.isNotBlank())Image(decor.image(slot.decor).asImageBitmap(),"Decoration",tile.clickable{choose()})
  else if(slot.ids.size>1)Column(tile.clickable{choose()}){slot.ids.forEach{id->
  val bitmap=art.face(byId.getValue(id),"spine").asImageBitmap()
- Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current!=null&&movingCover.current==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
+ Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(sourceLean provides lean){Pic(b,!slot.face,tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}

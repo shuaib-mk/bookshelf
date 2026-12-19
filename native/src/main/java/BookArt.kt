@@ -246,6 +246,8 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val fore=Bitmap.createBitmap(spine.width,720,Bitmap.Config.ARGB_8888)
  val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
+ private val shading=Paint()
+ private val curve=FloatArray(13){10f*sin(it/12.0*PI).toFloat()}
  val matrix=Matrix()
  val dest=FloatArray(8);val src=FloatArray(8)
  init{
@@ -287,7 +289,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val iw=im?.width?.toFloat()?:1f;val ih=im?.height?.toFloat()?:1f
  src[0]=iw*left;src[6]=src[0];src[2]=iw*right;src[4]=src[2];src[5]=ih;src[7]=ih
  if(!matrix.setPolyToPoly(src,0,dest,0,4))return
- c.save();c.concat(matrix);c.clipRect(src[0],0f,src[2],ih)
+ c.save();c.concat(matrix);if(left!=0f||right!=1f)c.clipRect(src[0],0f,src[2],ih)
  if(im==null)c.drawRect(0f,0f,1f,1f,edge) else c.drawBitmap(im,0f,0f,paint)
  if(im===spine && full!=null && blend>0f){
  paint.alpha=(blend*255).roundToInt()
@@ -302,7 +304,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  gloss.alpha=(intensity*(.5f+.65f*lighting.brightness+polish+.45f*moon)*amount).roundToInt().coerceIn(0,255)
  c.drawRect(0f,0f,iw,ih,gloss)
  }
- if(shade>0)c.drawColor(Color.argb((shade*255).toInt(),0,0,0))
+ if(shade>0){shading.alpha=(shade*255).toInt();c.drawRect(src[0],0f,src[2],ih,shading)}
  c.restore()
  }
  val gap=separation*405f
@@ -325,8 +327,8 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  }
  for(i in 0 until 12){
  val t=i/12f;val next=(i+1)/12f
- val x=-240f-gap*.65f-10*amount*sin(t*PI).toFloat()
- panel(spine,x,-360f,depth*t-d,-240f-gap*.65f-10*amount*sin(next*PI).toFloat()-x,0f,depth/12+.35f,0f,720f,0f,.04f*amount,t,next)
+ val x=-240f-gap*.65f-amount*curve[i]
+ panel(spine,x,-360f,depth*t-d,-240f-gap*.65f-amount*curve[i+1]-x,0f,depth/12+.35f,0f,720f,0f,.04f*amount,t,next)
  }
  panel(front,-240f,-360f,d+gap,480f,0f,0f,0f,720f,0f,.18f*abs(sa))
  panel(back,240f,-360f,-d-gap,-480f,0f,0f,0f,720f,0f,.18f*abs(sa))
