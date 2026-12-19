@@ -36,18 +36,18 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 
-internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0,val partial:Boolean=false){
+internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0,val partial:Boolean=false,private val insetTop:Int=0,private val insetBottom:Int=0,sideInset:Int=0){
  // The page stays full bleed. Keep the type measure readable across window sizes.
- val pad=((w-(point*34+40)*density).coerceAtLeast(0f)/2+margin*density).toInt()
+ val pad=sideInset+((w-2*sideInset-(point*34+40)*density).coerceAtLeast(0f)/2+margin*density).toInt()
  val ink=if(night)0xffe6e6e6.toInt() else 0xff202020.toInt()
- private var stock="Classic"
- private var strength=80
+ private var stock=PaperStock.defaultKind
+ private var strength=PaperStock.defaultStrength
  var paper=bookPaper(night,0f)
  var marks:JSONArray?=null
  var folds:JSONArray?=null
  fun ink(i:Int):InkMap {
  val line=lines[i]
- return InkMap(block,pad,(24*density).toInt()-block.getLineTop(line),density,block.getLineStart(line),lines.getOrNull(i+1)?.let{block.getLineStart(it)}?: (block.text.length+1))
+ return InkMap(block,pad,insetTop+(24*density).toInt()-block.getLineTop(line),density,block.getLineStart(line),lines.getOrNull(i+1)?.let{block.getLineStart(it)}?: (block.text.length+1))
  }
  @Synchronized fun refresh(book:JSONObject,kind:String,amount:Int){
  if(stock!=kind||strength!=amount){
@@ -70,13 +70,13 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  var start=0
  val chapterLine=block.getLineForOffset(chapter.coerceIn(0,text.length))
  val forced=breaks.map{block.getLineForOffset(it)}.toSet()
- for(i in 1 until block.lineCount)if(i==chapterLine||i in forced||block.getLineBottom(i)-block.getLineTop(start)>h-76*density){
+ for(i in 1 until block.lineCount)if(i==chapterLine||i in forced||block.getLineBottom(i)-block.getLineTop(start)>h-insetTop-insetBottom-76*density){
  lines.add(i);start=i
  }
  }
  private val brushes=android.util.LruCache<Int,Paint>(5)
  fun grain(index:Int):Paint=brushes.get(index)?:PaperStock.brush(stockSeed+index*0x61c88647,density,night,stock,strength).also{brushes.put(index,it)}
- val spreadVertices by lazy{FloatArray(2*25*9)}
+ val spreadMesh by lazy{SpreadMesh()}
  val cache=object:android.util.LruCache<Int,Bitmap>(3){}
  fun resumeIndex(b:JSONObject):Int{
  if(chapter>b.optInt("archiveStart") && b.str("paperText").isEmpty() && b.optInt("paperOffset",b.optInt("archiveStart")) in (b.optInt("archiveStart")-1)..minOf(chapter,b.optInt("archiveStart")+160) && (b.has("paperOffset") || b.optInt("paperIndex")==0))
@@ -101,10 +101,10 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  c.save()
  val y=block.getLineTop(lines[i])
  val end=block.getLineTop(lines.getOrElse(i+1){block.lineCount})
- c.translate(pad.toFloat(),24*density-y)
+ c.translate(pad.toFloat(),insetTop+24*density-y)
  c.clipRect(0,y,w,end);block.draw(c);c.restore()
  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=font;textSize=density*13;color=ink;alpha=150;textAlign=Paint.Align.CENTER}
- c.drawText(if(partial)"${i+1}" else "${i+1}   /   ${lines.size}",w/2f,h-density*19,p)
+ c.drawText(if(partial)"${i+1}" else "${i+1}   /   ${lines.size}",w/2f,h-insetBottom-density*19,p)
  val map=ink(i)
  map.draw(c,marks?.objects().orEmpty(),night)
  if(folds?.strings()?.any{(it.toIntOrNull()?:-1) in map.start until map.end}==true){
@@ -172,21 +172,22 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
 @Composable internal fun PrepareReader(b:JSONObject,settings:JSONObject,bridge:ReadingMotion){
  val art=artLocal.current
  val density=LocalDensity.current
- val bars=WindowInsets.safeDrawing
- val horizontal=bars.getLeft(density,LayoutDirection.Ltr)+bars.getRight(density,LayoutDirection.Ltr)
- val vertical=bars.getTop(density)+bars.getBottom(density)
+ val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
+ val sideInset=max(bars.getLeft(density,LayoutDirection.Ltr),bars.getRight(density,LayoutDirection.Ltr))
+ val topInset=bars.getTop(density)
+ val bottomInset=bars.getBottom(density)
  val scope=rememberCoroutineScope()
  BoxWithConstraints(Modifier.fillMaxSize()){
- val w=constraints.maxWidth-horizontal
- val h=constraints.maxHeight-vertical
+ val w=constraints.maxWidth
+ val h=constraints.maxHeight
  val custom=b.str("paperText")
  val id=b.optInt("archiveId")
- DisposableEffect(bridge,b.id(),custom,id,w,h,density){
+ DisposableEffect(bridge,b.id(),custom,id,w,h,density,topInset,bottomInset,sideInset){
  val point=settings.optInt("fontSize",17).coerceIn(14,32)
  val gap=settings.optDouble("lineSpacing",1.15).toFloat().coerceIn(1.05f,1.65f)
  val pad=settings.optInt("margins",20).coerceIn(12,46)
  val night=settings.optBoolean("nightPaper")
- val load=ReaderLoad(b.id(),custom,id,listOf(w,h,point,gap,pad,night),scope.async(Dispatchers.Default){
+ val load=ReaderLoad(b.id(),custom,id,listOf(w,h,point,gap,pad,night,topInset,bottomInset,sideInset),scope.async(Dispatchers.Default){
  try{
  val began=android.os.SystemClock.elapsedRealtime()
  val body=custom.ifBlank{art.context.assets.open("books/$id.txt").bufferedReader().use{bookParagraphs(it.readText())}}
@@ -195,9 +196,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val offset=if(b.isNull("paperOffset")&&b.optInt("paperIndex")>0)body.length else maxOf(start,b.optInt("paperOffset"))
  val prefix=openingPrefix(body,offset)
  val loaded=android.os.SystemClock.elapsedRealtime()
- val layout=Pages(w,h,prefix,art.font,density.density,point,gap,pad,night,start,b.id().hashCode(),prefix.length<body.length)
+ val layout=Pages(w,h,prefix,art.font,density.density,point,gap,pad,night,start,b.id().hashCode(),prefix.length<body.length,topInset,bottomInset,sideInset)
  ensureActive()
- layout.refresh(b,settings.str("paperStock").takeIf{it in PaperStock.types}?:"Classic",settings.optInt("paperStrength",80).coerceIn(0,100))
+ layout.refresh(b,settings.str("paperStock").takeIf{it in PaperStock.types}?:PaperStock.defaultKind,settings.optInt("paperStrength",PaperStock.defaultStrength).coerceIn(0,100))
  val i=layout.resumeIndex(b)
  for(n in max(0,i-2)..i){ensureActive();layout.at(n).prepareToDraw()}
  android.util.Log.d("ShelfTiming","sourceMs="+(loaded-began)+" firstPagesMs="+(android.os.SystemClock.elapsedRealtime()-loaded)+" partial="+layout.partial)
@@ -219,8 +220,8 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  var spacing by remember{mutableFloatStateOf(lib.data.optDouble("lineSpacing",1.15).toFloat().coerceIn(1.05f,1.65f))}
  var margins by remember{mutableIntStateOf(lib.data.optInt("margins",20).coerceIn(12,46))}
  var dark by remember{mutableStateOf(lib.data.optBoolean("nightPaper"))}
- var stock by remember{mutableStateOf(lib.data.str("paperStock").takeIf{it in PaperStock.types}?:"Classic")}
- var strength by remember{mutableIntStateOf(lib.data.optInt("paperStrength",80).coerceIn(0,100))}
+ var stock by remember{mutableStateOf(lib.data.str("paperStock").takeIf{it in PaperStock.types}?:PaperStock.defaultKind)}
+ var strength by remember{mutableIntStateOf(lib.data.optInt("paperStrength",PaperStock.defaultStrength).coerceIn(0,100))}
  val ctrl=remember(activity){WindowCompat.getInsetsController(activity.window,activity.window.decorView)}
  DisposableEffect(ctrl){
  val oldStatus=ctrl.isAppearanceLightStatusBars
@@ -240,10 +241,6 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val previous=remember(b.id()){b.str("lastOpened")}
  var desk by remember{mutableStateOf("")}
  val sheetVisible=tools||desk.isNotBlank()
- LaunchedEffect(dark,barsLight,sheetVisible){
- ctrl.isAppearanceLightStatusBars=!dark&&barsLight
- ctrl.isAppearanceLightNavigationBars=!dark&&!sheetVisible&&barsLight
- }
  var deskTitle by remember{mutableStateOf("")}
  SideEffect{if(desk.isNotEmpty())deskTitle=desk}
 
@@ -267,8 +264,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  DisposableEffect(bridge){onDispose{if(bridge.phase.value>0f)activity.lifecycleScope.launch{bridge.phase.snapTo(0f)}}}
  BackHandler{when{desk.isNotEmpty()->desk="";writing->writing=false;tools->dismissSettings();else->leaving=true}}
- val navHeight=WindowInsets.navigationBars.getBottom(LocalDensity.current).toFloat()
- val bars=WindowInsets.safeDrawing
+
+ val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
+ val sideInset=max(bars.getLeft(LocalDensity.current,LayoutDirection.Ltr),bars.getRight(LocalDensity.current,LayoutDirection.Ltr))
  val topInset=bars.getTop(LocalDensity.current)
  val bottomInset=bars.getBottom(LocalDensity.current)
  Box(Modifier.fillMaxSize().pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}}.drawBehind{
@@ -280,7 +278,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val w0=this.size.width
  val h0=this.size.height
  val base=min(w0/680f,min(h0*.378f,w0*.83f)/930f)
- val safeH=max(1f,h0-topInset-bottomInset)
+ val safeH=max(1f,h0)
  // Frame the spread before zooming in. Keep the right edge inside
  // the viewport while the camera moves across the binding.
  val opening=bridge.open
@@ -292,9 +290,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val reflow=easeBook((opening-.42f)/.54f)
  val pageHeight=1.5f*framedWidth
  scaleY=(pageHeight+(safeH-pageHeight)*reflow)/safeH
- translationY=(-h0*.096f-(topInset-bottomInset)*scaleY/2)*(1-t)
+ translationY=-h0*.096f*(1-t)
  alpha=if(bridge.open>0f)1f else 0f
- }.drawBehind{if(bridge.open>.68f)drawRect(Color(PaperStock.tone(stock,dark,wearOf(b))),alpha=easeBook((bridge.open-.68f)/.32f));if(sheetVisible)drawRect(bg,topLeft=androidx.compose.ui.geometry.Offset(0f,this.size.height-navHeight))}.safeDrawingPadding()){
+ }.drawBehind{if(bridge.open>.68f)drawRect(Color(PaperStock.tone(stock,dark,wearOf(b))),alpha=easeBook((bridge.open-.68f)/.32f))}){
  val w=constraints.maxWidth;val h=constraints.maxHeight
  val archived=b.optInt("archiveId")
  val customText=b.str("paperText")
@@ -310,9 +308,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(text.isEmpty())return@BoxWithConstraints
  val canSwap=remember{mutableStateOf(false)}
  val currentBook=rememberUpdatedState(b)
- val pages by produceState<Pages?>(null,w,h,text,size,spacing,margins,dark){
+ val pages by produceState<Pages?>(null,w,h,text,size,spacing,margins,dark,topInset,bottomInset,sideInset){
  if(tools)delay(90)
- if(!ready&&warm?.config==listOf(w,h,size,spacing,margins,dark)){
+ if(!ready&&warm?.config==listOf(w,h,size,spacing,margins,dark,topInset,bottomInset,sideInset)){
  val prepared=warm.work.await()?.second
  if(prepared!=null){
  value=prepared
@@ -325,7 +323,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val initialStock=stock;val initialStrength=strength
  val warmOpening=value==null && !ready && ms>0
  val complete=withContext(Dispatchers.Default){
- val result=Pages(w,h,text,art.font,density,size,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode())
+ val result=Pages(w,h,text,art.font,density,size,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),false,topInset,bottomInset,sideInset)
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
  // Populate the existing bounded cache before the first animation frame.
@@ -355,12 +353,21 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  layout.refresh(b,stock,strength)
  }
  var wide by remember(b.id()){mutableStateOf(false)}
+ LaunchedEffect(wide,dark,barsLight,sheetVisible){
+ ctrl.isAppearanceLightStatusBars=!wide&&!dark&&barsLight
+ ctrl.isAppearanceLightNavigationBars=!wide&&!dark&&barsLight&&!sheetVisible
+ }
+ // A moving spread needs both sides of the leaf and two stationary pages.
+ DisposableEffect(layout,wide){
+ if(wide)layout.cache.resize(4)
+ onDispose{if(wide)layout.cache.resize(3)}
+ }
  var progress by remember(layout){mutableFloatStateOf(0f)}
  LaunchedEffect(layout,i,opened,wide,stock,strength,b.optJSONArray("marks"),b.optJSONArray("folds")){
  if(opened){
  kotlinx.coroutines.delay(120)
  if(progress==0f)withContext(Dispatchers.Default){
- for(n in if(wide)listOf(i,i-1,i+2) else listOf(i,i+1,i-1)){
+ for(n in if(wide)listOf(i,i-1,i+1,i+2) else listOf(i,i+1,i-1)){
  ensureActive()
  if(n in layout.lines.indices)layout.at(n).prepareToDraw()
  }
@@ -430,11 +437,13 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
 
+ val down=remember(layout){android.graphics.PointF()}
  val overview=animateFloatAsState(if(wide)1f else 0f,spring(1f,180f),label="Open spread")
  androidx.activity.compose.BackHandler(wide){wide=false}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
  if(!tools&&!writing)awaitEachGesture{
- awaitFirstDown(false,PointerEventPass.Initial)
+ val grip=awaitFirstDown(false,PointerEventPass.Initial).position
+ down.set(grip.x,grip.y)
  var ratio=1f
  var multi=false
  do{
@@ -453,7 +462,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(!busy&&!tools&&!wide&&(p.x>w*.87f||p.x<w*.13f))desk="Fan"
  }){p->if(!busy){
  if(wide&&p.x in w*.32f..w*.68f)wide=false else if(tools)dismissSettings() else if(p.x in w*.32f..w*.68f)tools=true
- else{dir=if(p.x>w*.5f)1 else -1;anchor=if(p.y>h/2)h.toFloat() else 0f;angle=if(p.y>h/2).42f else -.42f;settle(true)}
+ else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(p.y,h.toFloat()) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
  }}
  }.pointerInput(layout){
  var startX=0f
@@ -467,14 +476,14 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(tracking){
  velocity.resetTracking()
  dir=if(p.x>w/2)1 else -1
- startX=p.x;startY=p.y
- anchor=if(p.y<h/2)0f else h.toFloat()
+ startX=if(wide)down.x else p.x;startY=if(wide)down.y else p.y
+ anchor=if(wide)spreadGrip(startY,h.toFloat()) else if(p.y<h/2)0f else h.toFloat()
  angle=0f
  }
  },onDragEnd={
  if(tracking&&!busy&&directionLocked){
  val speed=-dir*velocity.calculateVelocity().x/density
- settle(commitTurn(progress*2*cos(angle),speed))
+ settle(commitTurn(if(wide)progress else progress*2*cos(angle),speed))
  }
  },onDragCancel={if(tracking&&!busy)settle(false)}){change,_->
  if(tracking&&!busy){
@@ -486,6 +495,13 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  directionLocked=true
  }
  val dx=max(0f,(startX-change.position.x)*dir-2*density)
+ if(wide){
+ // A full drag crosses both leaves, each drawn at 44 percent scale.
+ progress=(dx/(.88f*w)).coerceIn(0f,.995f)
+ angle=((change.position.y-startY)/(.44f*h)).coerceIn(-.42f,.42f)
+ change.consume()
+ return@detectDragGestures
+ }
  val dy=if(anchor==0f)min(0f,startY-change.position.y) else max(0f,startY-change.position.y)
  val cornerWeight=(abs(startY/h-.5f)*2).coerceIn(0f,1f)
  val sense=if(anchor==0f)-1f else 1f
@@ -502,11 +518,12 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(overview.value>0f)layout.spread(canvas,i,overview.value,dir,progress,angle,anchor)
  else layout.paint(canvas,i,dir,progress,angle,anchor)
  }
- if(writing){
- Stationery(lib,b,mapping,dark){writing=false}
- }else if(wide){
+ // The page canvas and ink share full-window coordinates. Only controls are inset.
+ if(writing)Stationery(lib,b,mapping,dark){writing=false}
+ Box(Modifier.fillMaxSize().windowInsetsPadding(bars)){
+ if(!writing&&wide){
  TextButton({wide=false},Modifier.align(Alignment.BottomCenter)){Text("Return to page",color=Color.White)}
- }else if(!tools){
+ }else if(!tools&&!writing){
  if(showButtons && related.isNotEmpty()){
  Box(controls.align(Alignment.CenterEnd).size(42.dp,74.dp).systemGestureExclusion().pointerInput(related){detectHorizontalDragGestures{change,dx->if(dx<0){change.consume();desk="Margins"}}}.clickable{desk="Margins"},contentAlignment=Alignment.CenterEnd){
  Box(Modifier.padding(end=4.dp).size(6.dp,44.dp).background(Color(layout.ink).copy(alpha=.34f),RoundedCornerShape(4.dp)))
@@ -609,6 +626,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
  else->MarginPages(related)
+ }
  }
  }
  }

@@ -1,0 +1,36 @@
+package app.q04ti.shelf.compose
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SpreadMeshTest {
+ @Test fun mapsVisibleSheetOnly(){
+ assertEquals(0f,spreadGrip(150f,1000f),.001f)
+ assertEquals(500f,spreadGrip(500f,1000f),.001f)
+ assertEquals(1000f,spreadGrip(840f,1000f),.001f)
+ }
+ @Test fun gripLeadsAndGutterStaysFixed(){
+ val mesh=SpreadMesh()
+ for(dir in listOf(1,-1))for(row in listOf(0,12,24)){
+ mesh.update(500f,900f,dir,.3f,0f,row/24f)
+ fun tip(j:Int)=dir*mesh.back[2*(j*33+if(dir==1)0 else 32)]
+ assertTrue(tip(row)<tip((row+12)%25)-40f)
+ for(j in 0..24){
+ val k=2*(j*33+if(dir==1)0 else 32)
+ assertEquals(0f,mesh.front[k],.01f)
+ assertEquals(j*37.5f,mesh.front[k+1],.01f)
+ }
+ }
+ }
+ @Test fun fullTravelAndReversal(){
+ val mesh=SpreadMesh()
+ for(step in 0..100){
+ mesh.update(500f,900f,1,step*.01f,.32f,.1f)
+ assertTrue(mesh.front.all{it.isFinite()})
+ assertTrue(mesh.back.all{it.isFinite()})
+ }
+ assertEquals(-500f,mesh.back[0],.01f)
+ mesh.update(500f,900f,1,0f,0f,.1f)
+ assertEquals(500f,mesh.front[64],.01f)
+ }
+}

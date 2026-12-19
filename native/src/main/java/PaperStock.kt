@@ -6,6 +6,8 @@ import kotlin.math.*
 
 /** Shared fiber stock. Page offsets are stable across cache evictions. */
 internal object PaperStock {
+    const val defaultKind="Recycled"
+    const val defaultStrength=70
     private const val side=512
     val types=listOf("Classic","Fine","Linen","Recycled")
     private val tiles=(types+listOf("Hide","Canvas")).associateWith{kind->lazy{makeTile(kind)}}

@@ -186,7 +186,7 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  val enter=remember{Animatable(0f)}
  var atTop by remember{mutableStateOf(false)}
  LaunchedEffect(Unit){enter.animateTo(1f,tween(330))}
- Column(Modifier.align(if(atTop)Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().graphicsLayer{translationY=(1-enter.value)*size.height;alpha=enter.value}.background(bg,RoundedCornerShape(16.dp)).padding(8.dp)){
+ Column(Modifier.align(if(atTop)Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding().fillMaxWidth().graphicsLayer{translationY=(1-enter.value)*size.height;alpha=enter.value}.background(bg,RoundedCornerShape(16.dp)).padding(8.dp)){
  Row(Modifier.horizontalScroll(rememberScrollState())){
  for(name in listOf("Highlight","Pen","Sticky","Thread","Erase"))TextButton({tool=name}){Text(name,color=if(tool==name)Color.White else Color.Gray)}
  }

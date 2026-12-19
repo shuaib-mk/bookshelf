@@ -145,7 +145,7 @@ private class LeafPainter {
 // retains its length in 3D, even when it appears edge-on to the reader.
 internal class SheetMesh {
     val columns=32
-    val rows=10
+    val rows=16
     val vertices=FloatArray(2*(columns+1)*(rows+1))
     val light=IntArray(vertices.size/2)
     val verso=IntArray(light.size)
@@ -155,11 +155,15 @@ internal class SheetMesh {
         var i=0
         for(row in 0..rows){
             val v=row.toFloat()/rows
+            // Twist propagates from the lifting corner and dies away as the leaf settles.
+            val twist=corner*(v-.5f)
+            val recoil=sin(t*2*PI.toFloat())*lift
             var x=0f
             var z=0f
             for(col in 0..columns){
                 val u=(col-.5f)/columns
-                val angle=PI.toFloat()*t+lift*(.68f*(.5f-u)+.34f*corner*(v-.5f)*u)
+                val flex=1.14f*(.5f-u)+.86f*twist*u*u
+                val angle=(PI.toFloat()*t+lift*flex+.23f*recoil*sin(PI.toFloat()*u)).coerceIn(0f,PI.toFloat())
                 val dx=cos(angle)
                 if(col>0){
                     x+=step*dx

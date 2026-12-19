@@ -56,32 +56,17 @@ internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:F
  }
 
  if(turn>0f&&i+dir in lines.indices){
- // Project the leaf around the gutter, exposing the stack underneath.
- val a=if(dir>0)turn else 1f-turn
- val base=if(dir>0)i else max(0,i-2)
- val end=if(dir<0)i else min(lines.lastIndex,base+2)
- c.drawBitmap(at(end),0f,0f,pen)
- if(base>0)c.drawBitmap(at(base-1),-w.toFloat(),0f,pen)
+ // Both stationary pages stay exposed beneath the same two-sided sheet.
+ val target=(i+2*dir).coerceIn(0,lines.lastIndex)
+ val left=if(dir>0)i-1 else target-1
+ val right=if(dir>0)target else i
+ c.drawBitmap(at(right),0f,0f,pen)
+ if(left>=0)c.drawBitmap(at(left),-w.toFloat(),0f,pen)
  else {pen.color=paper;c.drawRect(-w.toFloat(),0f,0f,h.toFloat(),pen)}
- val angleRad=a*PI
- val reach=cos(angleRad).toFloat()
- val lift=sin(angleRad).toFloat()
-
- val span=w*lift*.28f
- pen.shader=android.graphics.LinearGradient(0f,0f,max(1f,span)*(if(reach>0)1 else -1),0f,0x66000000,0,android.graphics.Shader.TileMode.CLAMP)
- c.drawRect(-span*(if(reach<0)1 else 0),0f,span*(if(reach>=0)1 else 0),h.toFloat(),pen)
- pen.shader=null
- val leaf=at(if(reach<0)end-1 else base)
- val verts=spreadVertices
- for(j in 0..8)for(k in 0..24){
- val u=if(reach<0)1f-k/24f else k/24f;val v=j/8f
- val f=(j*25+k)*2
- val bend=sin(u*PI).toFloat()*lift
- val curl=angle*lift*u*u*(v-(anchor/h).coerceIn(0f,1f))
- verts[f]=w*(u*reach+.17f*bend+curl*.12f)
- verts[f+1]=h*(v+(v-.5f)*(.13f*u*lift+.05f*bend)+curl*.035f)
- }
- c.drawBitmapMesh(leaf,24,8,verts,0,null,0,pen)
+ val front=at(if(dir>0)i else i-1)
+ val back=at(if(dir>0)target-1 else target)
+ spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h)
+ spreadMesh.draw(c,front,back,pen)
  }else{
  if(i>0)c.drawBitmap(at(i-1),-w.toFloat(),0f,pen) else {pen.color=paper;c.drawRect(-w.toFloat(),0f,0f,h.toFloat(),pen)}
  c.drawBitmap(at(i),0f,0f,pen)
