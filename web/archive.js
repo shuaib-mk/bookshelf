@@ -1,9 +1,9 @@
 function openPaper(b, edit = false) {
-  if (b.paperText || !b.offlineText && !/^archive-[0-9]+$/.test(b.id)) return enterReader(b, edit);
+  if (b.paperText || !b.offlineText && !Number.isInteger(b.archiveId)) return enterReader(b, edit);
   const target = modal.querySelector(".stage");
   const button = modal.querySelector("#hide")?.previousElementSibling;
   if (button) { button.disabled = true; button.textContent = "Opening…"; }
-  (b.offlineText ? archiveStore(b.id) : fetch("books/"+b.id.slice(8)+".txt").then(response=>{
+  (b.offlineText ? archiveStore(b.id) : fetch("books/"+b.archiveId+".txt").then(response=>{
     if (!response.ok) throw Error();
     return response.text();
   })).then(text=>{

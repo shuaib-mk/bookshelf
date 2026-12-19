@@ -1,22 +1,29 @@
+let shelfInstallEvent;
 const statusLine=document.querySelector("main > section > #status");
 function statusMessage(message){if(statusLine)statusLine.textContent=message}
-if(statusLine){
- window.addEventListener("beforeinstallprompt",event=>{
-  event.preventDefault();
-  const button=document.createElement("button");
-  button.textContent="Install Shelf";
-  button.style.cssText="display:block;background:#eee;color:#151515;border:none;border-radius:24px;font:inherit;padding:10px 22px;margin-bottom:18px";
-  button.onclick=async()=>{
-   button.disabled=true;
-   try{await event.prompt();await event.userChoice}
-   finally{button.remove()}
-  };
-  statusLine.before(button);
- });
+function installButtons(){
+ const installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+ for(const button of document.querySelectorAll("[data-install]")){
+  button.hidden=!!installed||!!statusLine&&!shelfInstallEvent;
+  button.textContent=shelfInstallEvent?"Install Shelf":"How to install";
+ }
 }
+async function installShelf(){
+ const prompt=shelfInstallEvent;
+ if(!prompt){location.assign("./install.html");return}
+ shelfInstallEvent=null;
+ try{await prompt.prompt();await prompt.userChoice}
+ catch{location.assign("./install.html")}
+ finally{installButtons()}
+}
+window.addEventListener("beforeinstallprompt",e=>{
+ e.preventDefault();shelfInstallEvent=e;installButtons();
+});
+window.addEventListener("appinstalled",()=>{shelfInstallEvent=null;installButtons();statusMessage("Shelf installed.")});
+installButtons();
 if("serviceWorker" in navigator){
  statusMessage("Saving the library for offline reading…");
- navigator.serviceWorker.register("./worker.js").then(registration=>{
+ navigator.serviceWorker.register("./worker.js",{scope:"./",updateViaCache:"none"}).then(registration=>{
   const pending=registration.installing;
   if(pending)pending.addEventListener("statechange",()=>{
    if(pending.state==="redundant"&&!registration.active)

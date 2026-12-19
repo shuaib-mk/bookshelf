@@ -72,7 +72,12 @@ function scheduleShelf(){
  cancelAnimationFrame(layoutFrame);layoutFrame=requestAnimationFrame(settleShelf);
 }
 new MutationObserver(scheduleShelf).observe(main,{childList:true,subtree:true});
-window.addEventListener("resize",scheduleShelf);
+function shelfScale(){return Math.max(1,Math.min(1.55,innerWidth/740))}
+let lastWidth=innerWidth;
+window.addEventListener("resize",()=>{
+ if(lastWidth!==innerWidth&&tab<2&&!heldBook){lastWidth=innerWidth;render()}
+ scheduleShelf();
+});
 function inspectStudio(node,name){
  const img=node.querySelector("img"),rect=img.getBoundingClientRect();
  const box=document.createElement("dialog");

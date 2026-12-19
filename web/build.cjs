@@ -17,8 +17,8 @@ const books=require("../"+assets+"archive.json").map(b=>{
 });
 const head='<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#151515"><script defer src="install.js"></script>';
 const read=name=>fs.readFileSync("web/"+name,"utf8");
-emit("index.html",read("index.html").replace("<!--install-->",head));
-let html=require("../build.cjs").replaceAll("q04ti Shelf","Shelf");
+emit("install.html",read("index.html").replace("<!--install-->",head));
+let html=require("../build.cjs");
 function patch(key,value){
  const next=html.replace(key,()=>value);
  if(html===next)throw Error("Missing web integration point "+key);
@@ -44,11 +44,12 @@ patch('<button id=turn>Spine</button>', '<button id=turn>Spine</button><button o
 patch('<div class=menu><button onclick="modal.close();toggleEdit()">','<div class=menu><button onclick="gravityMap()">Reading gravity</button><button onclick="modal.close();toggleEdit()">');
 patch('q04ti editions','Shelf editions');
 patch("<title>",head+"<title>");
-patch(/books: \[\s*"The Secret Garden[\s\S]*?  logs: \[\],/,"books: "+JSON.stringify(books)+", logs: [],");
-patch("function openPaper(b, edit = false) {",["objects.js","photo.js","instruments.js","room.js","gravity.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
+patch(/books: \[\s*"The Secret Garden[\s\S]*?  logs: \[\],/,"books: structuredClone(bundledCatalog), logs: [],");
+patch("function openPaper(b, edit = false) {",["jackets.js","objects.js","photo.js","instruments.js","room.js","gravity.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
 patch("  let pendingFrame;",read("gestures.js")+"\n"+read("margins.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
 patch("function dismissSheet() {", 'function dismissSheet() { if($("#spreadView"))return $(".spreadExit").click(); if($("#leaf")&&returnSpot){playStock("cover_close");return viewBook(current,returnSpot.key)}');
-patch("let tab = 1,", "let tab = [0,1,2,3,4].includes(db.launchTab)?db.launchTab:1,");
+patch("let db = JSON.parse(",read("upgrade.js")+"\nconst bundledCatalog="+JSON.stringify(books)+";\nlet db = JSON.parse(");
+patch("let tab = 1,", "upgradeLibrary(db,bundledCatalog);let tab = [0,1,2,3,4].includes(db.launchTab)?db.launchTab:1,");
 patch('  trackChanges();','  shelfHistory.record(); trackChanges();');
 patch('}, reader.</h1>', '}, ${esc(db.readerName||"reader")}.</h1>');
 patch("][tab]();","][tab](); syncHome();");
@@ -93,6 +94,17 @@ patch('<input id=search type=search', '<button onclick="exploreShelf()">Internet
 patch('onclick="logEntry(true)">Finish session</button>', 'onclick="logEntry(true)">Finish session</button><button onclick="readSelected()">Read</button>');
 patch('<details><summary>Sound & clock</summary>${ambience()}</details>','<div class=ambient>${ambience()}</div>');
 patch('<details><summary>Literary clock</summary><h3 id=literary>${literary()}</h3></details>', '<p id=literary>${literary()}</p>');
+patch('function spine(b, flat = false) {', `function spine(b, flat = false) {
+ if(!flat&&!b.spine){
+  const w=webWidth(b),h=b.height?Math.max(110,Math.min(175,b.height*.7)):(b.binding==="Paperback"?121:132)+Math.floor(editionSeed(b)/137)%41;
+  return '<div class="binding edition" style="width:'+w+'px;height:'+h+'px;--c:'+esc(b.color)+'">'+printedSpine(b,w,h)+'<i class="grain" style="'+fabric(b)+'"></i></div>';
+ }`);
+patch('<div class=side>${jacket(b, "spine")}', '<div class=side>${b.spine?jacket(b,"spine"):printedSpine(b,webWidth(b),150)}');
+patch('<button onclick="gravityMap()">Reading gravity</button>', '<button data-install onclick="installShelf()">Install Shelf</button><button onclick="gravityMap()">Reading gravity</button>');
+patch('<button onclick="personalize()">Personalize</button>', '<button data-install onclick="installShelf()">Install Shelf</button><button onclick="personalize()">Personalize</button>');
+patch("modal.showModal();", "modal.showModal();window.installButtons?.();");
+patch('Math.floor(Math.min(innerWidth * 0.91, 954) * 0.875) - 3','Math.floor((main.clientWidth||Math.min(innerWidth*.91,954))*1.04*.88/shelfScale())-5');
+emit("index.html",html);
 emit("reader.html",html);
 for(const file of ["app.webmanifest","install.js","icon.png","icon192.png"])emit(file,fs.readFileSync("web/"+file));
 const worker=read("worker.js");

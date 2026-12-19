@@ -109,3 +109,11 @@ dialog[style*="--reveal"]>:not(.flight){opacity:var(--reveal)}
 .objectView canvas.depthView{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(5px 12px 12px #0008)}
 .objectView canvas.reliefView{inset:-20%;width:140%;height:140%}
 .objectView .lit canvas.depthView{filter:drop-shadow(0 0 50px #ffcb70)}
+.printed{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;writing-mode:horizontal-tb}
+.binding.edition:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0006,transparent 15%,#fff2 33%,transparent 70%,#0006),linear-gradient(#0004,transparent 3%,transparent 96%,#0004);pointer-events:none}
+@media(min-width:741px){main .case{zoom:clamp(1,calc(100vw / 740px),1.55)}}
+body nav{padding-bottom:4px}
+@media(display-mode:standalone){[data-install]{display:none}}
+.model>.side:has(.printed):after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0009,transparent 16%,#fff3 37%,transparent 68%,#0008);pointer-events:none}
+.model .side>svg.printed,.binding.edition>svg.printed{height:100%;width:100%;max-height:none;max-width:none;writing-mode:horizontal-tb}
+.model .side:has(.printed){writing-mode:horizontal-tb;display:block}.model .side>svg.printed{height:270px}

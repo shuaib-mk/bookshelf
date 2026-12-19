@@ -27,7 +27,8 @@
     "prepare": "node build.cjs",
     "start": "node build.cjs && expo start",
     "test": "node build.cjs && node check.cjs && node more.cjs && node jackets.test.cjs && node motion.test.cjs && node controls.test.cjs",
-    "preview": "node build.cjs",
+    "preview": "node web/build.cjs",
+    "package:web": "node web/build.cjs && python web/package.py",
     "android": "node build.cjs && expo run:android"
   }
 }

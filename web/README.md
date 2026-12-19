@@ -16,7 +16,7 @@ Use the locked Node dependencies, Edge and Playwright WebKit. Run these commands
     node web/screens.cjs
     python -m http.server 8080 --bind 127.0.0.1 --directory web-preview
 
-The deployment root contains index.html and reader.html. Serve the extracted site over HTTPS, with application/wasm for barcode.wasm. Install from the landing page and launch once online. The worker caches about 65 MB before offline use. Browser storage is per origin and may be evicted. The public name is undecided. Keep the preview private until font, cover, audio and edition rights are reviewed.
+The deployment root contains index.html and reader.html. Serve the extracted site over HTTPS, with application/wasm for barcode.wasm. Run `npm run package:web` to generate the [deployment ZIP](DEPLOY.md). Install from the app menu or install.html and launch once online. The worker caches about 65 MB before offline use. Browser storage is per origin and may be evicted. The public name is undecided. Keep the preview private until font, cover, audio and edition rights are reviewed.
 
 ## Comparison with the native app
 

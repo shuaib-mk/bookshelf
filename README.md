@@ -1,5 +1,9 @@
 # q04ti Shelf
 
+## Web preview
+
+Run `npm run package:web` and use [the deployment instructions](web/DEPLOY.md). The root HTML demo is obsolete.
+
 ## Signed Android releases
 
 Download the release APK from [GitHub Releases](https://github.com/shuaib-mk/bookshelf/releases/latest). Android 10 or later is required.
