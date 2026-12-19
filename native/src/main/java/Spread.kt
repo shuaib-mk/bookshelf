@@ -55,24 +55,30 @@ internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:F
  c.restore()
  }
 
- if(turn>0f&&i+dir in lines.indices){
- // Both stationary pages stay exposed beneath the same two-sided sheet.
+ val turning=turn>0f&&i+dir in lines.indices
  val target=(i+2*dir).coerceIn(0,lines.lastIndex)
+ if(turning){
+ // Both stationary pages stay exposed beneath the same two-sided sheet.
  val left=if(dir>0)i-1 else target-1
  val right=if(dir>0)target else i
  c.drawBitmap(at(right),0f,0f,pen)
  if(left>=0)c.drawBitmap(at(left),-w.toFloat(),0f,pen)
  else {pen.color=paper;c.drawRect(-w.toFloat(),0f,0f,h.toFloat(),pen)}
- val front=at(if(dir>0)i else i-1)
- val back=at(if(dir>0)target-1 else target)
- spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h)
- spreadMesh.draw(c,front,back,pen)
  }else{
  if(i>0)c.drawBitmap(at(i-1),-w.toFloat(),0f,pen) else {pen.color=paper;c.drawRect(-w.toFloat(),0f,0f,h.toFloat(),pen)}
  c.drawBitmap(at(i),0f,0f,pen)
  }
+ // The binding belongs to the stationary spread, beneath the moving leaf.
  pen.shader=android.graphics.LinearGradient(-w*.17f,0f,w*.17f,0f,intArrayOf(0,0x24000000,0x99000000.toInt(),0x30000000,0),floatArrayOf(0f,.38f,.5f,.62f,1f),android.graphics.Shader.TileMode.CLAMP)
  pen.alpha=(255*t).toInt()
  c.drawRect(-w*.17f,0f,w*.17f,h.toFloat(),pen)
+ if(turning){
+ pen.shader=null
+ pen.alpha=255
+ val front=at(if(dir>0)i else i-1)
+ val back=at(if(dir>0)target-1 else target)
+ spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h)
+ spreadMesh.draw(c,front,back,pen)
+ }
  c.restore()
 }

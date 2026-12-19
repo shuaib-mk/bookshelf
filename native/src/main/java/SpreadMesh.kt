@@ -6,6 +6,16 @@ import kotlin.math.*
 internal fun spreadGrip(screenY:Float,height:Float)=
  ((screenY-height*.28f)/.44f).coerceIn(0f,height)
 
+// Match the flat gutter gradient in paper coordinates. The free edge
+// stays bright even when it crosses the screen centre.
+internal fun bindingLight(u:Float,side:Int):Float {
+ if(u>=.17f)return 1f
+ val shoulder=if(side>0)48f else 36f
+ val opacity=if(u<.0408f)153f+(shoulder-153f)*(u/.0408f)
+ else shoulder*(.17f-u)/.1292f
+ return 1f-opacity/255f
+}
+
 // Integrate each horizontal strip over a half cylinder. The straight parts
 // preserve the printed scale. Both faces share the tangent at the crest.
 internal class SpreadMesh {
@@ -57,8 +67,8 @@ internal class SpreadMesh {
  back[b*2]=dir*w*(if(u>=center)x else crest)
  back[b*2+1]=h*v+dy*max(.5f,z)
  val light=(255-64*sin(rad)*lift).toInt().coerceIn(0,255)
- shade[f]=light*0x010101 or -0x1000000
- val reverse=(light-20*lift).toInt()
+ shade[f]=(light*bindingLight(u,dir)).roundToInt()*0x010101 or -0x1000000
+ val reverse=((light-20*lift)*bindingLight(u,-dir)).roundToInt()
  verso[b]=reverse*0x010101 or -0x1000000
  }
  }

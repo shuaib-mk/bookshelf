@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpreadMeshTest {
+ @Test fun bindingIsAttachedToPaperRatherThanTheScreen(){
+ for(side in listOf(1,-1)){
+ assertEquals(.4f,bindingLight(0f,side),.001f)
+ assertEquals(1f,bindingLight(.17f,side),.001f)
+ assertEquals(1f,bindingLight(1f,side),.001f)
+ }
+ }
  @Test fun mapsVisibleSheetOnly(){
  assertEquals(0f,spreadGrip(150f,1000f),.001f)
  assertEquals(500f,spreadGrip(500f,1000f),.001f)
