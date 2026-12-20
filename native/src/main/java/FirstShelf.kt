@@ -15,7 +15,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-private val workers=Dispatchers.Default.limitedParallelism(2)
+private val workers=Dispatchers.Default.limitedParallelism(if(BuildConfig.LITE)1 else 2)
 private val writes=Dispatchers.IO.limitedParallelism(1)
 internal val shelfLaunch=staticCompositionLocalOf<FirstShelf?>{null}
 
@@ -39,6 +39,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
   scope.async(workers){
    val options=BitmapFactory.Options().apply{
     if(id==R.drawable.note_clip)inSampleSize=4
+    else if(BuildConfig.LITE)inSampleSize=2
    }
    BitmapFactory.decodeResource(art.context.resources,id,options).also{it.prepareToDraw()}.asImageBitmap()
   }
@@ -50,7 +51,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  scope.launch{
   if(lib.tab in 0..1)getImage(R.drawable.walnut)
   shown.await()
-  for(id in listOf(R.drawable.reading,R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
+  if(!BuildConfig.LITE)for(id in listOf(R.drawable.reading,R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
    if(id !in readyImages){yield();getImage(id)}
   }
  }
@@ -106,8 +107,9 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  return if(task!=null)task.await() else withContext(workers){load(b,side)}
  }
  private suspend fun load(b:JSONObject,side:String):Bitmap{
- art.cachedFace(b,side)?.let{return it}
- val digest=MessageDigest.getInstance("SHA-256").digest(art.faceKey(b,side).toByteArray())
+ val key=art.faceKey(b,side)
+ art.cachedFace(key)?.let{return it}
+ val digest=MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
  val name=android.util.Base64.encodeToString(digest,android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
  val file=File(folder,name)
  val saved=if(file.isFile)BitmapFactory.decodeFile(file.path) else null

@@ -63,7 +63,7 @@ fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layou
 }
 class Decor(val art:BookArt){
  val shapes by lazy{JSONArray(art.context.assets.open("ornaments.json").bufferedReader().use{it.readText()})}
- private val cache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){
+ private val cache=object:android.util.LruCache<String,Bitmap>((if(BuildConfig.LITE)6 else 24)*1024*1024){
   override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
  }
  fun cached(code:String)=cache.get(code)
@@ -71,7 +71,7 @@ class Decor(val art:BookArt){
  fun image(code:String):Bitmap{
  cache.get(code)?.let{return it}
  studioByCode[code]?.let{item->
- val bitmap=art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it))}
+ val bitmap=art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply{inSampleSize=if(BuildConfig.LITE)2 else 1}))}
  bitmap.prepareToDraw()
  cache.put(code,bitmap)
  return bitmap

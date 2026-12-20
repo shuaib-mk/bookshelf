@@ -46,7 +46,7 @@ internal class EdgeBrowse(val page:Int,val side:Int,val start:Float,val flow:Int
 
 // Keep fast scrubbing separate from the full-resolution page cache.
 private fun Pages.miniature(n:Int):Bitmap=synchronized(this){
- val scale=min(320f/w,540f/h).coerceAtMost(1f)
+ val scale=if(BuildConfig.LITE)min(224f/w,378f/h).coerceAtMost(1f) else min(320f/w,540f/h).coerceAtMost(1f)
  val bitmap=Bitmap.createBitmap(max(1,(w*scale).roundToInt()),max(1,(h*scale).roundToInt()),Bitmap.Config.ARGB_8888)
  val canvas=Canvas(bitmap)
  canvas.scale(scale,scale)
@@ -65,7 +65,7 @@ private fun Pages.miniature(n:Int):Bitmap=synchronized(this){
 }
 
 @Composable internal fun EdgeLeaves(layout:Pages,fan:EdgeBrowse,duration:Int,select:(Int)->Unit,finish:()->Unit){
- val cache=remember(fan){LruCache<Int,Bitmap>(11)}
+ val cache=remember(fan){LruCache<Int,Bitmap>(if(BuildConfig.LITE)7 else 11)}
  val mesh=remember{SheetMesh()}
  val paint=remember{Paint(3)}
  val text=remember(layout){Paint(3).apply{color=-1;textSize=16*layout.density;textAlign=Paint.Align.CENTER;typeface=layout.font}}

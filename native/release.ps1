@@ -1,4 +1,4 @@
-param([switch]$CreateKey)
+param([switch]$CreateKey,[switch]$Lite)
 $ErrorActionPreference = 'Stop'
 if (!$env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk" }
 $tools = "$env:ANDROID_HOME/build-tools/36.0.0"
@@ -6,9 +6,12 @@ $dir = "$HOME/.android/q04ti-shelf-release"
 $key = "$dir/signing.p12"
 $secret = "$dir/signing.secret"
 $aliasName = 'q04ti-shelf'
-$apk = "$PSScriptRoot/../q04ti-Shelf-release.apk"
-$unsigned = "$PSScriptRoot/build/outputs/apk/release/ShelfNative-release-unsigned.apk"
-& "$PSScriptRoot/../android/gradlew.bat" -p $PSScriptRoot assembleRelease testDebugUnitTest
+$edition = if ($Lite) { '-Lite' } else { '' }
+$build = if ($Lite) { 'build/lite' } else { 'build' }
+$flags = if ($Lite) { '-PshelfLite' } else { '-PshelfStandard' }
+$apk = "$PSScriptRoot/../q04ti-Shelf$edition-release.apk"
+$unsigned = "$PSScriptRoot/$build/outputs/apk/release/ShelfNative-release-unsigned.apk"
+& "$PSScriptRoot/../android/gradlew.bat" -p $PSScriptRoot $flags assembleRelease testDebugUnitTest
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 if ($CreateKey) {
     if (Test-Path $dir) { throw 'Signing directory already exists. Never overwrite the release key.' }

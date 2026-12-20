@@ -198,7 +198,7 @@ private class GlassView(context:Context,val fail:()->Unit):TextureView(context),
    renderer.draw(w,h,m,g,sand,(now%410)/410f)
    val moving=abs(flip)>.001f||error>.008f||abs(vx)+abs(vy)>.015f
    if(moving||sand.flow!=0f){
-    pending=true;thread.postDelayed(this,if(moving||touching)16L else 33L)
+    pending=true;thread.postDelayed(this,if(moving||touching)16L else if(BuildConfig.LITE)50L else 33L)
    }
   }
  }

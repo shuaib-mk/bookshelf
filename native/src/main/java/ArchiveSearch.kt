@@ -27,7 +27,7 @@ import org.json.*
 
 private const val batch=12
 internal const val maxText=16*1024*1024
-private val archiveWorkers=Dispatchers.IO.limitedParallelism(4)
+private val archiveWorkers=Dispatchers.IO.limitedParallelism(if(BuildConfig.LITE)2 else 4)
 private fun encode(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
 private class ArchiveProblem(val reason:String):Exception()
 private suspend fun fetchArchive(path:String,limit:Int):ByteArray=withContext(archiveWorkers){
@@ -82,7 +82,7 @@ internal fun decodeArchive(bytes:ByteArray):ArchiveProse{
  if(text.isBlank()||text.startsWith("<!doctype",true)||text.startsWith("<html",true)||'\u0000' in text)throw ArchiveProblem("This file did not contain readable text.")
  return archiveProse(text).also{if(it.body.isBlank())throw ArchiveProblem("No readable text found in this file.")}
 }
-private val images=object:android.util.LruCache<String,Bitmap>(8*1024*1024){
+private val images=object:android.util.LruCache<String,Bitmap>((if(BuildConfig.LITE)3 else 8)*1024*1024){
  override fun sizeOf(key:String,value:Bitmap)=value.byteCount
 }
 private suspend fun archiveCover(id:String):Bitmap?{
@@ -93,7 +93,7 @@ private suspend fun archiveCover(id:String):Bitmap?{
  BitmapFactory.decodeByteArray(bytes,0,bytes.size,opt)
  if(opt.outWidth<=0||opt.outHeight<=0)return@withContext null
  opt.inJustDecodeBounds=false;opt.inSampleSize=1
- while(maxOf(opt.outWidth,opt.outHeight)/opt.inSampleSize>900)opt.inSampleSize*=2
+ while(maxOf(opt.outWidth,opt.outHeight)/opt.inSampleSize>(if(BuildConfig.LITE)560 else 900))opt.inSampleSize*=2
  BitmapFactory.decodeByteArray(bytes,0,bytes.size,opt)?.also{images.put(id,it)}
  }
 }

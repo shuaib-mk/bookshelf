@@ -22,10 +22,10 @@ class BookArt(val context: Context) {
  val decor by lazy{Decor(this)}
  val font=context.resources.getFont(R.font.serif)
  val classics by lazy{BitmapFactory.decodeResource(context.resources,R.drawable.classics)}
- private val cache=object:android.util.LruCache<String,Bitmap>(24000){
+ private val cache=object:android.util.LruCache<String,Bitmap>(if(BuildConfig.LITE)8192 else 24000){
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
- private val thumbs=android.util.LruCache<String,Bitmap>(96)
+ private val thumbs=android.util.LruCache<String,Bitmap>(if(BuildConfig.LITE)28 else 96)
  fun thumbnail(b:JSONObject):Bitmap{
  val id=b.id()+":"+b.str("image").hashCode()+":"+b.str("title")+":"+b.str("color")+":"+b.str("bands")+":"+b.optInt("archiveId")
  thumbs.get(id)?.let{return it}
@@ -100,7 +100,8 @@ class BookArt(val context: Context) {
  }
  internal fun faceKey(b:JSONObject,side:String)=listOf(if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
  internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){cache.put(faceKey(b,side),bitmap)}
- fun cachedFace(b:JSONObject,side:String)=cache.get(faceKey(b,side))
+ fun cachedFace(b:JSONObject,side:String)=cachedFace(faceKey(b,side))
+ internal fun cachedFace(key:String)=cache.get(key)
  fun face(b:JSONObject,side:String):Bitmap{
  val key=faceKey(b,side)
  cache.get(key)?.let{return it}

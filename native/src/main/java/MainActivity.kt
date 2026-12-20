@@ -78,7 +78,7 @@ class MainActivity:ComponentActivity(){
 @Composable fun Action(label:String,click:()->Unit){
  Surface(onClick=click,color=Color(0xff252525),border=BorderStroke(1.dp,Color(0xff383838)),shape=RoundedCornerShape(12.dp)){Text(label,Modifier.padding(10.dp,10.dp),fontWeight=FontWeight.Medium,fontSize=13.sp)}
 }
-private val coverWorkers=Dispatchers.Default.limitedParallelism(2)
+private val coverWorkers=Dispatchers.Default.limitedParallelism(if(BuildConfig.LITE)1 else 2)
 // Coordinates follow their parent during scrolling. Resolve bounds only for a flight.
 private class CoverPosition {
  var node:LayoutCoordinates?=null
