@@ -137,7 +137,14 @@ function spread(){
   if(dt>0)grip.speed=.35*grip.speed+.65*(grip.t-prev)*1000/dt;
   grip.last=e.timeStamp;
   grip.tilt=Math.max(-.42,Math.min(.42,(e.offsetY-grip.y)/(.44*view.clientHeight)));
-  if(!spreadFrame)spreadFrame=requestAnimationFrame(()=>{spreadFrame=0;if(grip&&!turning&&view.isConnected)paint(grip.t,grip.dir,grip.tilt,grip.anchor)});
+  if(!spreadFrame)spreadFrame=requestAnimationFrame(drawDrag);
+ };
+ function drawDrag(now){
+  spreadFrame=0;
+  if(!grip||turning||!view.isConnected)return;
+  const lag=Math.max(-.11,Math.min(.11,-grip.speed*.043))*Math.exp(-Math.max(0,now-grip.last)/45);
+  paint(grip.t,grip.dir,grip.tilt,grip.anchor,lag);
+  if(Math.abs(lag)>.0005)spreadFrame=requestAnimationFrame(drawDrag);
  };
  view.onpointercancel=view.onpointerup=e=>{
   touches.delete(e.pointerId);if(!grip)return;
@@ -156,7 +163,7 @@ function spread(){
    if(!view.isConnected)return;
    const v=reduced?1:Math.max(0,Math.min(1,(now-start)/duration));
    const u=v*v*(3-2*v)+slope*v*(1-v)*(1-v);
-   if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u),anchor);requestAnimationFrame(frame)}
+   if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u),anchor,Math.max(-.11,Math.min(.11,-velocity*.043))*(1-u));requestAnimationFrame(frame)}
    else{if(ok)jump(index+2*dir);paint();turning=false}
   }
   requestAnimationFrame(frame);

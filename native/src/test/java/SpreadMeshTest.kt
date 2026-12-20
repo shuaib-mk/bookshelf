@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpreadMeshTest {
+ @Test fun freeEdgeFollowsThenSettles(){
+ for(rate in listOf(30,60,90,120)){
+ val spring=LeafInertia()
+ assertTrue(spring.follow(.48f,1f/rate)<0f)
+ repeat(rate/2){spring.follow(.48f,1f/rate)}
+ assertEquals(0f,spring.follow(.48f,1f/rate),.0001f)
+ assertTrue(spring.follow(.23f,1f/rate)>0f)
+ }
+ }
  @Test fun releaseNeverOvershootsOrReverses(){
  for(speed in listOf(-5f,0f,.8f,2f,12f)){
  var last=0f
@@ -43,12 +52,20 @@ class SpreadMeshTest {
  for(dir in listOf(1,-1))for(row in listOf(0,12,24)){
  mesh.update(500f,900f,dir,.3f,0f,row/24f)
  fun tip(j:Int)=dir*mesh.back[2*(j*33+if(dir==1)0 else 32)]
- assertTrue(tip(row)<tip((row+12)%25)-40f)
+ if(row==12)assertEquals(tip(0),tip(24),.01f) else assertTrue(tip(row)<tip(24-row)-40f)
  for(j in 0..24){
  val k=2*(j*33+if(dir==1)0 else 32)
  assertEquals(0f,mesh.front[k],.01f)
  assertEquals(j*37.5f,mesh.front[k+1],.01f)
  }
+ }
+ }
+ @Test fun edgeDoesNotCupAtTheFinger(){
+ val mesh=SpreadMesh()
+ for(dir in listOf(-1,1))for(grip in listOf(.02f,.5f,.9f))for(lag in listOf(-.11f,0f,.11f))for(i in 1..99){
+ mesh.update(500f,900f,dir,i/100f,.32f,grip,inertia=lag)
+ fun tip(j:Int)=mesh.back[2*(j*33+if(dir==1)0 else 32)]
+ for(j in 1..23)assertEquals((tip(j-1)+tip(j+1))/2,tip(j),.001f)
  }
  }
  @Test fun curvedSheetsJoinAtBothEnds(){

@@ -23,6 +23,23 @@ internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0
 internal fun spreadSettle(t:Float,slope:Float):Float =
  t*t*(3f-2f*t)+slope.coerceIn(0f,2.65f)*t*(1f-t)*(1f-t)
 
+// Exact damped spring response for the unheld edge. Time is in seconds.
+internal class LeafInertia {
+ private var position=0f
+ private var velocity=0f
+ fun reset(){position=0f;velocity=0f}
+ fun follow(target:Float,seconds:Float):Float{
+  val dt=seconds.coerceIn(0f,.1f)
+  val displacement=position-target
+  val decay=exp(-30f*dt)
+  val c=cos(22f*dt)
+  val s=sin(22f*dt)/22f
+  position=target+decay*(displacement*c+(velocity+30f*displacement)*s)
+  velocity=decay*(velocity*c-(30f*velocity+1384f*displacement)*s)
+  return (position-target).coerceIn(-.11f,.11f)
+ }
+}
+
 internal fun spreadGrip(screenY:Float,height:Float)=
  ((screenY-height*.28f)/.44f).coerceIn(0f,height)
 
@@ -61,30 +78,31 @@ internal class SpreadMesh {
  private val shadowColors=IntArray(2*(Y+1))
  private val black by lazy{Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLACK)}}
 
- fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f){
+ fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f,inertia:Float=0f){
  // The resting arch comes from contact with the page block. Release it
  // smoothly on lift-off, leaving only the finger-driven curl in flight.
  val contact=(1f-min(progress,1-progress)/.18f).coerceIn(0f,1f)
  val support=amount*contact*contact*(3f-2f*contact)
  val lift=4*progress*(1-progress)
+ // A single tilted cylinder keeps generators straight. Never vary
+ // curvature around an individual fingertip (that cups the sheet).
+ val bias=(grip-.5f)*2f
+ val pitch=(bias*(.115f+.035f*(1-progress)-.55f*inertia)+.24f*pull).coerceIn(-.22f,.22f)
+ val phase=progress+lift*inertia*.22f
+ val slope=lift*pitch
+ val curl=(.30f+.025f*abs(pull)-.28f*abs(inertia))*lift
  for(j in 0..Y){
  val v=j.toFloat()/Y
- val d=v-grip
- // The gripped edge leads. A vertical pull tilts the moving crease.
- val distance=abs(d)
- val lead=.046f/(1+10*d*d)-.069f*d*d+.27f*pull*d
- // Tension spreads away from the grip, then relaxes as the far corner lands.
- val lag=.047f*distance*(1f-progress)*(1f+abs(pull))
- val travel=(progress+lift*(lead-lag)).coerceIn(0f,1f)
+ val travel=(phase+slope*(v-.5f)).coerceIn(0f,1f)
  val center=1-travel
- val half=min(min(center,travel),(.29f+.075f*distance+.045f*abs(pull))*lift)
+ val half=min(min(center,travel),curl)
  val radius=half*(2f/PI.toFloat())
  val start=center-half
  val crest=start+radius
  val tip=2*center-1
  val rise=2*radius
  val dy=h*rise*(.30f*pull+.022f*(v-.5f))
- val spring=if(travel>.74f)sin((travel-.74f)*24.1661f)*(1-travel)*.047f else 0f
+ val spring=if(progress>.74f)sin((progress-.74f)*24.1661f)*(1-progress)*.047f else 0f
  val drift=w*spring*.32f
  val edge=j*4
  shadow[edge]=dir*w*tip
@@ -117,7 +135,7 @@ internal class SpreadMesh {
  front[f*2+1]=fy-w*support*arch(abs(fx))
  back[b*2]=dir*w*bx
  back[b*2+1]=by-w*support*arch(abs(bx))
- val light=255-64*sin(rad)*lift
+ val light=255-(57f-18f*tilt*dir)*sin(rad)*lift
  shade[f]=(light*pageLight(u,dir,tilt,amount)).roundToInt()*0x010101 or -0x1000000
  val reverse=((light-20*lift)*pageLight(u,-dir,tilt,amount)).roundToInt()
  verso[b]=reverse*0x010101 or -0x1000000

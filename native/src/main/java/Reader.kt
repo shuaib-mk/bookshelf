@@ -481,6 +481,25 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
 
  val down=remember(layout){android.graphics.PointF()}
+ var trailing by remember(layout){mutableFloatStateOf(0f)}
+ val movingLeaf=wide&&progress>0f&&progress<1f
+ LaunchedEffect(layout,movingLeaf){
+ if(!movingLeaf){trailing=0f;return@LaunchedEffect}
+ val spring=LeafInertia()
+ var previous=withFrameNanos{it}
+ while(progress>0f&&progress<1f){
+ val time=withFrameNanos{it}
+ val target=progress
+ trailing=spring.follow(target,(time-previous)*1e-9f)
+ previous=time
+ // Stop requesting frames while the reader holds the page still.
+ if(abs(trailing)<.0002f){
+ trailing=0f
+ snapshotFlow{progress}.first{it!=target}
+ previous=withFrameNanos{it}
+ }
+ }
+ }
  var camera by remember(layout){mutableStateOf(SpreadCamera())}
  fun exitSpread(){if(!busy){wide=false}}
 
@@ -595,7 +614,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  canvas.save()
  canvas.translate(view.x*blend,view.y*blend)
  canvas.scale(zoom,zoom,w*.5f,h*.5f)
- layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value)
+ layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value,trailing)
  canvas.restore()
  }
  else layout.paint(canvas,i,dir,progress,angle,anchor)

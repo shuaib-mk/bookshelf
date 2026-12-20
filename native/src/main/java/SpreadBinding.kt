@@ -28,6 +28,7 @@ internal class SpreadBinding(width:Int,height:Int) {
   Bitmap.createBitmap(pixels,256,24,Bitmap.Config.ARGB_8888)
  }
  val pen=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+ private val outline=Path()
  private val brush=Paint(Paint.ANTI_ALIAS_FLAG)
  private val falloff=Paint().apply{
   shader=RadialGradient(0f,0f,1f,0xe0000000.toInt(),0,Shader.TileMode.CLAMP)
@@ -76,7 +77,7 @@ internal class SpreadBinding(width:Int,height:Int) {
    stack[2*k]=u*w-.5f
    stack[2*k+1]=y-.7f
    stack[2*last]=u*(w+z)
-   stack[2*last+1]=if(k>n)y+z else h-w*t*.045f*arch(u)
+   stack[2*last+1]=if(k>n)y+z*.2f else h+w*t*(.012f*(1-u)*(1-u)-.17f*arch(u))
    val tone=(.73f+light*.06f+.23f*u-.23f*(1-u).pow(6)).coerceIn(.55f,1f)
    tones[k]=base
    tones[last]=Color.rgb((Color.red(base)*tone).toInt(),(Color.green(base)*tone*.93f).toInt(),(Color.blue(base)*tone*.83f).toInt())
@@ -102,7 +103,7 @@ internal class SpreadBinding(width:Int,height:Int) {
   val light=lamp.tilt
   val base=if(night)0xff574f47.toInt() else paper
   // The bottom shows the lip and the projected thickness of the board.
-  val edge=h+(if(soft)board else w*.022f)*t
+  val edge=h+w*(if(soft).016f else .022f)*t
   c.save()
   c.translate(-light*w*.09f,edge+w*(.008f+lamp.elevation*.025f))
   c.scale(w*1.28f,w*.19f)
@@ -112,9 +113,25 @@ internal class SpreadBinding(width:Int,height:Int) {
   brush.color=cover
   val left=-w-(w*.007f+thickness*progress)*.59f*t-board
   val right=w+(w*.007f+thickness*(1-progress))*.59f*t+board
-  val top=-w*t*.046f
-  c.drawRoundRect(left,top,right,edge,w*.008f,w*.008f,brush)
-  weave?.let{c.drawRoundRect(left,top,right,edge,w*.008f,w*.008f,it)}
+  // Recess the upper hinge behind the page valley, including paperbacks.
+  val top=-w*t*.041f
+  val r=w*.008f
+  outline.rewind()
+  outline.moveTo(left+r,top)
+  outline.lineTo(-w*.26f,top)
+  outline.cubicTo(-w*.13f,top,-w*.05f,-r*t,0f,-r*t)
+  outline.cubicTo(w*.05f,-r*t,w*.13f,top,w*.26f,top)
+  outline.lineTo(right-r,top)
+  outline.quadTo(right,top,right,top+r)
+  outline.lineTo(right,edge-r)
+  outline.quadTo(right,edge,right-r,edge)
+  outline.lineTo(left+r,edge)
+  outline.quadTo(left,edge,left,edge-r)
+  outline.lineTo(left,top+r)
+  outline.quadTo(left,top,left+r,top)
+  outline.close()
+  c.drawPath(outline,brush)
+  weave?.let{c.drawPath(outline,it)}
   c.save()
   c.translate(0f,edge-.012f*w)
   c.drawRect(left+w*.006f,0f,right-w*.006f,w*.012f,rim)
@@ -129,7 +146,11 @@ internal class SpreadBinding(width:Int,height:Int) {
    block(c,depth,t,side*light,base)
    c.restore()
   }
-  if(!soft){
+  if(soft){
+   brush.color=0x62000000
+   c.drawOval(-w*.054f,h-w*.009f,w*.054f,h+w*.016f*t,brush)
+   c.drawOval(-w*.046f,-r*t,w*.046f,r,brush)
+  }else{
    for(end in 0..1){
     c.save()
     c.translate(0f,if(end==0)0f else h)

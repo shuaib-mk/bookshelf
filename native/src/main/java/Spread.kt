@@ -34,7 +34,7 @@ internal fun JSONObject.readAtmosphere(dark:Boolean,hour:Int=java.time.LocalTime
  return with("moon" to ((optDouble("moon",0.0)*n+night)/(n+1)),"lightCount" to (n+1),"lightSample" to System.currentTimeMillis())
 }
 
-internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:Float,angle:Float,anchor:Float,book:JSONObject,lamp:Lamp){
+internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:Float,angle:Float,anchor:Float,book:JSONObject,lamp:Lamp,inertia:Float=0f){
  val scale=1f-.56f*t
  val target=(i+2*dir).coerceIn(0,lines.lastIndex)
  val turning=turn>0f&&target!=i
@@ -52,7 +52,7 @@ internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:F
  if(turning){
  val front=at(if(dir>0)i else i-1)
  val back=at(if(dir>0)target-1 else target)
- spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h,t,light)
+ spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h,t,light,inertia)
  spreadMesh.draw(c,front,back,binding.pen)
  }
  c.restore()

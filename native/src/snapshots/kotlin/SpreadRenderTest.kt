@@ -21,9 +21,9 @@ class SpreadRenderTest {
   page.refresh(b,"Recycled",70)
   page.cache.resize(4)
   val dir=File("build/spreads").apply{mkdirs()}
-  fun render(i:Int,t:Float,side:Int,name:String){
+  fun render(i:Int,t:Float,side:Int,name:String,grip:Float=1940f,pull:Float=.22f,lag:Float=0f){
    val bitmap=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
-   page.spread(Canvas(bitmap),i,1f,side,t,.22f,1940f,b,Lamp())
+   page.spread(Canvas(bitmap),i,1f,side,t,pull,grip,b,Lamp(),lag)
    File(dir,name+".png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
   }
   render(32,0f,1,"rest")
@@ -32,5 +32,10 @@ class SpreadRenderTest {
   render(34,0f,-1,"next")
   render(0,0f,1,"first")
   render(34,.34f,-1,"reverse")
+  b.put("binding","Paperback")
+  b.put("color","#345171")
+  render(14,0f,1,"paperback")
+  render(14,.42f,1,"center",1170f,0f,-.07f)
+  render(14,.42f,1,"corner",50f,-.14f,-.07f)
  }
 }
