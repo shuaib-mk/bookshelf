@@ -84,12 +84,27 @@ function spread(){
  modal.append(view,exit);
  const g=view.getContext("2d"),cache=new Map(),touches=new Map();
  let grip,turning=false,zoom,spreadFrame=0;
- let cx,cy,w,h;
+ let cx,cy,w,h,magnification=1,tx=0,ty=0;
+ function fingers(){
+  const [a,b]=touches.values();
+  return {x:(a.x+b.x-view.clientWidth)/2,y:(a.y+b.y-view.clientHeight)/2,d:Math.max(1,span(touches))};
+ }
+ function moveBook(){
+  const next=fingers(),scale=Math.max(1,Math.min(4,magnification*next.d/zoom.d));
+  function shift(old,focus,current,size,half){
+   const limit=size*Math.min((scale-1)*.5,Math.max(0,half*scale-.12));
+   return Math.max(-limit,Math.min(limit,current+(old-focus)*scale/magnification));
+  }
+  tx=shift(tx,zoom.x,next.x,view.clientWidth,w/view.width);
+  ty=shift(ty,zoom.y,next.y,view.clientHeight,h/view.height/2);
+  magnification=scale;zoom=next;
+  view.style.transform="translate("+tx+"px,"+ty+"px) scale("+scale+")";
+ }
  function resize(){
   const scale=Math.min(devicePixelRatio,2);
   view.width=view.clientWidth*scale;view.height=view.clientHeight*scale;
   cx=view.width/2;cy=view.height/2;
-  base=null;cache.clear();
+  base=null;cache.clear();magnification=1;tx=ty=0;view.style.transform="none";touches.clear();grip=null;
   w=Math.min(cx*.88,cy*1.65*W/H);h=w*H/W;
   paint();
  }
@@ -104,27 +119,27 @@ function spread(){
  exit.onclick=leave;
  modal.addEventListener("close",()=>obs.disconnect(),{once:true});
  view.onpointerdown=e=>{
-  if(turning)return;
+  if(turning||touches.size>=2)return;
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});view.setPointerCapture(e.pointerId);
-  if(touches.size===2){zoom=span(touches);grip=null;paint();return}
+  if(touches.size===2){zoom=fingers();grip=null;paint();return}
   grip={x:e.offsetX,y:e.offsetY,t:0,dir:e.offsetX>view.clientWidth/2?1:-1,tilt:0};
  };
  view.onpointermove=e=>{
   if(!touches.has(e.pointerId))return;
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(touches.size===2&&span(touches)>zoom*1.15)return leave();
+  if(touches.size===2)return moveBook();
   if(!grip)return;
   const dx=(grip.x-e.offsetX)*grip.dir;
   if(index+2*grip.dir<0||index+2*grip.dir>=count)return;
-  grip.t=Math.max(0,Math.min(.995,dx/(view.clientWidth*.88)));
-  grip.tilt=Math.max(-.42,Math.min(.42,(e.offsetY-grip.y)/(.44*view.clientHeight)))+(grip.y/view.clientHeight-.5)*.85;
+  grip.t=Math.max(0,Math.min(.995,dx*magnification/(view.clientWidth*.88)));
+  grip.tilt=Math.max(-.42,Math.min(.42,(e.offsetY-grip.y)/(.44*view.clientHeight)))+(grip.y/view.clientHeight-.5)*.5;
   if(!spreadFrame)spreadFrame=requestAnimationFrame(()=>{spreadFrame=0;if(grip&&!turning&&view.isConnected)paint(grip.t,grip.dir,grip.tilt)});
  };
  view.onpointercancel=view.onpointerup=e=>{
   touches.delete(e.pointerId);if(!grip)return;
   const {t,dir,tilt,x}=grip;grip=null;
   const tap=Math.abs(e.offsetX-x)<6;
-  if(tap&&Math.abs(x/view.clientWidth-.5)<.18)return leave();
+  if(tap&&Math.abs(x/view.clientWidth-.5)<.18)return paint();
   if(index+2*dir<0||index+2*dir>=count)return;
   const ok=e.type==="pointerup"&&(tap||t>.27);
   turning=true;const start=performance.now();

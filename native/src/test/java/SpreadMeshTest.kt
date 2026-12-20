@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpreadMeshTest {
+ @Test fun pinchKeepsFocusAndResetsAtFit(){
+ for((w,h) in listOf(1080f to 2340f,1600f to 2560f,2560f to 1600f)){
+ val camera=SpreadCamera().transform(w,h,w*.7f,h*.6f,0f,0f,2f)
+ assertEquals(w*.7f,(w*.7f-w*.5f)*camera.scale+w*.5f+camera.x,.001f)
+ assertEquals(h*.6f,camera.localY(h*.6f,h),.001f)
+ val moved=camera.transform(w,h,w*.5f,h*.5f,12f,-20f,1f)
+ assertEquals(camera.x+12f,moved.x,.001f)
+ assertEquals(camera.y-20f,moved.y,.001f)
+ assertEquals(SpreadCamera(),moved.transform(w,h,0f,0f,0f,0f,.1f))
+ }
+ }
  @Test fun bindingIsAttachedToPaperRatherThanTheScreen(){
  for(side in listOf(1,-1)){
  assertEquals(.4f,bindingLight(0f,side),.001f)

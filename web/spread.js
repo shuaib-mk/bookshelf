@@ -103,7 +103,7 @@
    g.globalAlpha=Math.abs(light);g.fillStyle=glow;g.fillRect(0,0,view.width,view.height);g.restore();
   }
   if(!t)return illuminate();
-  const contact=Math.max(0,1-Math.min(t,1-t)/.36);
+  const contact=Math.max(0,1-Math.min(t,1-t)/.18);
   const support=contact*contact*(3-2*contact);
   const front=t<.64?curved(index+(dir===1?1:0),dir,support):null;
   const back=t>.36?curved(index+(dir===1?2:-1),-dir,support):null;
@@ -115,7 +115,7 @@
    const v=j/80,theta=Math.PI*t+tilt*(v-.5)*bend;
    const x=w*dir*Math.cos(theta),sheet=(dir*x>0?front:back)||front||back;
    const start=Math.min(0,x),width=Math.max(.5,Math.abs(x));
-   const y=v*height+(v-.5)*h*.05*bend,dy=height/80*(1+.05*bend)+1;
+   const y=v*height+(v-.5)*h*.012*bend,dy=height/80*(1+.012*bend)+1;
    g.drawImage(sheet,0,v*height,sheet.width,height/80,start,y,width,dy);
    if(v>.06&&v<.94){
     g.save();g.translate(start,y);g.scale(width,dy);g.fillStyle=roll;g.fillRect(0,0,1,1);g.restore();

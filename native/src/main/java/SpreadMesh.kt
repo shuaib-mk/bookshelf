@@ -3,6 +3,21 @@ package app.q04ti.shelf.compose
 import android.graphics.*
 import kotlin.math.*
 
+internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0f){
+ fun localY(screen:Float,h:Float)=(screen-y-h*.5f)/scale+h*.5f
+ fun transform(w:Float,h:Float,fx:Float,fy:Float,dx:Float,dy:Float,factor:Float):SpreadCamera{
+  if(!factor.isFinite()||factor<=0f)return this
+  val next=(scale*factor).coerceIn(1f,4f)
+  if(next==1f)return SpreadCamera()
+  fun shift(pos:Float,focus:Float,delta:Float,size:Float,half:Float):Float{
+   val center=focus-size*.5f
+   val limit=size*min((next-1)*.5f,half*next-.12f)
+   return (center+delta+(pos-center)*next/scale).coerceIn(-limit,limit)
+  }
+  return SpreadCamera(next,shift(x,fx,dx,w,.44f),shift(y,fy,dy,h,.22f))
+ }
+}
+
 internal fun spreadGrip(screenY:Float,height:Float)=
  ((screenY-height*.28f)/.44f).coerceIn(0f,height)
 
@@ -44,14 +59,14 @@ internal class SpreadMesh {
  fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f){
  // The resting arch comes from contact with the page block. Release it
  // smoothly on lift-off, leaving only the finger-driven curl in flight.
- val contact=(1f-min(progress,1-progress)/.36f).coerceIn(0f,1f)
+ val contact=(1f-min(progress,1-progress)/.18f).coerceIn(0f,1f)
  val support=amount*contact*contact*(3f-2f*contact)
  val lift=4*progress*(1-progress)
  for(j in 0..Y){
  val v=j.toFloat()/Y
  val d=v-grip
  // The gripped edge leads. A vertical pull tilts the moving crease.
- val lead=.105f/(1+13*d*d)-.18f*d*d+.48f*pull*d
+ val lead=.046f/(1+10*d*d)-.069f*d*d+.27f*pull*d
  val travel=(progress+lift*lead).coerceIn(0f,1f)
  val center=1-travel
  val half=min(min(center,travel),.34f*lift)
@@ -60,9 +75,9 @@ internal class SpreadMesh {
  val crest=start+radius
  val tip=2*center-1
  val rise=2*radius
- val dy=h*rise*(.68f*pull+.10f*(v-.5f))
+ val dy=h*rise*(.30f*pull+.022f*(v-.5f))
  val spring=if(travel>.74f)sin((travel-.74f)*24.1661f)*(1-travel)*.047f else 0f
- val drift=w*spring
+ val drift=w*spring*.32f
  val edge=j*4
  shadow[edge]=dir*w*tip
  shadow[edge+1]=h*v+dy-w*amount*arch(abs(tip))

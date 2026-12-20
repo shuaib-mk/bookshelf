@@ -471,9 +471,12 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
 
  val down=remember(layout){android.graphics.PointF()}
+ var camera by remember(layout){mutableStateOf(SpreadCamera())}
+ fun exitSpread(){if(!busy){wide=false}}
+
  val spreadLamp=rememberLamp(wide&&lib.data.optBoolean("dynamicLight",true))
  val overview=animateFloatAsState(if(wide)1f else 0f,spring(1f,180f),label="Open spread")
- androidx.activity.compose.BackHandler(wide){wide=false}
+ androidx.activity.compose.BackHandler(wide){exitSpread()}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
  if(!tools&&!writing)awaitEachGesture{
  val grip=awaitFirstDown(false,PointerEventPass.Initial)
@@ -486,6 +489,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(currentEvent.changes.none{it.pressed})return@awaitEachGesture
  var ratio=1f
  var multi=false
+ val beganWide=wide
  do{
  val event=awaitPointerEvent(PointerEventPass.Initial)
  val fan=edge
@@ -504,17 +508,24 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  if(event.changes.count{it.pressed}>1&&!busy&&opened){
  multi=true
+ if(beganWide){
+ val focus=event.calculateCentroid(useCurrent=false)
+ if(focus!=androidx.compose.ui.geometry.Offset.Unspecified){
+ val pan=event.calculatePan()
+ camera=camera.transform(w.toFloat(),h.toFloat(),focus.x,focus.y,pan.x,pan.y,event.calculateZoom())
+ }
+ }else{
  ratio*=event.calculateZoom()
- if(ratio<.86f)wide=true
- if(ratio>1.15f)wide=false
+ if(ratio<.86f){camera=SpreadCamera();wide=true}
+ }
  }
  if(multi)event.changes.forEach{it.consume()}
  }while(event.changes.any{it.pressed})
  }
  }.pointerInput(layout){
  detectTapGestures{p->if(!busy&&edge==null){
- if(wide&&p.x in w*.32f..w*.68f)wide=false else if(tools)dismissSettings() else if(p.x in w*.32f..w*.68f)tools=true
- else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(p.y,h.toFloat()) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
+ if(wide&&p.x in w*.32f..w*.68f)return@detectTapGestures else if(tools)dismissSettings() else if(p.x in w*.32f..w*.68f)tools=true
+ else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(camera.localY(p.y,h.toFloat()),h.toFloat()) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
  }}
  }.pointerInput(layout){
  var startX=0f
@@ -529,7 +540,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  velocity.resetTracking()
  dir=if(p.x>w/2)1 else -1
  startX=if(wide)down.x else p.x;startY=if(wide)down.y else p.y
- anchor=if(wide)spreadGrip(startY,h.toFloat()) else if(p.y<h/2)0f else h.toFloat()
+ anchor=if(wide)spreadGrip(camera.localY(startY,h.toFloat()),h.toFloat()) else if(p.y<h/2)0f else h.toFloat()
  angle=0f
  }
  },onDragEnd={
@@ -550,7 +561,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(wide){
  // A full drag crosses both leaves, each drawn at 44 percent scale.
  progress=(dx/(.88f*w)).coerceIn(0f,.995f)
- angle=((change.position.y-startY)/(.44f*h)).coerceIn(-.42f,.42f)
+ angle=((change.position.y-startY)/(.44f*h*camera.scale)).coerceIn(-.42f,.42f)
  change.consume()
  return@detectDragGestures
  }
@@ -567,14 +578,23 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }){
  b.optJSONArray("marks");stock;strength
  val canvas=drawContext.canvas.nativeCanvas
- if(overview.value>0f)layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value)
+ if(overview.value>0f){
+ val view=camera
+ val blend=overview.value.coerceIn(0f,1f)
+ val zoom=1f+(view.scale-1f)*blend
+ canvas.save()
+ canvas.translate(view.x*blend,view.y*blend)
+ canvas.scale(zoom,zoom,w*.5f,h*.5f)
+ layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value)
+ canvas.restore()
+ }
  else layout.paint(canvas,i,dir,progress,angle,anchor)
  }
  // The page canvas and ink share full-window coordinates. Only controls are inset.
  if(writing)Stationery(lib,b,mapping,dark){writing=false}
  Box(Modifier.fillMaxSize().windowInsetsPadding(bars)){
  if(!writing&&wide){
- TextButton({wide=false},Modifier.align(Alignment.BottomCenter)){Text("Return to page",color=Color.White)}
+ TextButton({exitSpread()},Modifier.align(Alignment.BottomCenter).background(Color(0xcc151515),RoundedCornerShape(24.dp))){Text("Return to page",color=Color.White)}
  }else if(!tools&&!writing){
  if(showButtons && related.isNotEmpty()){
  Box(controls.align(Alignment.CenterEnd).size(42.dp,74.dp).systemGestureExclusion().pointerInput(related){detectHorizontalDragGestures{change,dx->if(dx<0){change.consume();desk="Margins"}}}.clickable{desk="Margins"},contentAlignment=Alignment.CenterEnd){
@@ -600,7 +620,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
- Action("Open spread"){dismissSettings();wide=true}
+ Action("Open spread"){dismissSettings();camera=SpreadCamera();wide=true}
  Action("Fan pages"){dismissSettings();desk="Fan"}
  Action("Slip"){dismissSettings();desk="Slip"}
  if(!layout.partial&&i==layout.lines.lastIndex)Action("Finish"){dismissSettings();desk="Last page"}

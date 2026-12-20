@@ -93,6 +93,18 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.evaluate(()=>[...document.querySelectorAll("#readingPrefs button")].find(b=>b.textContent==="Two pages").click());
  await page.waitForSelector("#spreadView");
  if(process.env.SPREAD_SHOT){await page.waitForTimeout(450);await page.screenshot({path:process.env.SPREAD_SHOT,scale:"css"})}
+ await page.waitForTimeout(340);
+ const levels=await page.locator("#spreadView").evaluate(view=>{
+  view.setPointerCapture=()=>{};
+  const send=(type,id,x)=>view.dispatchEvent(new PointerEvent("pointer"+type,{pointerId:id,clientX:x*view.clientWidth,clientY:view.clientHeight/2}));
+  const scale=()=>new DOMMatrix(getComputedStyle(view).transform).a;
+  send("down",1,.4);send("down",2,.6);send("move",1,.2);send("move",2,.8);
+  const large=scale();
+  send("move",2,.35);send("up",1,.2);send("up",2,.35);
+  delete view.setPointerCapture;
+  return [large,scale(),view.isConnected];
+ });
+ assert.ok(levels[0]>2.8&&levels[1]===1&&levels[2],JSON.stringify(levels));
  const beforeSpread=await page.locator("#folioNumber").textContent();
  await page.locator("#spreadView").click({position:{x:bounds.width*.8,y:bounds.height*.5}});
  await page.waitForFunction(n=>document.querySelector("#folioNumber").textContent!==n,beforeSpread);
