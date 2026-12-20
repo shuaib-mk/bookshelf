@@ -43,6 +43,17 @@ class SpreadMeshTest {
  }
  }
  }
+ @Test fun liftedSheetHasOnlyGestureCurl(){
+ val mesh=SpreadMesh()
+ for(side in listOf(-1,1))for(t in listOf(.36f,.5f,.64f)){
+ mesh.update(500f,900f,side,t,.28f,.8f)
+ val front=mesh.front.copyOf()
+ val back=mesh.back.copyOf()
+ mesh.update(500f,900f,side,t,.28f,.8f,0f)
+ assertArrayEquals(front,mesh.front,.001f)
+ assertArrayEquals(back,mesh.back,.001f)
+ }
+ }
  @Test fun singlePageStartsFlat(){
  val mesh=SpreadMesh()
  mesh.update(500f,900f,1,0f,0f,.5f,0f)

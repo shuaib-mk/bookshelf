@@ -1,17 +1,22 @@
 // Screen-sized spread cache. Bend the full printed raster, including all annotations.
  const arch=u=>.121*(1-(1-u)**3)-.086*u*u;
+ const moving=document.createElement("canvas");
  let base,baseIndex,light=0,lightFrame=0;
- function curved(n,side){
-  const key=n*2+(side>0?1:0);
-  if(cache.has(key))return cache.get(key);
-  const raw=n>=0&&n<count?pageAt(n):null,sheet=document.createElement("canvas");
-  sheet.width=Math.ceil(w);sheet.height=Math.ceil(h+w*.1);
+ function curved(n,side,support=1){
+  const key=n*4+(side>0?1:0)+(support===0?2:0);
+  const transient=support>0&&support<1;
+  if(!transient&&cache.has(key))return cache.get(key);
+  const raw=n>=0&&n<count?pageAt(n):null,sheet=transient?moving:document.createElement("canvas");
+  if(sheet.width!==Math.ceil(w))sheet.width=Math.ceil(w);
+  if(sheet.height!==Math.ceil(h+w*.1))sheet.height=Math.ceil(h+w*.1);
   const p=sheet.getContext("2d");
-  const cols=32;
+  p.globalCompositeOperation="source-over";
+  p.clearRect(0,0,sheet.width,sheet.height);
+  const cols=support===0?1:32;
   for(let i=0;i<cols;i++){
    const x0=Math.round(i*sheet.width/cols),x1=Math.round((i+1)*sheet.width/cols);
    const u=side>0?i/cols:1-i/cols;
-   const y=w*(.1-arch(u)),end=w*(.1-arch(u+side/cols));
+   const y=w*(.1-support*arch(u)),end=w*(.1-support*arch(u+side/cols));
    p.setTransform(1,(end-y)/(x1-x0),0,1,x0,y);
    if(!raw){p.fillStyle=opts.night?"#242321":"#eee5d3";p.fillRect(0,0,x1-x0,h);continue}
    p.drawImage(raw,x0*W/sheet.width,0,(x1-x0)*W/sheet.width,H,0,0,x1-x0,h);
@@ -22,7 +27,8 @@
   for(const [u,alpha] of [[0,.61],[.04,.23],[.17,.04],[.43,0],[1,.08]])
    shadow.addColorStop(u,"rgba(32,18,6,"+alpha+")");
   p.fillStyle=shadow;p.fillRect(0,0,sheet.width,sheet.height);
-  if(cache.size>=5)cache.delete(cache.keys().next().value);
+  if(transient)return sheet;
+  if(cache.size>=6)cache.delete(cache.keys().next().value);
   cache.set(key,sheet);
   return sheet;
  }
@@ -91,14 +97,17 @@
    g.globalAlpha=Math.abs(light);g.fillStyle=glow;g.fillRect(0,0,view.width,view.height);g.restore();
   }
   if(!t)return illuminate();
-  const front=curved(index+(dir===1?1:0),dir),back=curved(index+(dir===1?2:-1),-dir);
-  const bend=Math.sin(t*Math.PI),height=front.height;
+  const contact=Math.max(0,1-Math.min(t,1-t)/.36);
+  const support=contact*contact*(3-2*contact);
+  const front=t<.64?curved(index+(dir===1?1:0),dir,support):null;
+  const back=t>.36?curved(index+(dir===1?2:-1),-dir,support):null;
+  const bend=Math.sin(t*Math.PI),height=(front||back).height;
   g.save();g.translate(cx,top);
   const roll=g.createLinearGradient(0,0,1,0);
   roll.addColorStop(0,"rgba(0,0,0,"+.24*bend+")");roll.addColorStop(.55,"rgba(255,255,255,"+.13*bend+")");roll.addColorStop(1,"rgba(0,0,0,"+.16*bend+")");
   for(let j=0;j<80;j++){
    const v=j/80,theta=Math.PI*t+tilt*(v-.5)*bend;
-   const x=w*dir*Math.cos(theta),sheet=dir*x>0?front:back;
+   const x=w*dir*Math.cos(theta),sheet=(dir*x>0?front:back)||front||back;
    const start=Math.min(0,x),width=Math.max(.5,Math.abs(x));
    const y=v*height+(v-.5)*h*.05*bend,dy=height/80*(1+.05*bend)+1;
    g.drawImage(sheet,0,v*height,sheet.width,height/80,start,y,width,dy);

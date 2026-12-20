@@ -42,6 +42,10 @@ internal class SpreadMesh {
  private val black by lazy{Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLACK)}}
 
  fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f){
+ // The resting arch comes from contact with the page block. Release it
+ // smoothly on lift-off, leaving only the finger-driven curl in flight.
+ val contact=(1f-min(progress,1-progress)/.36f).coerceIn(0f,1f)
+ val support=amount*contact*contact*(3f-2f*contact)
  val lift=4*progress*(1-progress)
  for(j in 0..Y){
  val v=j.toFloat()/Y
@@ -84,12 +88,9 @@ internal class SpreadMesh {
  val fy=h*v+dy*min(.5f,z)
  val by=h*v+dy*max(.5f,z)+drift*bx*bx*max(0f,2*z-1f)
  front[f*2]=dir*w*fx
- front[f*2+1]=fy-w*amount*arch(abs(fx))
+ front[f*2+1]=fy-w*support*arch(abs(fx))
  back[b*2]=dir*w*bx
- val distance=abs(bx)
- val softness=rise*.24f*max(0f,2*z-1f)
- val curveU=if(distance<softness).5f*(softness+distance*distance/softness) else distance
- back[b*2+1]=by-w*amount*arch(curveU)
+ back[b*2+1]=by-w*support*arch(abs(bx))
  val light=255-64*sin(rad)*lift
  shade[f]=(light*pageLight(u,dir,tilt,amount)).roundToInt()*0x010101 or -0x1000000
  val reverse=((light-20*lift)*pageLight(u,-dir,tilt,amount)).roundToInt()
