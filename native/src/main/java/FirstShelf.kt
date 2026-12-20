@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.*
@@ -31,7 +32,28 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  private var pendingWrites=0
  private val shown=CompletableDeferred<Unit>()
 
+ // Main-thread registry only. Decoding and GPU upload happen outside composition.
+ private val surfaces=mutableMapOf<Int,Deferred<ImageBitmap>>()
+ private val readyImages=mutableMapOf<Int,ImageBitmap>()
+ private fun request(id:Int)=surfaces.getOrPut(id){
+  scope.async(workers){
+   val options=BitmapFactory.Options().apply{
+    if(id==R.drawable.note_clip)inSampleSize=4
+   }
+   BitmapFactory.decodeResource(art.context.resources,id,options).also{it.prepareToDraw()}.asImageBitmap()
+  }
+ }
+ suspend fun getImage(id:Int):ImageBitmap=readyImages[id]?:request(id).await().also{readyImages[id]=it}
+ fun available(id:Int)=readyImages[id]
+
  fun begin(lib:Library){
+ scope.launch{
+  if(lib.tab in 0..1)getImage(R.drawable.walnut)
+  shown.await()
+  for(id in listOf(R.drawable.reading,R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
+   if(id !in readyImages){yield();getImage(id)}
+  }
+ }
  if(lib.tab !in 0..1){first=false;shown.complete(Unit);return}
  ready=false
  val home=lib.tab==0
@@ -54,6 +76,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  if(x+w>width&&x>22){row++;x=22f}
  if(row>=rows)break
  x+=w+if(b==null)5f else .8f
+ if(slot.decor.isNotBlank())scope.launch(workers){art.decor.image(slot.decor)}
  for(id in slot.ids)byId[id]?.let{preload(it,if(slot.face&&slot.ids.size==1)"image" else "spine")}
  }
  root.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
@@ -127,4 +150,11 @@ internal fun Slot.widthOf(book:JSONObject?)=when{
  val token=remember{Any()}
  DisposableEffect(launch){onDispose{launch.visible(token,false)}}
  return onGloballyPositioned{launch.visible(token,!it.boundsInWindow().isEmpty)}
+}
+
+@Composable internal fun shelfAsset(id:Int):ImageBitmap?{
+ val loader=shelfLaunch.current?:return null
+ return key(loader,id){produceState(loader.available(id)){
+  if(value==null)value=loader.getImage(id)
+ }.value}
 }

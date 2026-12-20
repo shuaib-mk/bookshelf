@@ -63,7 +63,11 @@ fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layou
 }
 class Decor(val art:BookArt){
  val shapes by lazy{JSONArray(art.context.assets.open("ornaments.json").bufferedReader().use{it.readText()})}
- private val cache=android.util.LruCache<String,Bitmap>(64)
+ private val cache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){
+  override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
+ }
+ fun cached(code:String)=cache.get(code)
+ @Synchronized
  fun image(code:String):Bitmap{
  cache.get(code)?.let{return it}
  studioByCode[code]?.let{item->
@@ -82,7 +86,7 @@ class Decor(val art:BookArt){
 }
 data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
 @Composable fun Bookcase(lib:Library,books:List<JSONObject>,name:String,editing:Boolean,sorted:Boolean=false,expand:Boolean=false,scene:JSONObject=lib.data,historical:Boolean=false,openDecor:Boolean=false,consumeDecor:()->Unit={},open:(JSONObject,Rect,Boolean)->Unit){
- val art=artLocal.current;val decor=remember{Decor(art)}
+ val art=artLocal.current;val decor=art.decor
  val byId=remember(books){books.associateBy{it.id()}}
  val order=remember(books){books.map{it.id()}.withIndex().associate{it.value to it.index}}
  var items by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
@@ -271,7 +275,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  fun choose(){if(editing)selected=if(slot.key in selected)selected-slot.key else selected+slot.key else if(slot.ids.size>1)stack=slot.key}
  val ornament=studioByCode[slot.decor]
  if(ornament!=null){
- val picture=remember(decor,ornament){decor.image(ornament.code)}
+ val picture=rememberDecor(decor,ornament.code)
+ if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else {
  val anchor=remember{DecorAnchor()}
  val moving=lifted.value?.anchor===anchor
  if(ornament.key=="lamp"&&!held&&!moving){
@@ -289,10 +294,18 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }){
  ObjectView(ornament,picture,Modifier.fillMaxSize())
  }
- }else if(slot.decor.isNotBlank())Image(decor.image(slot.decor).asImageBitmap(),"Decoration",tile.clickable{choose()})
+ }
+ }else if(slot.decor.isNotBlank()){
+ val picture=rememberDecor(decor,slot.decor)
+ if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else Image(picture.asImageBitmap(),"Decoration",tile.clickable{choose()})
+ }
  else if(slot.ids.size>1)Column(tile.clickable{choose()}){slot.ids.forEach{id->
- val bitmap=art.face(byId.getValue(id),"spine").asImageBitmap()
- Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
+ val b=byId.getValue(id)
+ val loader=shelfLaunch.current
+ val bitmap=key(b){produceState(remember(b){art.cachedFace(b,"spine")?.asImageBitmap()}){
+  if(value==null)value=(loader?.obtain(b,"spine")?:withContext(Dispatchers.Default){art.face(b,"spine")}).asImageBitmap()
+ }.value}
+ Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(sourceLean provides lean){Pic(b,!slot.face,tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
@@ -355,15 +368,16 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
 
 
 
-internal data class ShelfFinish(val wood:String,val color:Int,val light:Int,val image:String=""){
- fun json()=JSONObject().put("wood",wood).put("color",color).put("light",light).put("image",image)
+internal data class ShelfFinish(val wood:String,val color:Int,val light:Int,val image:String="",val preset:Int=0){
+ val background get()=if(preset in 1..4)"preset:$preset" else image
+ fun json()=JSONObject().put("wood",wood).put("color",color).put("light",light).put("image",image).put("preset",preset)
 }
 internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  val all=optJSONObject("shelfFinishes")
  val selected=all?.optJSONObject(name)?:all?.optJSONObject("")
  return ShelfFinish(selected?.optString("wood")?:str("wood"),
      selected?.optInt("color",0)?.coerceIn(0,100)?:0,
-     selected?.optInt("light",50)?.coerceIn(0,100)?:50,selected?.str("image").orEmpty())
+     selected?.optInt("light",50)?.coerceIn(0,100)?:50,selected?.str("image").orEmpty(),selected?.optInt("preset")?:0)
 }
 
 @Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier){
@@ -371,9 +385,13 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  val filter=remember(finish.color){ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
  val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Box(modifier){
- val bitmap=rememberShelfImage(finish.image)
+ val bitmap=rememberShelfImage(finish.background)
  if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
- else Image(painterResource(R.drawable.walnut),null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
+ else {
+ val wood=shelfAsset(R.drawable.walnut)
+ if(wood==null)Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
+ else Image(wood,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
+ }
  Spacer(Modifier.matchParentSize().drawWithCache{
  val h=size.height
  val vertical=Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
@@ -475,4 +493,10 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
 internal fun restingAngles(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,Float>{
  val contacts=restingContacts(items,places,edge)
  return items.associate{it.key to (contacts[it.key]?.degrees?:0f)}
+}
+
+@Composable private fun rememberDecor(decor:Decor,code:String):Bitmap?=key(decor,code){
+ produceState(decor.cached(code)){
+  if(value==null)value=withContext(Dispatchers.IO){decor.image(code)}
+ }.value
 }

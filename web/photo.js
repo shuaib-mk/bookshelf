@@ -31,6 +31,7 @@ async function cropShelf(input){
  slider.oninput=draw;$("#resetCrop").onclick=()=>{x=y=0;slider.value=1;draw()};
  $("#useCrop").onclick=()=>{
   const previous=shelf.photo;
+  shelf.preset=5;
   shelf.photo=target.toDataURL("image/jpeg",.88);
   try{save()}catch{shelf.photo=previous;return}
   render();webRoom();
@@ -38,13 +39,18 @@ async function cropShelf(input){
  draw();
 }
 function finishShelf(row,s){
- const photo=s.photo?.startsWith("data:image/");
+ const photo=(s.preset==null||s.preset===5)&&s.photo?.startsWith("data:image/");
+ const design=s.preset>=1&&s.preset<=4;
+ row.style.removeProperty("--walnut");
+ if(design)row.style.setProperty("--walnut","url(shelf_collection.png)");
+ row.style.setProperty("--woodPosition",design?((s.preset-1)%2*100)+"% "+(s.preset>2?100:0)+"%":"center");
+ row.style.setProperty("--woodSize",design?"200% 200%":"100% 100%");
  if(photo)row.style.setProperty("--walnut",'url("'+s.photo+'")');
  const base=s.wood||"#484848";
  row.style.setProperty("--tint",/^#[\da-f]{6}$/i.test(base)?base:"#484848");
  row.style.setProperty("--colorAmount",String((s.colorAmount??0)/100));
  row.style.setProperty("--bright",String(.5+(s.lightAmount??50)/100));
- row.style.setProperty("--mono",photo?0:1);
+ row.style.setProperty("--mono",photo||design?0:1);
 }
 function previewFinish(){
  const s=layout();

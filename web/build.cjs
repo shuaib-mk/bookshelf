@@ -9,6 +9,8 @@ for(const [folder,prefix,ext] of [["native/src/main/res/raw/","",".wav"],[assets
 for(const [name,source] of Object.entries({"barcode.js":"dist/iife/reader/index.js","barcode.wasm":"dist/reader/zxing_reader.wasm","barcode-license.txt":"LICENSE"}))
  emit(name,fs.readFileSync("node_modules/zxing-wasm/"+source));
 emit("decor/land.geojson",fs.readFileSync(assets+"decor/land.geojson"));
+emit("shelf_collection.png",fs.readFileSync("native/src/main/res/drawable-nodpi/shelf_collection.png"));
+emit("glass.bin",fs.readFileSync(assets+"glass.bin"));
 const books=require("../"+assets+"archive.json").map(b=>{
  const path="books/"+b.archiveId;
  const text=fs.readFileSync(assets+path+".txt","utf8");
@@ -62,6 +64,7 @@ patch("if (x.d) {","if (x.d) { if(studio.includes(x.d))return inspectStudio(sour
 patch("chosenBooks().slice(0, 8)","homeQueue()");
 patch('options(["All books", ...statuses, ...collections(), ...new Set(db.logs','options(["Reading & up next","All books", ...statuses, ...collections(), ...new Set(db.logs');
 patch('if (i === 1 && tab === 0) {\n    filter = db.chosen || "";','if (i === 1 && tab === 0) {\n    filter = "";');
+patch('<button onclick="pause()">${t.start ? "Pause" : "Resume"}</button>', '<button ${t.limit&&elapsed()>=t.limit?"hidden":""} onclick="pause()">${t.start ? "Pause" : "Resume"}</button>');
 patch('<div id=clock>', '<div class=sessionGlass><img src="decor/hourglass.png" alt="Reading hourglass"></div><div id=clock>');
 patch('<button onclick="companion()">Reading companion</button>','<button onclick="room()">Customize</button>');
 patch('<h1 class=grow>Library</h1>','<h1 class=grow>Library</h1><button onclick="room()">Style</button><button onclick="edit()">＋</button>');
@@ -78,7 +81,7 @@ patch('<div class=menu><button onclick="modal.close();toggleEdit()">','<div clas
 patch('q04ti editions','Shelf editions');
 patch("<title>",head+"<title>");
 patch(/books: \[\s*"The Secret Garden[\s\S]*?  logs: \[\],/,"books: structuredClone(bundledCatalog), logs: [],");
-patch("function openPaper(b, edit = false) {",["patina.js","jackets.js","objects.js","photo.js","instruments.js","room.js","gravity.js","gallery.js","portable.js","memories.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
+patch("function openPaper(b, edit = false) {",["glass.js","patina.js","jackets.js","objects.js","photo.js","instruments.js","room.js","gravity.js","gallery.js","portable.js","memories.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
 patch("  let pendingFrame;",read("gestures.js").replace("/* spread surface */",()=>read("spread.js"))+"\n"+read("margins.js")+"\n"+read("desk.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
 patch("function dismissSheet() {", 'function dismissSheet() { if($("#spreadView"))return $(".spreadExit").click(); if($("#leaf")&&returnSpot){playStock("cover_close");return viewBook(current,returnSpot.key)}');
 patch("let db = JSON.parse(",read("upgrade.js")+"\nconst bundledCatalog="+JSON.stringify(books)+";\nlet db = JSON.parse(");
@@ -149,6 +152,8 @@ patch('$("#nextLeaf").onclick = () => settle(start(1));','$("#nextLeaf").onclick
 for(const f of ["note_paper.png","note_clip.png"])emit(f,fs.readFileSync("native/src/main/res/drawable-nodpi/"+f));
 patch(html.slice(html.indexOf("function journal()"),html.indexOf("function addNote(i = -1)")),read("notebook.js")+"\n");
 patch('<div class=model style="--depth:', '<div class=model data-rtl="${(b.bindingFlow??readingFlow(b.paperText||b.title||\'\',b.language))<0}" style="--depth:');
+patch("GLASS_VERTEX_SOURCE",JSON.stringify(fs.readFileSync(assets+"glass.vert","utf8")));
+patch("GLASS_FRAGMENT_SOURCE",JSON.stringify(fs.readFileSync(assets+"glass.frag","utf8")));
 emit("index.html",html);
 emit("reader.html",html);
 for(const file of ["app.webmanifest","install.js","icon.png","icon192.png"])emit(file,fs.readFileSync("web/"+file));

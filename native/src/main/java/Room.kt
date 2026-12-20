@@ -244,6 +244,21 @@ fun Library.flip(b:JSONObject){
  }
  val ratio=(LocalConfiguration.current.screenWidthDp-36f).coerceAtLeast(180f)/213f
  ShelfPanel(finish,Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)))
+ Hint("Shelf collection")
+ Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+  val names=listOf("Original","Fluted oak","Heritage","Travertine","Midnight")+if(finish.image.isNotEmpty())listOf("My photo") else emptyList()
+  names.forEachIndexed{i,name->
+   val choice=ShelfFinish("",if(i==0)0 else 100,finish.light,if(i==5)finish.image else "",if(i in 1..4)i else 0)
+   val picked=finish.background==choice.background
+   Column(Modifier.width(108.dp).clip(RoundedCornerShape(10.dp)).clickable{
+    finish=choice.copy(image=if(i==0)"" else finish.image)
+    save(finish)
+   }){
+    ShelfPanel(choice,Modifier.fillMaxWidth().height(54.dp))
+    Text((if(picked)"✓ " else "")+name,fontSize=12.sp,modifier=Modifier.padding(5.dp))
+   }
+  }
+ }
  key(target){ShelfPhotoPicker(lib,ratio,finish){value->finish=value;save(value)}}
  Hint("Finish")
  val finishes=linkedMapOf("Natural" to "","Ash" to "#888888","Walnut" to "#73482c","Charcoal" to "#252525","Oak" to "#b6a996","Slate" to "#38474c","Cherry" to "#5c393b")

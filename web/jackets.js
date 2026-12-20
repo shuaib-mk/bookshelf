@@ -1,5 +1,15 @@
 // Match the nine native Jacket layouts in a 720-unit spine coordinate system.
+let spinePrints=new WeakMap();
+document.fonts?.addEventListener("loadingdone",()=>{spinePrints=new WeakMap()});
 function printedSpine(b,width,height){
+ const fields=[b.id,b.title,b.author,b.color,b.image,b.bands,material(b)[0],spineUnits(b)];
+ const cached=spinePrints.get(b);
+ if(cached&&fields.every((value,i)=>value===cached.fields[i]))return cached.svg;
+ const svg=renderPrintedSpine(b);
+ spinePrints.set(b,{fields,svg});
+ return svg;
+}
+function renderPrintedSpine(b){
  const seed=editionSeed(b),style=material(b)[0]==="Leather"?0:Math.floor(seed/11)%9;
  const w=spineUnits(b);
  const title=b.title,author=(b.author||"").split(",")[0].trim().split(/\s+/).pop();

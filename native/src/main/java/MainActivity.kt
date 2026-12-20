@@ -262,6 +262,7 @@ private class CoverPosition {
  Box{
  var barHeight by remember{mutableStateOf(86.dp)}
  val lamp=rememberLamp(lib.data.optBoolean("dynamicLight",true)&&overlay.isBlank()&&(active||(explore.isBlank()&&lib.tab<=1)))
+ val glassDock=remember{GlassDock()}
  val lifted=remember{mutableStateOf<DecorLift?>(null)}
  // Keep the providers stable during pickup and landing. Only the draw layers
  // observe lamp samples and the one slot that leaves the shelf.
@@ -276,7 +277,7 @@ private class CoverPosition {
  alpha=if(covered.value)0f else 1f
  compositingStrategy=if(!covered.value&&(lifted.value!=null||overlay.isNotEmpty()))CompositingStrategy.Offscreen else CompositingStrategy.Auto
  }){
- CompositionLocalProvider(liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,movingCover provides movingOrigin){
+ CompositionLocalProvider(LocalDock provides glassDock,liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,movingCover provides movingOrigin){
  val duration=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val density=LocalDensity.current
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
@@ -395,6 +396,7 @@ private class CoverPosition {
  }
  }
  }
+ if(lib.tab==2)GlassStage(lib,glassDock,lib.data.optInt("motionMs",310))
  if(explore.isNotBlank())CompositionLocalProvider(movingCover provides movingOrigin){
  Explore(lib,explore,shelf,active,{explore=""}){item,r,side->
  show(item,r,side)

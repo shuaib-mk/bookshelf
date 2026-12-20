@@ -88,8 +88,15 @@ function drawInstrument(dial){
 let instrumentTimer,glassTimer;
 function readingGlass(){
  clearTimeout(glassTimer);
- const host=main.querySelector(".sessionGlass");
+ const host=main.querySelector(".sessionGlass")||(main.querySelector(".sessionGlassSlot")&&activeGlass?.host);
+ if(document.hidden)return;
+ if(activeGlass?.host!==host){activeGlass?.close();activeGlass=null}
  if(!host||document.hidden)return;
+ if(!host.dataset.flat){
+  if(!activeGlass)activeGlass=makeGlass(host);
+  activeGlass?.wake();
+  if(activeGlass)return;
+ }
  const dial=host.querySelector("canvas")||instrument(host,"hourglass");
  drawInstrument(dial);
  if(db.timer?.start)glassTimer=setTimeout(readingGlass,motionTime(310)?34:1000);

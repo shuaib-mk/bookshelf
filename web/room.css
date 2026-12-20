@@ -213,3 +213,17 @@ dialog.pinModal[open]{position:fixed;inset:0;width:min(96vw,536px);height:fit-co
 @media(prefers-reduced-motion:reduce){.pinRail .stamped:before{animation:none}}
 .sessionGlass{position:relative;margin:12px auto 0;width:min(34vw,138px);aspect-ratio:2/3;transform:perspective(800px) rotateX(3deg) rotateY(-5deg);filter:drop-shadow(0 6px 7px #0005)}
 .sessionGlass img,.sessionGlass canvas{position:absolute;inset:0;width:100%;height:100%;max-height:none;border-radius:0;pointer-events:none}
+
+.sessionGlass{transform:none;touch-action:none;cursor:grab;user-select:none}
+.sessionGlass img{pointer-events:none}
+.sessionGlass.live img{visibility:hidden}
+.sessionGlass:active{cursor:grabbing}
+.sessionGlass canvas{touch-action:none}
+
+.designs{display:flex;overflow:auto;gap:9px}
+.designs button{flex:none;padding:5px;font-size:13px}
+.designs span{display:block;width:108px;height:54px;border-radius:7px;margin-bottom:5px}
+.designs [aria-pressed=true]{border-color:currentColor}
+body .case .shelf:before{background-position:var(--woodPosition,center);background-size:var(--woodSize,100% 100%)}
+.glassBackdrop{position:fixed;inset:0;z-index:9997;background:transparent;touch-action:none}
+.sessionGlass.lifted{position:fixed;z-index:9998;inset:0;width:min(57vw,38dvh,254px);height:auto;margin:auto;aspect-ratio:2/3}

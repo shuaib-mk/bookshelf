@@ -20,15 +20,29 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 private val shelves=android.util.LruCache<String,ImageBitmap>(3)
+internal fun shelfTexture(context:android.content.Context,data:String):Bitmap?{
+ if(!data.startsWith("preset:"))return photo(data)
+ val i=(data.substringAfter(":").toIntOrNull()?:0)-1
+ if(i !in 0..3)return null
+ return context.resources.openRawResource(R.drawable.shelf_collection).use{stream->
+  val decoder=android.graphics.BitmapRegionDecoder.newInstance(stream,false)?:return null
+  try{
+   val x=decoder.width/2;val y=decoder.height/2
+   val left=(i%2)*x;val top=(i/2)*y
+   decoder.decodeRegion(android.graphics.Rect(left+1,top+1,left+x-1,top+y-1),null)
+  }finally{decoder.recycle()}
+ }
+}
 @Composable internal fun rememberShelfImage(data:String):ImageBitmap?{
  if(data.isEmpty())return null
+ val ctx=LocalContext.current
  val launch=shelfLaunch.current
  val pending=remember(data){Any()}
  return key(data){produceState(shelves.get(data),data){
  if(value==null)launch?.visible(pending,true)
  try{
  if(value==null)value=withContext(Dispatchers.Default){synchronized(shelves){
- shelves.get(data)?:photo(data)?.also{it.prepareToDraw()}?.asImageBitmap()?.also{shelves.put(data,it)}
+ shelves.get(data)?:shelfTexture(ctx,data)?.also{it.prepareToDraw()}?.asImageBitmap()?.also{shelves.put(data,it)}
  }}
  }finally{launch?.visible(pending,false)}
  }.value}
@@ -66,7 +80,7 @@ internal data class ShelfCrop(val zoom:Float=1f,val x:Float=0f,val y:Float=0f){
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action(if(finish.image.isBlank())"Choose shelf photo" else "Change photo"){picker.launch("image/*")}
- if(finish.image.isNotBlank())Action("Remove photo"){save(finish.copy(image="",wood="",color=0))}
+ if(finish.image.isNotBlank()&&finish.preset==0)Action("Remove photo"){save(finish.copy(image="",wood="",color=0))}
  }
  Hint("Choose a single shelf row. The cropped image repeats behind each row of books.")
  val original=source?:return
@@ -102,7 +116,7 @@ internal data class ShelfCrop(val zoom:Float=1f,val x:Float=0f,val y:Float=0f){
  frame.draw(android.graphics.Canvas(out),original,out.width.toFloat(),out.height.toFloat())
  photoData(out)
  }
- save(finish.copy(image=data,wood="",color=100))
+ save(finish.copy(image=data,wood="",color=100,preset=0))
  source=null
  }catch(e:Exception){ensureActive();lib.error="Couldn’t save the crop."}finally{busy=false}
  }

@@ -59,10 +59,35 @@ const assert=require("node:assert/strict");
    assert.equal(await page.locator(".sessionGlass canvas").count(),1);
    assert.ok(await page.locator(".sessionGlass img").evaluate(el=>el.naturalWidth>0));
    const snapshot=()=>page.locator(".sessionGlass canvas").evaluate(c=>c.toDataURL());
+   // Let the surface settle against gravity before comparing stationary frames.
+   await page.waitForFunction(()=>{
+    const canvas=document.querySelector(".sessionGlass canvas");
+    if(!canvas)return false;
+    const next=canvas.toDataURL();
+    const same=next===window.priorGlass;
+    window.priorGlass=next;
+    return same;
+   },null,{polling:240,timeout:9000});
    const paused=await snapshot();
    await page.waitForTimeout(150);assert.equal(await snapshot()===paused,true);
    await page.evaluate(()=>{db.timer.start=Date.now();readingGlass()});
-   await page.waitForTimeout(190);assert.equal(await snapshot()===paused,false);
+   await page.waitForTimeout(750);assert.equal(await snapshot()===paused,false);
+   if(await page.locator(".sessionGlass.live").count()){
+    await page.click(".sessionGlass");
+    await page.waitForSelector(".sessionGlass.lifted");
+    await page.waitForTimeout(620);
+    await page.screenshot({path:"test-results/lift-"+engine.name()+".png"});
+    await page.mouse.move(170,400);await page.mouse.down();await page.mouse.move(255,495,{steps:10});await page.mouse.up();
+    await page.mouse.click(10,68);
+    await page.waitForTimeout(1700);
+    assert.equal(await page.locator(".sessionGlass.lifted").count(),0);
+    console.log(engine.name(),"WebGL lifted");
+   }else console.log(engine.name(),"canvas fallback");
+   await page.evaluate(()=>{go(1);webRoom()});
+   await page.click(".designs button:nth-child(3)");
+   await page.waitForTimeout(500);
+   assert.equal(await page.evaluate(()=>layout().preset),2);
+   await page.screenshot({path:"test-results/design-"+engine.name()+".png"});
    assert.deepEqual(errors,[]);
    console.log(engine.name(),"Notes and binding passed");
   }finally{await browser.close()}

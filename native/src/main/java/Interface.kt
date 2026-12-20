@@ -116,7 +116,8 @@ val panelColor=Color(0xff1e1e1e)
 }
 @Composable fun RoomBanner(){
  Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(16.dp)).border(1.dp,lineColor,RoundedCornerShape(16.dp))){
- Image(painterResource(R.drawable.reading),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(0f)}))
+ val banner=shelfAsset(R.drawable.reading)
+ if(banner!=null)Image(banner,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(0f)}))
  Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xcc101010),Color.Transparent))))
  Title("Reading\nroom",33,Modifier.align(Alignment.CenterStart).padding(19.dp))
  }

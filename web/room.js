@@ -7,8 +7,9 @@ function webRoom(){
  pop("Customize shelf", `<label><input type=checkbox ${db.lean!==false?"checked":""} onchange="db.lean=this.checked;save();render()"> Lean books naturally</label>
  <label><input type=checkbox ${db.bookSounds?"checked":""} onchange="db.bookSounds=this.checked;save()"> Book sounds</label>
  <button onclick="enableLight(this)">${db.light?"Disable":"Enable"} tilt lighting</button>
+ <h3>Shelf collection</h3><div class="designs">${["Original","Fluted oak","Heritage","Travertine","Midnight",...(layout().photo?["My photo"]:[])].map((label,i)=>`<button aria-pressed="${(layout().preset??(layout().photo?5:0))===i}" onclick="chooseDesign(${i})"><span id="shelfOption${i}"></span>${label}</button>`).join("")}</div>
  <label>Shelf photograph<input type=file accept="image/*" onchange="cropShelf(this)"></label>
- <button onclick="delete layout().photo;save();render();webRoom()">Restore wood</button>
+ <button onclick="delete layout().photo;delete layout().preset;save();render();webRoom()">Restore wood</button>
  <div class=case><div id=finishSample class=shelf></div></div>
  <label>Wood finish<input id=woodTone type=color value="${layout().wood||'#484848'}" oninput="previewFinish()" onchange="save()"></label>
  <div class=modeBar>${Object.entries({Natural:"#484848",Ash:"#888888",Walnut:"#73482c",Charcoal:"#252525",Oak:"#b6a996",Slate:"#38474c",Cherry:"#5c393b"}).map(([n,v])=>`<button onclick="$('#woodTone').value='${v}';$('#woodAmount').value=${n==="Natural"?0:40};previewFinish();save()">${n}</button>`).join("")}</div>
@@ -16,6 +17,15 @@ function webRoom(){
  <label>Lighting<input id=woodLight type=range min=0 max=100 value="${layout().lightAmount??50}" oninput="previewFinish()" onchange="save()"></label>
  <h3>Studio</h3><div class=studio>${studio.map(n=>`<button onclick="decorate('${n}')"><img src="${studioURL(n)}">${n}</button>`).join("")}</div>`);
  finishShelf($("#finishSample"),layout());
+ modal.querySelectorAll(".designs span").forEach((el,i)=>{
+  el.style.background=i===0?"var(--walnut) center/cover":i===5?'url("'+layout().photo+'") center/cover':designTexture(i)
+ });
+}
+function designTexture(i){
+ return "url(shelf_collection.png) "+((i-1)%2*100)+"% "+(i>2?100:0)+"%/200% 200%";
+}
+function chooseDesign(i){
+ const s=layout();s.preset=i;s.colorAmount=0;delete s.wood;save();render();webRoom();
 }
 function lighting(e){
  if(!db.light||document.hidden||e.gamma==null)return;
@@ -71,7 +81,14 @@ let layoutFrame;
 function scheduleShelf(){
  cancelAnimationFrame(layoutFrame);layoutFrame=requestAnimationFrame(settleShelf);
 }
-new MutationObserver(scheduleShelf).observe(main,{childList:true,subtree:true});
+new MutationObserver(records=>{
+ for(const record of records){
+  if(record.target===main||record.target.matches?.(".case,.shelf")||[...record.addedNodes,...record.removedNodes].some(node=>node.matches?.(".case,.sessionGlass,.sessionGlassSlot")||node.querySelector?.(".case,.sessionGlass,.sessionGlassSlot"))){
+   scheduleShelf();
+   break;
+  }
+ }
+}).observe(main,{childList:true,subtree:true});
 function shelfScale(){return Math.max(1,Math.min(1.55,innerWidth/740))}
 let lastWidth=innerWidth;
 window.addEventListener("resize",()=>{

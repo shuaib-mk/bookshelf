@@ -192,18 +192,26 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  var editing by remember{mutableStateOf<JSONObject?>(null)}
  var deleting by remember{mutableStateOf<JSONObject?>(null)}
  val ctx=LocalContext.current;val art=artLocal.current
- val notes=lib.notes.filter{n->(selected.isBlank()||selected==n.id())&&(!only||n.str("kind")=="Quote")&&(n.str("text")+" "+lib.books.find{it.id()==n.id()}?.str("title")).contains(query.trim(),true)}
+ val byId=remember(lib.books){lib.books.associateBy{it.id()}}
+ val notes=remember(lib.notes,byId,selected,only,query){
+  val q=query.trim()
+  lib.notes.filter{n->
+   (selected.isBlank()||selected==n.id())&&(!only||n.str("kind")=="Quote")&&
+    (q.isEmpty()||n.str("text").contains(q,true)||byId[n.id()]?.str("title")?.contains(q,true)==true)
+  }
+ }
  val export=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/markdown")){uri->
  if(uri!=null)runCatching{requireNotNull(ctx.contentResolver.openOutputStream(uri)).bufferedWriter().use{out->
- notes.forEach{n->out.write("## "+lib.books.find{it.id()==n.id()}?.str("title")+" · "+n.str("date")+"\n\n"+n.str("text")+"\n\n")}
+ notes.forEach{n->out.write("## "+byId[n.id()]?.str("title")+" · "+n.str("date")+"\n\n"+n.str("text")+"\n\n")}
  }}.onFailure{lib.error="Could not export notes."}
  }
  var searching by remember{mutableStateOf(false)}
- val paper=ImageBitmap.imageResource(R.drawable.note_paper)
- val clip=ImageBitmap.imageResource(R.drawable.note_clip)
+ val paper=shelfAsset(R.drawable.note_paper)
+ val clip=shelfAsset(R.drawable.note_clip)
+ if(paper==null||clip==null)return
  val add={if(selected.isNotBlank())lib.selected=selected;panel("Note")}
- val regular=notes.filter{it.optLong("pinnedAt")==0L}
- val pinned=notes.filter{it.optLong("pinnedAt")>0}.sortedByDescending{it.optLong("pinnedAt")}
+ val regular=remember(notes){notes.filter{it.optLong("pinnedAt")==0L}}
+ val pinned=remember(notes){notes.filter{it.optLong("pinnedAt")>0}.sortedByDescending{it.optLong("pinnedAt")}}
  val list=rememberLazyListState()
  val strip=rememberLazyListState()
  val scope=rememberCoroutineScope()
@@ -246,7 +254,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  }
  }
  @Composable fun entry(n:JSONObject,i:Int,mod:Modifier,pin:Boolean=false,preview:Boolean=false,big:Boolean=false){
- val book=lib.books.find{it.id()==n.id()}
+ val book=byId[n.id()]
  val track=if(preview)mod else mod.onGloballyPositioned{c->
  val at=c.positionInRoot()-root
  locations[n]=Rect(at,androidx.compose.ui.geometry.Size(c.size.width.toFloat(),c.size.height.toFloat()))
@@ -255,7 +263,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  PaperEntry(paper,clip,i,book?.str("title")?:"Notes",n.optInt("page"),n.str("text").ifBlank{"Photo"},book?.str("author").orEmpty(),n.str("date"),null,
  track,pin,pin&&pinned.size>1&&!big,big,flying===n,
  onPin={move(n,it)},onExpand={if(big)closeCard() else if(flying==null){floating=n;scope.launch{popup.snapTo(0f);popup.animateTo(1f,spring(.81f,195f))}}}){
- if(n.str("image").isNotBlank())remember(n){photo(n.str("image"))}?.let{Image(it.asImageBitmap(),"Note photo",Modifier.heightIn(max=230.dp))}
+ if(n.str("image").isNotBlank())produceState<Bitmap?>(null,n){value=withContext(Dispatchers.IO){photo(n.str("image"))}}.value?.let{Image(it.asImageBitmap(),"Note photo",Modifier.heightIn(max=230.dp))}
  Row(Modifier.horizontalScroll(rememberScrollState())){
  val colors=ButtonDefaults.textButtonColors(contentColor=Color(0xff39281b))
  TextButton({move(n)},colors=colors){Text(if(pin)"Unpin" else "Pin")}

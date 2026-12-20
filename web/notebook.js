@@ -9,10 +9,10 @@ function journal(){
  ${book()?'<button class=writeEntry aria-label="New entry" onclick="addNote()">'+icon('edit')+'</button>':''}`;
 }
 function cards(){
- const pins=[];
+ const pins=[],booksById=new Map(db.books.map(book=>[book.id,book])),query=noteQuery.trim().toLowerCase();
  const items=db.notes.map((n,i)=>{
-  const b=find(n.id);
-  if((notesFilter&&notesFilter!==n.id)||(quotesOnly&&n.kind!=='Quote')||!(n.text+' '+b?.title).toLowerCase().includes(noteQuery.trim().toLowerCase()))return '';
+  const b=booksById.get(n.id);
+  if((notesFilter&&notesFilter!==n.id)||(quotesOnly&&n.kind!=='Quote')||!(n.text+' '+b?.title).toLowerCase().includes(query))return '';
   const html=`<div class=slip data-index="${i}" onpointerdown="pullNote(event,this)">
   <button class=excerpt aria-expanded=false onclick="expandNote(this)">
   <span class=byline><i dir=auto>${esc(b?.title||'Notes')}</i>${+n.page>0?'p. '+Number(n.page):''}</span>

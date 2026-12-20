@@ -163,7 +163,7 @@ internal object Bulb {
   return (j-1+(v-volume[j-1])/(volume[j]-volume[j-1]))/200f
  }
 }
-@Composable internal fun ReadingGlass(lib:Library,start:Long,limit:Long,mod:Modifier){
+@Composable internal fun FlatGlass(lib:Library,start:Long,limit:Long,mod:Modifier){
  val context=LocalContext.current
  val frame by produceState<ImageBitmap?>(null){
  value=withContext(Dispatchers.IO){context.assets.open("decor/hourglass.png").use{

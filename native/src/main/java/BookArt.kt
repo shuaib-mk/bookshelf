@@ -19,6 +19,7 @@ internal fun JSONObject.material():String = when(val selected=str("spineMaterial
 internal fun JSONObject.textureLevel()=optInt("spineTexture",if(str("spine").isBlank())68 else 25).coerceIn(0,100)
 
 class BookArt(val context: Context) {
+ val decor by lazy{Decor(this)}
  val font=context.resources.getFont(R.font.serif)
  val classics by lazy{BitmapFactory.decodeResource(context.resources,R.drawable.classics)}
  private val cache=object:android.util.LruCache<String,Bitmap>(24000){

@@ -34,7 +34,7 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  val paint=Paint(Paint.FILTER_BITMAP_FLAG)
  val chosen=db.str("chosen")
  val finish=db.shelfFinish(chosen)
- val wood=photo(finish.image)?:BitmapFactory.decodeResource(ctx.resources,R.drawable.walnut)
+ val wood=shelfTexture(ctx,finish.background)?:BitmapFactory.decodeResource(ctx.resources,R.drawable.walnut)
  val woodFilter=ColorMatrixColorFilter(ColorMatrix().apply{setSaturation(finish.color/100f)})
  val tone=runCatching{Color.parseColor(finish.wood)}.getOrNull()
  for(y in listOf(0,172)){

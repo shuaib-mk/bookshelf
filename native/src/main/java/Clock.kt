@@ -76,10 +76,10 @@ internal fun Library.toggle(){
  var discard by remember{mutableStateOf(false)}
  var custom by remember{mutableStateOf(if(limit>0&&limit/60000 !in listOf(10L,20L,30L,60L))(limit/60000).toString() else "")}
  val sec=clockSeconds(limit,elapsed,if(start==0L&&elapsed==0L)custom else "")
- Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
- ReadingGlass(lib,start,limit,Modifier.fillMaxWidth(.38f).widthIn(max=138.dp).aspectRatio(2f/3f))
- Column(horizontalAlignment=Alignment.CenterHorizontally){
- Title("%02d:%02d:%02d".format(sec/3600,sec/60%60,sec%60),30)
+ Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Start){
+ GlassSlot(Modifier.weight(.38f).aspectRatio(2f/3f))
+ Column(Modifier.weight(.62f),horizontalAlignment=Alignment.CenterHorizontally){
+ Text("%02d:%02d:%02d".format(sec/3600,sec/60%60,sec%60),fontFamily=serif,fontSize=29.sp,maxLines=1,style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"))
  Hint(when{limit>0&&elapsed>=limit->"Complete";start==0L&&elapsed>0->"Paused";limit==0L&&custom.isBlank()->"Elapsed · 1h glass";else->"Remaining"})
  }
  }
@@ -96,7 +96,8 @@ internal fun Library.toggle(){
  OutlinedTextField(custom,{s->if(s.length<=4&&s.all{it.isDigit()})custom=s},Modifier.fillMaxWidth(),placeholder={Text("Custom minutes")},singleLine=true,shape=RoundedCornerShape(12.dp),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
  }
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
- Button({
+ val complete=limit>0&&elapsed>=limit
+ if(!complete)Button({
  if(start==0L&&elapsed==0L&&custom.isNotBlank()){
  val n=custom.toIntOrNull()?:0
  if(n !in 1..1440){lib.error="Choose 1 to 1440 minutes.";return@Button}
@@ -106,7 +107,7 @@ internal fun Library.toggle(){
  if(start==0L&&elapsed==0L&&android.os.Build.VERSION.SDK_INT>=33&&ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch("android.permission.POST_NOTIFICATIONS")
  lib.toggle()
  },shape=RoundedCornerShape(12.dp)){Text(if(start!=0L)"Pause" else if(elapsed>0)"Resume" else "Start reading")}
- Action(if(elapsed>0||start>0)"Stop" else "Manual log"){
+ Action(if(complete)"Finish session" else if(elapsed>0||start>0)"Stop" else "Manual log"){
  if(start>0)lib.toggle()
  lib.selected=lib.data.str("timerId").ifBlank{b.id()};panel("Log pages")
  }
