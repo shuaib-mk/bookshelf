@@ -24,10 +24,22 @@ async function volumeText(response){
 function exploreShelf(){
  pop("Explore",'<form id=archiveSearch><input type=search required placeholder="Title, author or ISBN" aria-label="Search Internet Archive"><label><input type=checkbox checked> Open texts only</label><button class=primary>Search Internet Archive</button></form><div id=hits></div>');
  const form=$("#archiveSearch"),hits=$("#hits");
- let controller;
- modal.addEventListener("close",()=>controller?.abort(),{once:true});
+ let controller,timer;
+ const cache=new Map();
+ form.elements[0].dir="auto";
+ hits.setAttribute("aria-live","polite");
+ function cancel(){clearTimeout(timer);controller?.abort()}
+ function changed(){
+  cancel();hits.textContent="";
+  if((form.elements[0].value.match(/[\p{L}\p{N}]/gu)||[]).length>=2)
+   timer=setTimeout(()=>{if(form.isConnected&&modal.open)search(1)},320);
+ }
+ form.elements[0].oninput=changed;
+ form.elements[1].onchange=changed;
+ modal.addEventListener("close",cancel,{once:true});
  async function search(page){
-  const term=form.elements[0].value.trim(),isbn=term.replace(/[\s-]/g,"");
+  cancel();
+  const term=form.elements[0].value.trim(),isbn=searchKey(term).replace(/[\s-]/g,"");
   const words=term.match(/[\p{L}\p{M}\p{N}]+/gu)?.slice(0,24);
   if(!words)return;
   const match=/^(?:\d{9}[\dxX]|\d{13})$/.test(isbn)?"isbn:"+isbn:'("'+words.join('" AND "')+'")';
@@ -37,17 +49,28 @@ function exploreShelf(){
   hits.textContent="Searching…";
   try{
    const params=new URLSearchParams({q,"fl[]":"identifier,title,creator,year,access-restricted-item",rows:12,page,output:"json"});
-   const response=await fetch("https://archive.org/advancedsearch.php?"+params,{signal});
-   if(!response.ok)throw Error();
-   const {docs,numFound}=(await response.json()).response;
-   if(signal.aborted)return;
+   const key=params.toString();
+   if(!cache.has(key)){
+    const response=await fetch("https://archive.org/advancedsearch.php?"+key,{signal});
+    if(!response.ok)throw Error();
+    const data=(await response.json()).response;
+    if(signal.aborted||!hits.isConnected)return;
+    if(cache.size>=16)cache.delete(cache.keys().next().value);
+    cache.set(key,data);
+   }
+   const {docs,numFound}=cache.get(key);
    hits.textContent=numFound+" results";
-   for(const doc of docs){
+   const lookup=searchKey(term);
+   function priority(doc){
+    const title=searchKey(doc.title),author=searchKey(doc.creator);
+    return title===lookup||author===lookup?0:title.startsWith(lookup)||author.startsWith(lookup)?1:author.includes(lookup)?2:title.includes(lookup)?3:4;
+   }
+   for(const doc of [...docs].sort((a,b)=>priority(a)-priority(b))){
     const id=doc.identifier;
     if(!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,149}$/.test(id))continue;
     const title=String(doc.title||id),author=[doc.creator].flat().filter(Boolean).join(", "),image="https://archive.org/services/img/"+id;
     const row=document.createElement("article");
-    row.innerHTML='<div class=row><img loading=lazy width=48 src="'+image+'"><div class=grow><strong>'+esc(title)+'</strong><br>'+esc(author)+'</div></div><button>Add to library</button> <button>Download text</button>';
+    row.innerHTML='<div class=row><img loading=lazy width=48 src="'+image+'"><div class=grow><strong dir=auto>'+esc(title)+'</strong><br>'+esc(author)+'</div></div><button>Add to library</button> <button>Download text</button>';
     hits.append(row);
     const [add,download]=row.querySelectorAll("button");
     download.disabled=String(doc["access-restricted-item"])==="true";

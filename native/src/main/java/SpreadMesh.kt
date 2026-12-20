@@ -79,10 +79,8 @@ internal class SpreadMesh {
  private val black by lazy{Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLACK)}}
 
  fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f,inertia:Float=0f){
- // The resting arch comes from contact with the page block. Release it
- // smoothly on lift-off, leaving only the finger-driven curl in flight.
- val contact=(1f-min(progress,1-progress)/.18f).coerceIn(0f,1f)
- val support=amount*contact*contact*(3f-2f*contact)
+ // Measure the arch along the paper from the sewing, before projection.
+ // Both faces inherit one profile and meet at the same material coordinate.
  val lift=4*progress*(1-progress)
  // A single tilted cylinder keeps generators straight. Never vary
  // curvature around an individual fingertip (that cups the sheet).
@@ -101,12 +99,16 @@ internal class SpreadMesh {
  val crest=start+radius
  val tip=2*center-1
  val rise=2*radius
- val dy=h*rise*(.30f*pull+.022f*(v-.5f))
+ // Perspective grows with height above the block. Keep the sewn edge
+ // stationary and limit the projection by the shorter dimension on tablets.
+ val lens=min(w,h*.55f)*rise*(v-.5f)*(.090f+.048f*bias*(2*v-1f))
+ val dy=h*rise*.30f*pull+lens
  val spring=if(progress>.74f)sin((progress-.74f)*24.1661f)*(1-progress)*.047f else 0f
  val drift=w*spring*.32f
+ val crown=arch(center)
  val edge=j*4
  shadow[edge]=dir*w*tip
- shadow[edge+1]=h*v+dy-w*amount*arch(abs(tip))
+ shadow[edge+1]=h*v+dy+drift*tip*tip-w*amount*arch(1f)
  // Cast onto the exposed paper outside the free edge. The penumbra
  // widens with elevation and tightens near contact.
  val projected=max(-1f,tip-rise*(.37f+.14f*dir*tilt))
@@ -132,9 +134,9 @@ internal class SpreadMesh {
  val fy=h*v+dy*min(.5f,z)
  val by=h*v+dy*max(.5f,z)+drift*bx*bx*max(0f,2*z-1f)
  front[f*2]=dir*w*fx
- front[f*2+1]=fy-w*support*arch(abs(fx))
+ front[f*2+1]=fy-w*amount*(if(u<center)arch(u) else crown)
  back[b*2]=dir*w*bx
- back[b*2+1]=by-w*support*arch(abs(bx))
+ back[b*2+1]=by-w*amount*(if(u>center)arch(u) else crown)
  val light=255-(57f-18f*tilt*dir)*sin(rad)*lift
  shade[f]=(light*pageLight(u,dir,tilt,amount)).roundToInt()*0x010101 or -0x1000000
  val reverse=((light-20*lift)*pageLight(u,-dir,tilt,amount)).roundToInt()

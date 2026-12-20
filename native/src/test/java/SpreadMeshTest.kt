@@ -82,15 +82,37 @@ class SpreadMeshTest {
  }
  }
  }
- @Test fun liftedSheetHasOnlyGestureCurl(){
+ @Test fun archTravelsWithThePaperRatherThanFlattening(){
  val mesh=SpreadMesh()
- for(side in listOf(-1,1))for(t in listOf(.36f,.5f,.64f)){
- mesh.update(500f,900f,side,t,.28f,.8f)
- val front=mesh.front.copyOf()
- val back=mesh.back.copyOf()
- mesh.update(500f,900f,side,t,.28f,.8f,0f)
- assertArrayEquals(front,mesh.front,.001f)
- assertArrayEquals(back,mesh.back,.001f)
+ for(side in listOf(-1,1))for(t in listOf(.01f,.12f,.18f,.36f,.5f,.64f,.91f,.99f)){
+ // Remove the tiny release recoil shared with an unarched sheet.
+ val flat=SpreadMesh()
+ flat.update(500f,900f,side,t,0f,.5f,0f)
+ mesh.update(500f,900f,side,t,0f,.5f)
+ for(k in 0..32){
+ val u=k/32f
+ val front=u<=1f-t
+ val vertices=if(front)mesh.front else mesh.back
+ val col=if(front==(side==1))k else 32-k
+ val y=vertices[2*(12*33+col)+1]
+ val baseline=(if(front)flat.front else flat.back)[2*(12*33+col)+1]
+ assertEquals(500f*arch(u),baseline-y,.001f)
+ }
+ }
+ }
+ @Test fun nearCornerRisesAndReturnsWithoutMovingTheHinge(){
+ val mesh=SpreadMesh()
+ for(side in listOf(-1,1))for(grip in listOf(0f,1f)){
+ val col=if(side==1)0 else 32
+ val top=2*col+1
+ val bottom=top+2*24*33
+ mesh.update(500f,900f,side,.5f,0f,grip)
+ val upper=-500f*arch(1f)-mesh.back[top]
+ val lower=mesh.back[bottom]-(900f-500f*arch(1f))
+ assertTrue(upper in 0f..15f&&lower in 0f..15f)
+ assertTrue(if(grip==0f)upper>lower else lower>upper)
+ assertEquals(0f,mesh.front[top],.001f)
+ assertEquals(900f,mesh.front[bottom],.001f)
  }
  }
  @Test fun singlePageStartsFlat(){

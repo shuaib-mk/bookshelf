@@ -157,3 +157,9 @@ dialog[open]:has(.inspectBinding)>.row:has(.inspectBinding) button:first-of-type
 dialog button.spreadExit{top:auto;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;background:none;border:none;box-shadow:none;color:white;font:15px system-ui;min-height:44px}
 
 dialog button.spreadExit{background:#151515cc;border-radius:24px;padding-inline:16px}
+
+/* Recessed board joint, bevel and sewn gatherings. */
+.model>.front:after,.model>.back:after{background:linear-gradient(90deg,#0007,#fff3 .7%,transparent 2.5%,#0002 3.7%,#0007 4.6%,#fff3 5.5%,transparent 8%,transparent 98%,#fff3 99.3%,#0006),linear-gradient(110deg,transparent,rgba(255,255,255,calc(.08 + .27 * var(--polish,0))) var(--shine,60%),#0002),linear-gradient(#fff3,transparent 1%,transparent 98%,#0006)}
+.model>.back:after{transform:scaleX(-1)}
+.model>.edges,.model>.topEdge,.model>.bottomEdge{--cut:90deg;background-image:linear-gradient(var(--cut),#180f07aa,#0001 6%,transparent 21%,#48290e18 57%,#fff2 90%,#180f0777),repeating-linear-gradient(var(--cut),#90796066 0 .6px,transparent .8px 5.5px,#61443244 6px,transparent 6.3px 13px),repeating-linear-gradient(var(--cut),#c7baa8,#fffdf7 .8px,#e4ddcf 1.6px,#fffdf7 2px,#eeeae2 3.7px)}
+.model>.topEdge,.model>.bottomEdge{--cut:180deg}

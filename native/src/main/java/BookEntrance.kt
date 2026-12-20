@@ -18,7 +18,7 @@ internal fun easeBook(value:Float):Float {
 
 // Draw both sides around one hinge. The projected free edge crosses the hinge
 // at ninety degrees, so a face change only happens when its area is zero.
-private class LeafPainter {
+private class LeafPainter(val rtl:Boolean) {
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val matrix=Matrix()
     val source=FloatArray(8)
@@ -43,7 +43,8 @@ private class LeafPainter {
         paint.color=paper
         canvas.drawPath(outline,paint)
         if(x>0f&&bitmap!=null){
-            source[2]=bitmap.width.toFloat();source[4]=source[2]
+            source[0]=if(rtl)bitmap.width.toFloat() else 0f;source[6]=source[0]
+            source[2]=bitmap.width-source[0];source[4]=source[2]
             source[5]=bitmap.height.toFloat();source[7]=source[5]
             if(matrix.setPolyToPoly(source,0,target,0,4)){
                 paint.color=Color.WHITE
@@ -80,14 +81,17 @@ private class LeafPainter {
                 .setMaxLines(7).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
         }
     }
-    val renderer=remember{LeafPainter()}
-    val sheets=remember(pages,book.id()){TurningSheets()}
+    val renderer=remember(pages.flow){LeafPainter(pages.flow<0)}
+    val sheets=remember(pages,book.id()){TurningSheets(pages.flow<0)}
     Canvas(Modifier.fillMaxSize()){
         val t=motion.open
         if(t<=0f||t>=1f)return@Canvas
         val canvas=drawContext.canvas.nativeCanvas
         val w=size.width
         val h=size.height
+        // Mirror the hinge and shadows, but keep covers and Arabic print readable.
+        canvas.save()
+        if(pages.flow<0)canvas.scale(-1f,1f,w*.5f,0f)
         if(motion.ending){
             val close=easeBook((1f-t)/.57f)
             // The last leaf must reveal blank endpaper, not a second copy of itself.
@@ -97,12 +101,14 @@ private class LeafPainter {
             canvas.drawRect(0f,0f,w,h,pages.grain(index+1))
             inscription?.let{
                 canvas.save()
+                if(pages.flow<0)canvas.scale(-1f,1f,w*.5f,0f)
                 canvas.translate(w*.14f,h*.35f)
                 it.draw(canvas)
                 canvas.restore()
             }
             if(close<1f)sheets.draw(canvas,pages.at(index),w,h,pages.paper,close)
             renderer.draw(canvas,cover,w,h,pages.paper,easeBook(t/.53f),true)
+            canvas.restore()
             return@Canvas
         }
         val board=easeBook(t/.48f)
@@ -136,6 +142,7 @@ private class LeafPainter {
             renderer.paint.shader=null
         }
         if(board<.5f)renderer.draw(canvas,cover,w,h,pages.paper,board,true)
+        canvas.restore()
     }
 }
 
@@ -185,7 +192,7 @@ internal class SheetMesh {
     }
 }
 
-private class TurningSheets {
+private class TurningSheets(val rtl:Boolean) {
     private val mesh=SheetMesh()
     private val bounds=RectF()
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -225,7 +232,10 @@ private class TurningSheets {
     fun draw(c:Canvas,image:Bitmap,w:Float,h:Float,paper:Int,t:Float,corner:Float=1f){
         if(t==0f){
             bounds.set(0f,0f,w,h)
+            c.save()
+            if(rtl)c.scale(-1f,1f,w*.5f,0f)
             c.drawBitmap(image,null,bounds,paint)
+            c.restore()
             return
         }
         if(t>=1f){
@@ -255,6 +265,19 @@ private class TurningSheets {
             c.drawBitmapMesh(shadow,1,mesh.rows,shadowVerts,0,null,0,paint)
             c.restore()
             paint.alpha=255
+        }
+        if(rtl){
+            // Reverse the UV order by swapping vertices after computing shadows.
+            for(row in 0..mesh.rows)for(col in 0 until mesh.columns/2){
+                val a=row*(mesh.columns+1)+col
+                val b=a+mesh.columns-2*col
+                for(k in 0..1){
+                    val temp=mesh.vertices[2*a+k]
+                    mesh.vertices[2*a+k]=mesh.vertices[2*b+k];mesh.vertices[2*b+k]=temp
+                }
+                val light=mesh.light[a];mesh.light[a]=mesh.light[b];mesh.light[b]=light
+                val back=mesh.verso[a];mesh.verso[a]=mesh.verso[b];mesh.verso[b]=back
+            }
         }
         c.drawBitmapMesh(image,mesh.columns,mesh.rows,mesh.vertices,0,mesh.light,0,paint)
         if(t>.32f)c.drawBitmapMesh(white,mesh.columns,mesh.rows,mesh.vertices,0,mesh.verso,0,paint)

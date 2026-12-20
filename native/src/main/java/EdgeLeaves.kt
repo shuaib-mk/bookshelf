@@ -24,7 +24,7 @@ internal fun edgePage(current:Int,last:Int,start:Float,y:Float,side:Int):Float{
  return (current+sign(distance)*(near+(count-min(14,count))*fraction.pow(3.4f))).coerceIn(0f,last.toFloat())
 }
 
-internal class EdgeBrowse(val page:Int,val side:Int,val start:Float){
+internal class EdgeBrowse(val page:Int,val side:Int,val start:Float,val flow:Int=1){
  var cursor by mutableFloatStateOf(page.toFloat())
  var released by mutableStateOf(false)
  var cancelled by mutableStateOf(false)
@@ -33,7 +33,7 @@ internal class EdgeBrowse(val page:Int,val side:Int,val start:Float){
  var lastSound=0L
  fun move(y:Float,last:Int,handling:Handling,time:Long){
  if(abs(start-y)>.009f)moved=true
- cursor=edgePage(page,last,start,y,side)
+ cursor=edgePage(page,last,start,y,side*flow)
  val next=cursor.roundToInt()
  if(next!=previous&&time-lastSound>=82){
  val skip=abs(next-previous)

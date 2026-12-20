@@ -134,6 +134,15 @@ patch('<button onclick="gravityMap()">Reading gravity</button>', '<button data-i
 patch('<button onclick="personalize()">Personalize</button>', '<button data-install onclick="installShelf()">Install Shelf</button><button onclick="personalize()">Personalize</button>');
 patch("modal.showModal();", "modal.showModal();window.installButtons?.();");
 patch('Math.floor(Math.min(innerWidth * 0.91, 954) * 0.875) - 3','Math.floor((main.clientWidth||Math.min(innerWidth*.91,954))*1.04*.88/shelfScale())-5');
+patch('function showShelf(html = false) {\n  let a = db.books.filter(', 'function showShelf(html = false) {\n  let a = rankShelf(db.books,query).filter(');
+patch(' &&\n      [b.title, b.author, b.category, b.series]\n        .join(" ")\n        .toLowerCase()\n        .includes(query.toLowerCase()),', ',');
+patch('id=search type=search placeholder="Search books and authors"','id=search type=search dir=auto placeholder="Title, author or ISBN"');
+patch('if (index + dir < 0 || index + dir >= count)', 'if (index + flow*dir < 0 || index + flow*dir >= count)');
+patch('under: pageAt(index + dir)','under: pageAt(index + flow*dir)');
+patch('index += d.dir;', 'index += flow*d.dir;');
+patch('c.beginPath();c.moveTo(W-w,0);c.lineTo(W-w,w);c.lineTo(W,w);c.fill();','c.beginPath();const outer=flow<0?0:W;c.moveTo(outer-flow*w,0);c.lineTo(outer-flow*w,w);c.lineTo(outer,w);c.fill();');
+patch('$("#prevLeaf").onclick = () => settle(start(-1));', 'if(flow<0){document.querySelector(".paperNav").style.flexDirection="row-reverse";$("#prevLeaf").textContent="›";$("#nextLeaf").textContent="‹"}\n  $("#prevLeaf").onclick = () => settle(start(-flow));');
+patch('$("#nextLeaf").onclick = () => settle(start(1));','$("#nextLeaf").onclick = () => settle(start(flow));');
 emit("index.html",html);
 emit("reader.html",html);
 for(const file of ["app.webmanifest","install.js","icon.png","icon192.png"])emit(file,fs.readFileSync("web/"+file));

@@ -36,7 +36,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 
-internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0,val partial:Boolean=false,private val insetTop:Int=0,private val insetBottom:Int=0,sideInset:Int=0){
+internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0,val partial:Boolean=false,private val insetTop:Int=0,private val insetBottom:Int=0,sideInset:Int=0,val flow:Int=readingFlow(text)){
  // The page stays full bleed. Keep the type measure readable across window sizes.
  val pad=sideInset+((w-2*sideInset-(point*34+40)*density).coerceAtLeast(0f)/2+margin*density).toInt()
  val ink=if(night)0xffe6e6e6.toInt() else 0xff202020.toInt()
@@ -62,6 +62,7 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  val pen=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{typeface=font;density=this@Pages.density;textSize=point*this@Pages.density;color=ink}
  private val breaks=mutableListOf<Int>()
  val block=StaticLayout.Builder.obtain(printLayout(text,pen,max(1,w-2*pad),breaks),0,text.length,pen,max(1,w-2*pad)).setLineSpacing(0f,gap)
+ .setTextDirection(if(flow<0)android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL else android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR)
  .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY)
  .setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL)
  .setJustificationMode(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD).setIncludePad(false).build()
@@ -109,9 +110,11 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  val map=ink(i)
  map.draw(c,marks?.objects().orEmpty(),night)
  if(folds?.strings()?.any{(it.toIntOrNull()?:-1) in map.start until map.end}==true){
+ if(flow<0){c.save();c.scale(-1f,1f,w*.5f,0f)}
  val a=38*density
  p.alpha=255;p.color=if(night)0xff4e493c.toInt() else 0xffd4c7a7.toInt()
  c.drawPath(android.graphics.Path().apply{moveTo(w-a,0f);lineTo(w.toFloat(),a);lineTo(w-a,a);close()},p)
+ if(flow<0)c.restore()
  }
  cache.put(i,bmp);return bmp
  }
@@ -119,8 +122,8 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  val tint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  fun paint(c:android.graphics.Canvas,i:Int,dir:Int,t:Float,theta:Float,anchor:Float){
  val current=at(i)
- if(t<=0f||i+dir !in lines.indices){c.drawBitmap(current,0f,0f,null);return}
- c.drawBitmap(at(i+dir),0f,0f,null)
+ if(t<=0f||i+flow*dir !in lines.indices){c.drawBitmap(current,0f,0f,null);return}
+ c.drawBitmap(at(i+flow*dir),0f,0f,null)
  val nx=dir*cos(theta);val ny=sin(theta)
  val dist=w*t
  val x=(if(dir>0)w.toFloat() else 0f)-dist*nx;val y=anchor-dist*ny
@@ -197,7 +200,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val offset=if(b.isNull("paperOffset")&&b.optInt("paperIndex")>0)body.length else maxOf(start,b.optInt("paperOffset"))
  val prefix=openingPrefix(body,offset)
  val loaded=android.os.SystemClock.elapsedRealtime()
- val layout=Pages(w,h,prefix,art.font,density.density,point,gap,pad,night,start,b.id().hashCode(),prefix.length<body.length,topInset,bottomInset,sideInset)
+ val layout=Pages(w,h,prefix,art.font,density.density,point,gap,pad,night,start,b.id().hashCode(),prefix.length<body.length,topInset,bottomInset,sideInset,readingFlow(body,b.str("language")))
  ensureActive()
  layout.refresh(b,settings.str("paperStock").takeIf{it in PaperStock.types}?:PaperStock.defaultKind,settings.optInt("paperStrength",PaperStock.defaultStrength).coerceIn(0,100))
  val i=layout.resumeIndex(b)
@@ -293,6 +296,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  DisposableEffect(bridge){onDispose{if(bridge.phase.value>0f)activity.lifecycleScope.launch{bridge.phase.snapTo(0f)}}}
  BackHandler{when{edge!=null->edge=null;desk.isNotEmpty()->desk="";writing->writing=false;tools->dismissSettings();else->leaving=true}}
 
+ val openingFlow=remember(b.id()){readingFlow(b.str("paperText"),b.str("language"))}
  val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
  val sideInset=max(bars.getLeft(LocalDensity.current,LayoutDirection.Ltr),bars.getRight(LocalDensity.current,LayoutDirection.Ltr))
  val topInset=bars.getTop(LocalDensity.current)
@@ -313,7 +317,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val spread=easeBook(opening/.36f)*(1f-easeBook((opening-.56f)/.42f))
  val fullWidth=480*base*(1-t)+w0*t
  val framedWidth=fullWidth*(1f-.29f*spread)
- translationX=min(w0*.19f*spread,(w0-framedWidth)*.5f)
+ translationX=openingFlow*min(w0*.19f*spread,(w0-framedWidth)*.5f)
  scaleX=framedWidth/w0
  val reflow=easeBook((opening-.42f)/.54f)
  val pageHeight=1.5f*framedWidth
@@ -351,7 +355,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val initialStock=stock;val initialStrength=strength
  val warmOpening=value==null && !ready && ms>0
  val complete=withContext(Dispatchers.Default){
- val result=Pages(w,h,text,art.font,density,size,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),false,topInset,bottomInset,sideInset)
+ val result=Pages(w,h,text,art.font,density,size,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),false,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
  // Populate the existing bounded cache before the first animation frame.
@@ -450,7 +454,8 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
 
  fun settle(commit:Boolean,speed:Float=0f){
  if(busy)return
- if(i+dir !in layout.lines.indices){progress=0f;if(commit&&dir==1&&!layout.partial)desk="Last page";return}
+ val step=dir*layout.flow
+ if(i+step !in layout.lines.indices){progress=0f;if(commit&&step==1&&!layout.partial)desk="Last page";return}
  busy=true
  val start=progress;val tilt=angle
  val stockRate=when(stock){"Recycled"->.88f;"Fine"->1.13f;"Linen"->.94f;else->1f}
@@ -474,7 +479,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  angle=tilt*(1-u)
  }
  if(commit && !leaving && layout===liveLayout){
- jump(if(wide)(i+2*dir).coerceIn(0,layout.lines.lastIndex) else i+dir,true)
+ jump(if(wide)(i+2*step).coerceIn(0,layout.lines.lastIndex) else i+step,true)
  }
  progress=0f;busy=false
  }
@@ -513,7 +518,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val p=grip.position
  if(opened&&!busy&&!wide&&edge==null&&(p.x>w*.87f||p.x<w*.13f)&&holdStill(grip)){
  handling.tick()
- edge=EdgeBrowse(i,if(p.x>w*.5f)1 else -1,p.y/h)
+ edge=EdgeBrowse(i,if(p.x>w*.5f)1 else -1,p.y/h,layout.flow)
  }
  if(currentEvent.changes.none{it.pressed})return@awaitEachGesture
  var ratio=1f

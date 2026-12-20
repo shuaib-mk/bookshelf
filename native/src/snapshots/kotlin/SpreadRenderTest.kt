@@ -37,5 +37,16 @@ class SpreadRenderTest {
   render(14,0f,1,"paperback")
   render(14,.42f,1,"center",1170f,0f,-.07f)
   render(14,.42f,1,"corner",50f,-.14f,-.07f)
+  val arabic=Pages(1080,2340,"في صباح يوم جميل، فتحت الكتاب وبدأت أقرأ. ".repeat(1600),font,2.75f,17,1.15f,20,false)
+  check(arabic.flow == -1)
+  check(arabic.block.getParagraphDirection(0)==-1)
+  val out=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+  arabic.spread(Canvas(out),2,1f,-1,0f,0f,1200f,b,Lamp())
+  for((name,t) in listOf("start" to .12f,"peel" to .29f,"crossing" to .5f,"settle" to .88f)){
+   val bmp=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+   arabic.spread(Canvas(bmp),12,1f,1,t,.07f,1570f,b,Lamp())
+   File(dir,name+".png").outputStream().use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
+  }
+  File(dir,"arabic.png").outputStream().use{out.compress(Bitmap.CompressFormat.PNG,100,it)}
  }
 }

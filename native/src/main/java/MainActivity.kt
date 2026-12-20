@@ -251,7 +251,8 @@ private class CoverPosition {
  TimerEvents(lib){overlay=it}
  val tabs=listOf("Home","Library","Reading","Notes","Stats")
  val icons=listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)
- val matches=remember(lib.books,shelf,query){lib.books.filter{it.belongs(shelf)&&(query.isEmpty()||(it.str("title")+" "+it.str("author")+" "+it.str("isbn")+" "+it.str("series")+" "+it.str("tags")).contains(query,true))}}
+ val index=remember(lib.books,shelf){BookIndex(lib.books.filter{it.belongs(shelf)})}
+ val matches=remember(index,query){index.find(query)}
  val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
  BackHandler(overlay!=""||active||lib.tab!=1||editing||query.isNotEmpty()){
  when{overlay!=""->leavePanel();active->opening=false;editing->editing=false;query.isNotEmpty()->query="";else->lib.tab=1}
@@ -419,7 +420,7 @@ private class CoverPosition {
  else if(panel!=""){
  val amount=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)sheetMs*5/4 else sheetMs, easing=FastOutSlowInEasing)},label="Sheet travel"){state->if(state==EnterExitState.Visible)1f else 0f}
  Box(Modifier.fillMaxSize()){
- Panels(lib,panel,amount,panelScroll.getOrPut(panel){ScrollState(0)},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
+ Panels(lib,{book,bounds->show(book,bounds,false)},panel,amount,panelScroll.getOrPut(panel){ScrollState(0)},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
  }
  }else Spacer(Modifier.fillMaxSize())
  }

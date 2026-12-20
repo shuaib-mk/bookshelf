@@ -13,7 +13,7 @@ function stopFan(commit){
  if(commit)jump(n);else ctx.drawImage(current,0,0);
 }
 function fanAt(y){
- const d=(fan.y-y)*fan.side;
+ const d=(fan.y-y)*fan.side*flow;
  const amount=d>0?count-1-index:index;
  const f=Math.min(1,Math.abs(d)/Math.max(.025,y<fan.y?fan.y:1-fan.y));
  const near=Math.min(amount,14);
@@ -25,7 +25,7 @@ function fanAt(y){
  fan.frame=requestAnimationFrame(()=>{
   if(!fan)return;
   fan.frame=0;
-  const dir=Math.sign(fan.n-index);
+  const dir=Math.sign(fan.n-index)*flow;
   ctx.drawImage(current,0,0);ctx.save();
   ctx.translate(dir>0?0:W,0);
   ctx.scale(dir>0?1:-1,1);
@@ -130,7 +130,7 @@ function spread(){
   if(touches.size===2)return moveBook();
   if(!grip)return;
   const dx=(grip.x-e.offsetX)*grip.dir;
-  if(index+2*grip.dir<0||index+2*grip.dir>=count)return;
+  if(index+2*flow*grip.dir<0||index+2*flow*grip.dir>=count)return;
   const prev=grip.t;
   grip.t=Math.max(0,Math.min(.995,dx*magnification/(view.clientWidth*.88)));
   const dt=e.timeStamp-grip.last;
@@ -151,7 +151,7 @@ function spread(){
   const {t,dir,tilt,x,anchor,speed,last}=grip;grip=null;
   const tap=Math.abs(e.offsetX-x)<6;
   if(tap&&Math.abs(x/view.clientWidth-.5)<.18)return paint();
-  if(index+2*dir<0||index+2*dir>=count)return;
+  if(index+2*flow*dir<0||index+2*flow*dir>=count)return;
   const velocity=e.timeStamp-last<90?speed:0;
   const ok=e.type==="pointerup"&&(tap||t>.27||t>.055&&velocity>1.1);
   const remaining=ok?1-t:t,along=ok?velocity:-velocity;
@@ -164,7 +164,7 @@ function spread(){
    const v=reduced?1:Math.max(0,Math.min(1,(now-start)/duration));
    const u=v*v*(3-2*v)+slope*v*(1-v)*(1-v);
    if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u),anchor,Math.max(-.11,Math.min(.11,-velocity*.043))*(1-u));requestAnimationFrame(frame)}
-   else{if(ok)jump(index+2*dir);paint();turning=false}
+   else{if(ok)jump(index+2*flow*dir);paint();turning=false}
   }
   requestAnimationFrame(frame);
  };
@@ -192,7 +192,7 @@ leaf.beginOpening=()=>{
   const brush=reverse.getContext("2d");
   webStock(brush,opts,b.id,index-sequence.length+1+i,W/leaf.clientWidth);
   brush.globalAlpha=.106;brush.drawImage(top,0,0);
-  return {top,under:sequence[i+1],reverse,dir:1,y:H};
+  return {top,under:sequence[i+1],reverse,dir:flow,y:H};
  });
  const startTime=performance.now()+motionTime(220);
  let interrupted=false;

@@ -84,7 +84,7 @@ import androidx.core.content.FileProvider
  }
  }
 }
-@Composable fun Panels(lib:Library,name:String,amount:State<Float>,panelScroll:ScrollState,route:(String)->Unit,query:(String)->Unit,filter:(String)->Unit,exit:()->Unit){
+@Composable fun Panels(lib:Library,choose:(JSONObject,androidx.compose.ui.geometry.Rect)->Unit,name:String,amount:State<Float>,panelScroll:ScrollState,route:(String)->Unit,query:(String)->Unit,filter:(String)->Unit,exit:()->Unit){
  val b=lib.book?:JSONObject()
  val ctx=LocalContext.current
  val scope=rememberCoroutineScope()
@@ -132,7 +132,7 @@ import androidx.core.content.FileProvider
  Row(Modifier.fillMaxWidth().then(if(sheet)Modifier.sheetHandle{route("")} else Modifier),verticalAlignment=Alignment.CenterVertically){
  Title(name,23,Modifier.weight(1f));TextButton({route("")}){Text("Close")}
  }
- if(name=="Archive edition"){ArchiveEdition(lib,JSONObject().put("identifier",b.str("archiveKey")),{route("")},route)}else if(name=="Search"){SearchBooks(lib,query,route)}else if(name=="Choose book"){
+ if(name=="Archive edition"){ArchiveEdition(lib,JSONObject().put("identifier",b.str("archiveKey")),{route("")},route)}else if(name=="Search"){SearchBooks(lib,choose,query,route)}else if(name=="Choose book"){
  var filterText by remember{mutableStateOf("")}
  val results=remember(lib.data,filterText){lib.books.filter{it.str("title").contains(filterText.trim(),true)||it.str("author").contains(filterText.trim(),true)}}
  Field("Title or author",filterText){filterText=it}

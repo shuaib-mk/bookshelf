@@ -49,7 +49,13 @@ function printInfo(raw){
  }
  function draw(c,line,index,x,y,width,size){
   const style=formats.get(index);
-  if(!style)return c.fillText(line,x,y,width);
+  if(!style){
+   const first=line.match(/\p{L}/u)?.[0]||"";
+   const rtl=/[\u0590-\u08ff\ufb1d-\ufefc]/u.test(first);
+   c.direction=rtl?"rtl":"ltr";c.textAlign=rtl?"right":"left";
+   c.fillText(line,rtl?x+width:x,y,width);
+   c.direction="ltr";c.textAlign="left";return;
+  }
   c.save();
   if(style.heading){c.textAlign="center";c.fillText(line.trim(),x+width/2,y,width)}
   else{

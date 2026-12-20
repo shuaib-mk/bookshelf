@@ -13,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -58,7 +60,7 @@ private suspend fun fetchArchive(path:String,limit:Int):ByteArray=withContext(ar
 internal fun archiveQuery(input:String,openOnly:Boolean):String {
  val terms=Regex("""[\p{L}\p{M}\p{N}]+""").findAll(input).map{"\"${it.value}\""}.take(24).joinToString(" AND ")
  require(terms.isNotBlank())
- val isbn=input.filterNot{it.isWhitespace()||it=='-'}
+ val isbn=searchKey(input).filterNot{it.isWhitespace()||it=='-'}
  val match=if(isbn.matches(Regex("[0-9]{9}[0-9Xx]|[0-9]{13}")))"isbn:$isbn" else "($terms)"
  return "mediatype:texts AND $match"+if(openOnly)" AND format:\"DjVuTXT\" AND NOT access-restricted-item:true" else ""
 }
@@ -102,7 +104,7 @@ private fun Exception.messageForReader()=when(this){
  else->"Couldn’t reach Internet Archive. Check your connection and try again."
 }
 private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val attempt:Int=0)
-@Composable internal fun ColumnScope.SearchBooks(lib:Library,local:(String)->Unit,route:(String)->Unit){
+@Composable internal fun ColumnScope.SearchBooks(lib:Library,choose:(JSONObject,Rect)->Unit,local:(String)->Unit,route:(String)->Unit){
  var online by remember{mutableStateOf(false)}
  var q by remember{mutableStateOf("")}
  var openOnly by remember{mutableStateOf(false)}
@@ -110,6 +112,8 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  var result by remember{mutableStateOf<JSONObject?>(null)}
  var selected by remember{mutableStateOf<JSONObject?>(null)}
  var failure by remember{mutableStateOf("")}
+ val index=remember(lib.books){BookIndex(lib.books)}
+ val recent=remember{android.util.LruCache<String,JSONObject>(16)}
  val focus=LocalFocusManager.current
  val scroll=rememberLazyListState()
  fun submit(){
@@ -117,16 +121,24 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  if(!online){local(q.trim());route("");return}
  request=Lookup(q.trim(),openOnly,1,(request?.attempt?:0)+1)
  }
+ LaunchedEffect(q.trim(),online,openOnly){
+ result=null;failure=""
+ request=if(online&&q.count{it.isLetterOrDigit()}>=2)Lookup(q.trim(),openOnly,1) else null
+ }
  LaunchedEffect(request){
  val r=request?:return@LaunchedEffect
  result=null;failure=""
  try{
+ val key="${r.page}:${r.openOnly}:${r.query}"
+ val cached=recent.get(key)
+ if(cached!=null){result=cached;scroll.scrollToItem(0);return@LaunchedEffect}
+ if(r.page==1&&r.attempt==0)delay(320)
  val data=withContext(Dispatchers.IO){
  val query=encode(archiveQuery(r.query,r.openOnly))
  val bytes=fetchArchive("advancedsearch.php?q=$query&fl%5B%5D=identifier,title,creator,year,access-restricted-item&rows=$batch&page=${r.page}&output=json",2_000_000)
  JSONObject(String(bytes,Charsets.UTF_8)).getJSONObject("response")
  }
- result=data
+ ensureActive();recent.put(key,data);result=data
  scroll.scrollToItem(0)
  }catch(e:Exception){ensureActive();failure=e.messageForReader()}
  }
@@ -145,21 +157,44 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),
  colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=card,focusedContainerColor=card,unfocusedBorderColor=lineColor),
  keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit()}))
- if(!online){Spacer(Modifier.height(12.dp));Action("Search library"){submit()};return}
+ if(!online){
+ val hits=remember(index,q){if(q.isBlank())emptyList() else index.find(q)}
+ if(q.isNotBlank()){
+ Hint(if(hits.size==1)"1 match" else "${hits.size} matches")
+ LazyColumn(Modifier.weight(1f)){
+ items(hits,key={it.id()}){book->
+ var origin by remember{mutableStateOf(Rect.Zero)}
+ Column(Modifier.fillMaxWidth().onGloballyPositioned{origin=it.boundsInWindow()}.clickable{focus.clearFocus();route("");choose(book,origin)}.padding(vertical=12.dp)){
+ Text(book.str("title"),fontFamily=serif,fontSize=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+ Text(book.str("author"),fontSize=13.sp,color=muted,maxLines=1)
+ }
+ HorizontalDivider(color=lineColor)
+ }
+ }
+ }
+ Action("Search library"){submit()};return
+ }
  Row(verticalAlignment=Alignment.CenterVertically){
- Checkbox(openOnly,{openOnly=it;if(request!=null&&q.isNotBlank())submit()})
+ Checkbox(openOnly,{openOnly=it})
  Text("Scanned text",Modifier.weight(1f),fontSize=13.sp)
  Button({submit()},enabled=q.isNotBlank()){Text("Search")}
  }
  val r=request
  val response=result
  when{
- r==null->Hint("Search Internet Archive online. Open an edition to check its files. Scanned text may contain recognition errors.")
+ r==null->Hint("Type two letters to search. Open an edition to check its files. Scanned text may contain recognition errors.")
  failure.isNotBlank()->{Hint(failure);Action("Retry"){submit()}}
  response==null->LinearProgressIndicator(Modifier.fillMaxWidth())
  else->{
  val count=response.optInt("numFound")
- val docs=remember(response){response.optJSONArray("docs")?.objects().orEmpty().filter{validId.matches(it.str("identifier"))}.distinctBy{it.str("identifier")}}
+ val docs=remember(response,r.query){
+ val term=searchKey(r.query)
+ response.optJSONArray("docs")?.objects().orEmpty().filter{validId.matches(it.str("identifier"))}.distinctBy{it.str("identifier")}.sortedBy{
+ val title=searchKey(it.str("title"))
+ val author=searchKey(it.label("creator"))
+ when{title==term||author==term->0;title.startsWith(term)||author.startsWith(term)->1;term in author->2;term in title->3;else->4}
+ }
+ }
  Hint(if(count==0)"No results. Try fewer words or turn off Scanned text." else "%,d results  ·  Page %d".format(count,r.page))
  LazyColumn(Modifier.weight(1f),state=scroll){
  items(docs,key={it.str("identifier")}){book->

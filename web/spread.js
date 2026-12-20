@@ -1,22 +1,20 @@
 // Screen-sized spread cache. Bend the full printed raster, including all annotations.
  const arch=u=>.121*(1-(1-u)**3)-.086*u*u;
- const moving=document.createElement("canvas");
  let base,baseIndex,light=0,lightFrame=0;
- function curved(n,side,support=1){
-  const key=n*4+(side>0?1:0)+(support===0?2:0);
-  const transient=support>0&&support<1;
-  if(!transient&&cache.has(key))return cache.get(key);
-  const raw=n>=0&&n<count?pageAt(n):null,sheet=transient?moving:document.createElement("canvas");
+ function curved(n,side){
+  const key=n*4+(side>0?1:0);
+  if(cache.has(key))return cache.get(key);
+  const raw=n>=0&&n<count?pageAt(n):null,sheet=document.createElement("canvas");
   if(sheet.width!==Math.ceil(w))sheet.width=Math.ceil(w);
   if(sheet.height!==Math.ceil(h+w*.1))sheet.height=Math.ceil(h+w*.1);
   const p=sheet.getContext("2d");
   p.globalCompositeOperation="source-over";
   p.clearRect(0,0,sheet.width,sheet.height);
-  const cols=support===0?1:32;
+  const cols=32;
   for(let i=0;i<cols;i++){
    const x0=Math.round(i*sheet.width/cols),x1=Math.round((i+1)*sheet.width/cols);
    const u=side>0?i/cols:1-i/cols;
-   const y=w*(.1-support*arch(u)),end=w*(.1-support*arch(u+side/cols));
+   const y=w*(.1-arch(u)),end=w*(.1-arch(u+side/cols));
    p.setTransform(1,(end-y)/(x1-x0),0,1,x0,y);
    if(!raw){p.fillStyle=opts.night?"#242321":"#eee5d3";p.fillRect(0,0,x1-x0,h);continue}
    p.drawImage(raw,x0*W/sheet.width,0,(x1-x0)*W/sheet.width,H,0,0,x1-x0,h);
@@ -27,7 +25,6 @@
   for(const [u,alpha] of [[0,.61],[.04,.23],[.17,.04],[.43,0],[1,.08]])
    shadow.addColorStop(u,"rgba(32,18,6,"+alpha+")");
   p.fillStyle=shadow;p.fillRect(0,0,sheet.width,sheet.height);
-  if(transient)return sheet;
   if(cache.size>=6)cache.delete(cache.keys().next().value);
   cache.set(key,sheet);
   return sheet;
@@ -40,7 +37,7 @@
   p.translate(cx,cy-h/2);
   const soft=b.binding==="Paperback",tone=b.color||"#54372b";
   const depth=w*(.023+.067*webWidth(b)/43)*(soft?.8:1),board=w*(soft?.005:.010);
-  const fraction=index/Math.max(1,count-1);
+  const fraction=flow>0?index/Math.max(1,count-1):1-index/Math.max(1,count-1);
   const bottom=w*(soft?.016:.022);
   const left=-w-board-.59*(w*.007+depth*fraction),right=w+board+.59*(w*.007+depth*(1-fraction));
   p.shadowColor="#000d";p.shadowBlur=w*.11;p.shadowOffsetY=w*.04;
@@ -99,7 +96,7 @@
   const top=cy-h/2-w*.1;
   g.drawImage(base,0,0);
   for(const side of [-1,1]){
-   const n=index+(side===1?1:0)+(t&&dir===side?2*dir:0);
+   const n=index+(side===flow?1:0)+(t&&dir===side?2*flow*dir:0);
    g.drawImage(curved(n,side),cx+(side<0?-w:0),top,w,Math.ceil(h+w*.1));
   }
   function illuminate(){
@@ -116,10 +113,8 @@
    g.globalAlpha=Math.abs(light);g.fillStyle=glow;g.fillRect(0,0,view.width,view.height);g.restore();
   }
   if(!t)return illuminate();
-  const contact=Math.max(0,1-Math.min(t,1-t)/.18);
-  const support=contact*contact*(3-2*contact);
-  const front=t<.82?curved(index+(dir===1?1:0),dir,support):null;
-  const back=t>.18?curved(index+(dir===1?2:-1),-dir,support):null;
+  const front=t<.82?curved(index+(dir===flow?1:0),dir):null;
+  const back=t>.18?curved(index+(dir===flow?2:-1),-dir):null;
   const bend=Math.sin(t*Math.PI),height=(front||back).height;
   g.save();g.translate(cx,top);
   const roll=g.createLinearGradient(0,0,1,0);
@@ -132,7 +127,10 @@
    const v=j/80;
    const x=w*dir*(axis-2*pitch*(v-.5)*bend*bend),sheet=(dir*x>0?front:back)||front||back;
    const start=Math.min(0,x),width=Math.max(.5,Math.abs(x));
-   const y=v*height+(v-.5)*h*.012*bend,dy=height/80*(1+.012*bend)+1;
+   const lift=Math.min(w,h*.55)*.38*bend;
+   const bias=.048*(2*anchor-1);
+   const y=v*height+lift*(v-.5)*(.09+bias*(2*v-1));
+   const dy=(height+lift*(.09+bias*(4*v-2+2/80)))/80+1;
    if(v>.06&&v<.94&&bend>.01){
     const reach=Math.sign(x)*w*.14*bend;
     g.save();g.translate(x,y);g.scale(reach,dy);
