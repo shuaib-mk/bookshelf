@@ -41,11 +41,17 @@
   const soft=b.binding==="Paperback",tone=b.color||"#54372b";
   const depth=w*(.023+.067*webWidth(b)/43)*(soft?.8:1),board=w*(soft?.005:.010);
   const fraction=index/Math.max(1,count-1);
+  const bottom=soft?board:w*.022;
   const left=-w-board-.59*(w*.007+depth*fraction),right=w+board+.59*(w*.007+depth*(1-fraction));
   p.shadowColor="#000d";p.shadowBlur=w*.11;p.shadowOffsetY=w*.04;
-  p.fillStyle=tone;p.beginPath();if(p.roundRect)p.roundRect(left,-w*.046,right-left,h+w*.046+board,w*.008);else p.rect(left,-w*.046,right-left,h+w*.046+board);p.fill();
+  p.fillStyle=tone;p.beginPath();if(p.roundRect)p.roundRect(left,-w*.046,right-left,h+w*.046+bottom,w*.008);else p.rect(left,-w*.046,right-left,h+w*.046+bottom);p.fill();
   p.shadowColor="transparent";
   p.fillStyle="#0004";p.fill();
+  if(!soft){
+   const rim=p.createLinearGradient(0,h+bottom-w*.012,0,h+bottom);
+   rim.addColorStop(0,"#fff4");rim.addColorStop(.45,"#fff0");rim.addColorStop(1,"#0006");
+   p.fillStyle=rim;p.fillRect(left+w*.006,h+bottom-w*.012,right-left-w*.012,w*.012);
+  }
   for(const side of [-1,1]){
    p.save();p.scale(side,1);
 

@@ -33,7 +33,7 @@ internal class SpreadBinding(width:Int,height:Int) {
   shader=RadialGradient(0f,0f,1f,0xe0000000.toInt(),0,Shader.TileMode.CLAMP)
  }
  private val rim=Paint().apply{
-  shader=LinearGradient(0f,0f,0f,w*.012f,intArrayOf(0x30ffffff,0x00ffffff,0x89000000.toInt()),null,Shader.TileMode.CLAMP)
+  shader=LinearGradient(0f,0f,0f,w*.012f,intArrayOf(0x42ffffff,0x00ffffff,0x64000000.toInt()),null,Shader.TileMode.CLAMP)
  }
  private val plain by lazy{Bitmap.createBitmap(256,512,Bitmap.Config.ARGB_8888)}
  private var lastPaper=0
@@ -101,7 +101,8 @@ internal class SpreadBinding(width:Int,height:Int) {
   val thickness=w*(.023f+.067f*(b.shelfWidth()/43f))*(if(soft).8f else 1f)
   val light=lamp.tilt
   val base=if(night)0xff574f47.toInt() else paper
-  val edge=h+board*t
+  // The bottom shows the lip and the projected thickness of the board.
+  val edge=h+(if(soft)board else w*.022f)*t
   c.save()
   c.translate(-light*w*.09f,edge+w*(.008f+lamp.elevation*.025f))
   c.scale(w*1.28f,w*.19f)
