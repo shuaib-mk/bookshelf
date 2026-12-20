@@ -10,9 +10,24 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[34],manifest=Config.NONE)
+@Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SpreadRenderTest {
+ @Test fun bindingProof(){
+  val art=BookArt(org.robolectric.RuntimeEnvironment.getApplication())
+  val b=JSONObject().with("id" to "rtl","title" to "Arabic 123","language" to "ara","color" to "#235749","total" to 320)
+  val volume=Volume(art,b)
+  check(volume.rtl && !Volume(art,b.with("language" to "en")).rtl)
+  val dir=File("build/spreads").apply{mkdirs()}
+  for(yaw in listOf(42f,0f,90f)){
+   val bitmap=Bitmap.createBitmap(460,620,Bitmap.Config.ARGB_8888)
+   val canvas=Canvas(bitmap)
+   volume.draw(canvas,460f,620f,yaw,0f,1f,1f)
+   check(canvas.saveCount==1)
+   check(Color.alpha(bitmap.getPixel(230,310))>0)
+   File(dir,"binding${yaw.toInt()}.png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+  }
+ }
  @Test fun proof(){
   val font=Typeface.createFromFile(File("src/main/res/font/serif.ttf"))
   val body=File("src/main/assets/books/120.txt").readText().take(120000)

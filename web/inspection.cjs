@@ -31,7 +31,7 @@ module.exports=patch=>{
        z=Math.min(1.65,Math.max(.55,z*d/dist));
       }`);
  patch(`y += (e.clientX - a.clientX) * 0.8;
-      x = Math.max(-85, Math.min(85, x - (e.clientY - a.clientY) * 0.5));`,`const dx=e.clientX-a.clientX,dy=e.clientY-a.clientY,dt=Math.max(5,e.timeStamp-a.timeStamp);
+      x = Math.max(-85, Math.min(85, x - (e.clientY - a.clientY) * 0.5));`,`const dx=(m.dataset.rtl==="true"?-1:1)*(e.clientX-a.clientX),dy=e.clientY-a.clientY,dt=Math.max(5,e.timeStamp-a.timeStamp);
       y+=dx*.72*resistance;
       x=Math.max(-85,Math.min(85,x-dy*.52*resistance));
       vx=.35*vx+.65*Math.max(-920,Math.min(920,dx*720*resistance/dt));

@@ -19,7 +19,7 @@ server.listen(0,"127.0.0.1",async()=>{
  const root="http://127.0.0.1:"+server.address().port+"/";
  await page.goto(root+"install.html");
  await page.waitForSelector("#status:text('Ready offline')",{timeout:30000});
- assert.equal(await page.evaluate(async()=> (await (await caches.open((await caches.keys())[0])).keys()).length),137);
+ assert.equal(await page.evaluate(async()=> (await (await caches.open((await caches.keys())[0])).keys()).length),139);
  server.close();server.closeAllConnections();
  await page.goto(root+"reader.html");
  assert.equal(await page.evaluate(()=>db.books.length),50);

@@ -1,5 +1,11 @@
 package app.q04ti.shelf.compose
 import androidx.activity.compose.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -185,17 +191,26 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  var deleting by remember{mutableStateOf<JSONObject?>(null)}
  val ctx=LocalContext.current;val art=artLocal.current
  val notes=lib.notes.filter{n->(selected.isBlank()||selected==n.id())&&(!only||n.str("kind")=="Quote")&&(n.str("text")+" "+lib.books.find{it.id()==n.id()}?.str("title")).contains(query.trim(),true)}
- LazyColumn(Modifier.fillMaxSize().padding(horizontal=18.dp),contentPadding=PaddingValues(bottom=tabClearance.current),verticalArrangement=Arrangement.spacedBy(14.dp)){
- item{Title("Notes",32,Modifier.padding(top=14.dp))}
- item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
- if(lib.books.isNotEmpty())Button({if(selected.isNotBlank())lib.selected=selected;panel("Note")},shape=RoundedCornerShape(12.dp)){Text("+ New entry")}
  val export=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/markdown")){uri->
  if(uri!=null)runCatching{requireNotNull(ctx.contentResolver.openOutputStream(uri)).bufferedWriter().use{out->
  notes.forEach{n->out.write("## "+lib.books.find{it.id()==n.id()}?.str("title")+" · "+n.str("date")+"\n\n"+n.str("text")+"\n\n")}
  }}.onFailure{lib.error="Could not export notes."}
  }
- Action("Export Markdown"){export.launch("notes.md")}
+ var searching by remember{mutableStateOf(false)}
+ val paper=ImageBitmap.imageResource(R.drawable.note_paper)
+ val clip=ImageBitmap.imageResource(R.drawable.note_clip)
+ val add={if(selected.isNotBlank())lib.selected=selected;panel("Note")}
+ Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
+ Box(Modifier.widthIn(max=570.dp).fillMaxSize()){
+ LazyColumn(Modifier.fillMaxSize().padding(horizontal=17.dp),contentPadding=PaddingValues(bottom=tabClearance.current+74.dp)){
+ item{Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically){
+ Title("Notes",36,Modifier.weight(1f))
+ IconButton({searching=!searching;if(!searching){query="";only=false;selected=""}}){
+ if(searching)Icon(Icons.Outlined.Close,"Clear filters") else Icon(Icons.Outlined.Search,"Search and export notes")
+ }
  }}
+ if(searching){
+ item{Action("Export Markdown"){export.launch("notes.md")}}
  item{
  var menu by remember{mutableStateOf(false)}
  Box{
@@ -207,19 +222,28 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  }
  }
  item{Field("Search notes",query){query=it};if(lib.notes.isNotEmpty())TextButton({only=!only}){Text(if(only)"All entries" else "Quotes only")}}
- if(notes.isEmpty())item{PanelCard{Hint(if(lib.notes.isEmpty())"Keep a passage you want to revisit." else "No matching notes.")}}
- items(notes){n->
+ }
+ item{Spacer(Modifier.height(38.dp))}
+ if(notes.isEmpty())item{
+ PaperEntry(paper,clip,0,"Notes",0,if(lib.notes.isEmpty())"Keep a passage you want to revisit." else "No matching notes.","",if(lib.books.isEmpty())"Add a book first" else "Write a note",add.takeIf{lib.books.isNotEmpty()}){}
+ }
+ itemsIndexed(notes){i,n->
  val book=lib.books.find{it.id()==n.id()}
- Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(16.dp)).padding(15.dp)){
- Hint(listOfNotNull(book?.str("title"),n.optInt("page").takeIf{it>0}?.let{"p. $it"},n.str("date").takeIf{it.isNotBlank()}).joinToString(" · "))
- Title(n.str("text"),19)
+ key(n){
+ PaperEntry(paper,clip,i,book?.str("title")?:"Notes",n.optInt("page"),n.str("text"),book?.str("author").orEmpty(),n.str("date"),null){
  if(n.str("image").isNotBlank())remember(n){photo(n.str("image"))}?.let{Image(it.asImageBitmap(),"Note photo",Modifier.heightIn(max=230.dp))}
+ CompositionLocalProvider(LocalContentColor provides Color(0xff39281b)){
  Row(Modifier.horizontalScroll(rememberScrollState())){
- TextButton({editing=n}){Text("Edit")}
- TextButton({shareCard(ctx,art,book?.str("title")?:"Notes",n.str("text"),emptyList())}){Text("Share")}
- TextButton({deleting=n}){Text("Delete")}
+ TextButton({editing=n},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current)){Text("Edit")}
+ TextButton({shareCard(ctx,art,book?.str("title")?:"Notes",n.str("text"),emptyList())},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current)){Text("Share")}
+ TextButton({deleting=n},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xff852817))){Text("Delete")}
  }
  }
+ }
+ }
+ }
+ }
+ if(lib.books.isNotEmpty())SmallFloatingActionButton(add,Modifier.align(Alignment.BottomEnd).padding(end=17.dp,bottom=tabClearance.current+8.dp).size(50.dp),shape=androidx.compose.foundation.shape.CircleShape,containerColor=Color(0xfff5f1e9),contentColor=Color.Black){Icon(Icons.Outlined.Edit,"New entry")}
  }
  }
  deleting?.let{n->ShelfDialog(onDismissRequest={deleting=null},text={Text("Delete entry?")},confirmButton={DialogAction({lib.save(lib.data.with("notes" to JSONArray(lib.notes.filter{it!==n})));deleting=null}){Text("Delete")}},dismissButton={DialogAction({deleting=null}){Text("Cancel")}})}
@@ -228,3 +252,41 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  }
 }
 
+
+@Composable private fun PaperEntry(paper:ImageBitmap,clip:ImageBitmap,index:Int,title:String,page:Int,body:String,author:String,date:String,create:(()->Unit)?,actions:@Composable ()->Unit){
+ var open by remember{mutableStateOf(false)}
+ var pull by remember{mutableFloatStateOf(0f)}
+ var held by remember{mutableStateOf(false)}
+ val limit=with(LocalDensity.current){54.dp.toPx()}
+ val shift by animateFloatAsState(pull,if(held)snap() else spring(.64f,245f),label="Paper return")
+ val angle by animateFloatAsState(if(open)0f else when(index%3){0->-4f;1->3.5f;else->-2.8f},spring(.72f,210f),label="Paper tilt")
+ val ink=Color(0xff30251f)
+ val line=25.sp
+ Box(Modifier.fillMaxWidth().padding(horizontal=12.dp).graphicsLayer{
+ translationX=shift;rotationZ=angle+shift/limit*5f
+ }.draggable(rememberDraggableState{pull=(pull+it*.54f).coerceIn(-limit,limit)},Orientation.Horizontal,onDragStarted={held=true},onDragStopped={held=false;pull=0f})
+ .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){if(create!=null)create() else open=!open}
+ .drawBehind{
+ val dst=IntSize(size.width.roundToInt(),size.height.roundToInt())
+ fun sheet(y:Int)=drawImage(paper,srcOffset=IntOffset(0,49),srcSize=IntSize(1536,942),dstOffset=IntOffset(0,y),dstSize=dst)
+ rotate(2f){sheet(3.dp.roundToPx())}
+ sheet(0)
+ }){
+ Column(Modifier.fillMaxWidth().animateContentSize(spring(.87f,290f)).padding(horizontal=23.dp,vertical=24.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text(title,Modifier.weight(1f),fontFamily=serif,fontStyle=FontStyle.Italic,fontSize=14.sp,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+ if(page>0)Text("  p. $page",fontFamily=serif,fontSize=13.sp,color=ink)
+ }
+ HorizontalDivider(Modifier.padding(top=5.dp),color=Color(0x88964432))
+ Column(Modifier.fillMaxWidth().drawBehind{
+ var y=line.toPx()
+ while(y<=size.height+1){drawLine(Color(0x44657883),Offset(0f,y),Offset(size.width,y),.65.dp.toPx());y+=line.toPx()}
+ }){
+ Text(body,Modifier.fillMaxWidth(),fontFamily=serif,color=ink,fontSize=17.sp,lineHeight=line,minLines=2,maxLines=if(open)Int.MAX_VALUE else 4,overflow=TextOverflow.Ellipsis)
+ if(author.isNotBlank()||create!=null)Text("— "+(if(create!=null)date else author),fontFamily=serif,fontSize=14.sp,lineHeight=line,color=ink)
+ }
+ if(open){Text(date,fontSize=12.sp,color=ink);actions()}
+ }
+ if(index==0)Image(clip,null,Modifier.align(Alignment.TopCenter).offset(y=(-29).dp).size(49.dp))
+ }
+}

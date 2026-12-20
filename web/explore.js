@@ -88,7 +88,7 @@ function exploreShelf(){
      if(key)b.archiveFile=key;
      if(selector&&!existing)b.title=title+" · "+key.replace(/(_djvu)?[.]txt$/i,"").slice(-45);
      if(text){
-      await archiveStore(b.textKey||b.id,text);b.offlineText=true;delete b.paperText;
+      await archiveStore(b.textKey||b.id,text);b.offlineText=true;b.bindingFlow=readingFlow(text,b.language);delete b.paperText;
       b.total||=Math.ceil(text.length/1700);
      }
      if(!existing)db.books.push(b);

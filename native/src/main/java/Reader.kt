@@ -296,7 +296,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  DisposableEffect(bridge){onDispose{if(bridge.phase.value>0f)activity.lifecycleScope.launch{bridge.phase.snapTo(0f)}}}
  BackHandler{when{edge!=null->edge=null;desk.isNotEmpty()->desk="";writing->writing=false;tools->dismissSettings();else->leaving=true}}
 
- val openingFlow=remember(b.id()){readingFlow(b.str("paperText"),b.str("language"))}
+ val openingFlow=remember(b.id()){b.bindingFlow()}
  val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
  val sideInset=max(bars.getLeft(LocalDensity.current,LayoutDirection.Ltr),bars.getRight(LocalDensity.current,LayoutDirection.Ltr))
  val topInset=bars.getTop(LocalDensity.current)

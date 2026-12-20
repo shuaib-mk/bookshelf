@@ -3,6 +3,7 @@ plugins {
  id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10'
 }
 android {
+ if(project.hasProperty('spreadSnapshots')) testOptions.unitTests.includeAndroidResources = true
  namespace 'app.q04ti.shelf.compose'
  compileSdk 36
  defaultConfig {
@@ -10,8 +11,8 @@ android {
    if (project.hasProperty('shelfQa')) applicationIdSuffix '.uitest'
    minSdk 29
    targetSdk 36
-   versionCode 18
-   versionName '0.3.11'
+   versionCode 19
+   versionName '0.3.12'
  }
  if (project.hasProperty('shelfQa')) {
    sourceSets.debug.manifest.srcFile 'src/qa/AndroidManifest.xml'

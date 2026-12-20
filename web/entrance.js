@@ -27,7 +27,7 @@ function enterReader(b,edit){
   const face=cover;
   face.style.cssText="position:absolute;inset:0;width:100%;height:100%;background:#272523;transform-origin:left center;box-shadow:6px 0 32px #0005;overflow:hidden";
   const rtl=readingFlow(b.paperText||"",b.language)<0;
-  if(rtl)face.style.transformOrigin="right center";
+  if(rtl){face.style.transformOrigin="right center";face.style.boxShadow="-6px 0 32px #0005";face.classList.add("rightHinge")}
   sheet.append(face);
   face.animate([{transform:"rotateY(0)"},{transform:rtl?"rotateY(62deg) skewY(3deg)":"rotateY(-62deg) skewY(-3deg)",offset:.56},{transform:rtl?"rotateY(105deg) skewY(1deg)":"rotateY(-105deg) skewY(-1deg)"}],{duration:motionTime(520),delay:motionTime(45),fill:"both",easing:"cubic-bezier(.4,0,.2,1)"});
  }

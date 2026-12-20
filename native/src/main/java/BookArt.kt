@@ -7,6 +7,11 @@ import org.json.JSONObject
 import kotlin.math.*
 
 internal val spineMaterials=listOf("Auto","Cloth","Leather","Paper","Linen")
+private val bindingFlows=java.util.WeakHashMap<JSONObject,Int>()
+internal fun JSONObject.bindingFlow():Int=synchronized(bindingFlows){
+ bindingFlows.getOrPut(this){readingFlow(str("paperText").ifBlank{str("title")},str("language"))}
+}
+
 internal fun JSONObject.material():String = when(val selected=str("spineMaterial")){
  "Paper","Leather","Cloth","Linen"->selected
  else->when(str("binding")){"Paperback"->"Paper";"Leather"->"Leather";else->"Cloth"}
@@ -92,7 +97,7 @@ class BookArt(val context: Context) {
     label(author,574f,93f,min(32f,w*.41f),initials)
     emblem(656f,min(42f,w*.52f))
  }
- internal fun faceKey(b:JSONObject,side:String)=listOf(b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun faceKey(b:JSONObject,side:String)=listOf(if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
  internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){cache.put(faceKey(b,side),bitmap)}
  fun cachedFace(b:JSONObject,side:String)=cache.get(faceKey(b,side))
  fun face(b:JSONObject,side:String):Bitmap{
@@ -168,7 +173,7 @@ class BookArt(val context: Context) {
  // Pressed joint, rolled board edges and cloth grain baked once per face.
  val hard=b.str("binding")!="Paperback"
  canvas.save()
- if(side=="back"){canvas.translate(w.toFloat(),0f);canvas.scale(-1f,1f)}
+ if((side=="back") != (b.bindingFlow()<0)){canvas.translate(w.toFloat(),0f);canvas.scale(-1f,1f)}
  if(hard){
  val stock=when(b.material()){"Leather"->"Hide";"Linen"->"Linen";else->"Canvas"}
  canvas.drawRect(0f,0f,w.toFloat(),720f,PaperStock.brush(b.id().hashCode(),2.6f,false,stock,b.textureLevel()/3))
@@ -231,6 +236,7 @@ class BookArt(val context: Context) {
 }
 
 class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
+ val rtl=b.bindingFlow()<0
  private val full=if(preview)art.face(b.with("spineTexture" to 100),"spine") else null
  internal var lighting=Lamp()
  private val gloss=Paint()
@@ -311,6 +317,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  paint.color=Color.WHITE
  }
  fun draw(c:Canvas,width:Float,height:Float,yaw:Float,pitch:Float,zoom:Float,amount:Float){
+ if(rtl){c.save();c.scale(-1f,1f,width/2,height/2)}
  val a=Math.toRadians(yaw.toDouble());val e=Math.toRadians(pitch.toDouble())
  val ca=cos(a).toFloat();val sa=sin(a).toFloat();val ce=cos(e).toFloat();val se=sin(e).toFloat()
  val d=depth/2;val s=min(width/680f,height/930f)*zoom
@@ -339,6 +346,9 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  src[0]=iw*left;src[6]=src[0];src[2]=iw*right;src[4]=src[2];src[5]=ih;src[7]=ih
  if(!matrix.setPolyToPoly(src,0,dest,0,4))return
  c.save();c.concat(matrix);if(left!=0f||right!=1f)c.clipRect(src[0],0f,src[2],ih)
+ // Reverse texture coordinates after clipping each curved spine strip.
+ val print=rtl && (im===front||im===back||im===spine)
+ if(print){c.save();c.scale(-1f,1f,iw/2,0f)}
  if(im==null){
  c.drawRect(0f,0f,1f,1f,edge)
  if(abs(u)<.01f&&abs(w)>0f)c.drawRect(0f,0f,1f,1f,bevel)
@@ -348,6 +358,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  c.drawBitmap(full,0f,0f,paint)
  paint.alpha=255
  }
+ if(print)c.restore()
  val highlight=when(im){spine->spineLight;front,back->jacketLight;else->null}
  if(highlight!=null){
  val stock=if(im===spine)material else coverStock
@@ -395,6 +406,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  }
  panel(front,-240f,-360f,d+gap,480f,0f,0f,0f,720f,0f,.18f*abs(sa))
  panel(back,240f,-360f,-d-gap,-480f,0f,0f,0f,720f,0f,.18f*abs(sa))
+ if(rtl)c.restore()
  }
 }
 

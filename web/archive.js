@@ -10,6 +10,7 @@ function openPaper(b, edit = false) {
     if(!text)throw Error();
     if (!modal.open || !target?.isConnected) return;
     // Keep bundled text outside JSON backups and localStorage. User edits persist.
+    b.bindingFlow=readingFlow(text,b.language);
     Object.defineProperty(b,"paperText",{configurable:true,get:()=>text,set(value){
       Object.defineProperty(this,"paperText",{value,writable:true,enumerable:true,configurable:true});
     }});

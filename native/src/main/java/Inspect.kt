@@ -99,7 +99,7 @@ import kotlin.math.*
  if(!handling.held&&down.position.y<size.height*.66f&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
  val v=tracker.calculateVelocity()
  val mass=weight.mass
- val vx=(v.x/density*.72f*weight.resistance).coerceIn(-920f,920f)
+ val vx=((if(vol.rtl)-v.x else v.x)/density*.72f*weight.resistance).coerceIn(-920f,920f)
  val vy=(-v.y/density*.38f).coerceIn(-280f,280f)
  if(abs(vx)+abs(vy)>48f)momentum=scope.launch{
  val initial=drag;val tilt=pitch
@@ -117,7 +117,7 @@ import kotlin.math.*
  if(draft==null&&z>1f&&zoom*z>1.38f&&progress.value>.98f&&!directRead){draft=b;rotate(49f)}
  else if(draft==null)zoom=(zoom*z).coerceIn(.55f,1.65f)
  else if(z<.92f){draft=null;rotate(42f)}
- drag+=pan.x/density*.72f*weight.resistance;pitch=(pitch-pan.y/density*.52f*weight.resistance).coerceIn(-85f,85f)
+ drag+=(if(vol.rtl)-pan.x else pan.x)/density*.72f*weight.resistance;pitch=(pitch-pan.y/density*.52f*weight.resistance).coerceIn(-85f,85f)
  }}.then(if(side&&!directRead&&draft==null)Modifier.bookGrip(handling,b,true){point->
  progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
  } else Modifier)){
