@@ -108,10 +108,10 @@ class ShelfDeviceChecks:Instrumentation(){
  pages.paint(c,index,-1,t,-.34f,0f)
  }
  for(dir in listOf(-1,1))for(t in listOf(.05f,.5f,.95f)){
- pages.spread(c,index,1f,dir,t,.27f,2100f)
+ pages.spread(c,index,1f,dir,t,.27f,2100f,b,Lamp())
  }
- pages.spread(c,0,1f,1,0f,0f,0f)
- pages.spread(c,pages.lines.lastIndex,1f,-1,0f,0f,0f)
+ pages.spread(c,0,1f,1,0f,0f,0f,b,Lamp())
+ pages.spread(c,pages.lines.lastIndex,1f,-1,0f,0f,0f,b,Lamp())
  check(pages.cache.size()<=3)
  val ink=pages.ink(index)
  val anchor=androidx.compose.ui.geometry.Offset(150f,160f)

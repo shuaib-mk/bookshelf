@@ -76,7 +76,7 @@ patch('q04ti editions','Shelf editions');
 patch("<title>",head+"<title>");
 patch(/books: \[\s*"The Secret Garden[\s\S]*?  logs: \[\],/,"books: structuredClone(bundledCatalog), logs: [],");
 patch("function openPaper(b, edit = false) {",["patina.js","jackets.js","objects.js","photo.js","instruments.js","room.js","gravity.js","gallery.js","portable.js","memories.js","collection.js","bench.js","handling.js","binding.js","explore.js","stock.js","print.js","entrance.js","archive.js"].map(read).join("\n"));
-patch("  let pendingFrame;",read("gestures.js")+"\n"+read("margins.js")+"\n"+read("desk.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
+patch("  let pendingFrame;",read("gestures.js").replace("/* spread surface */",()=>read("spread.js"))+"\n"+read("margins.js")+"\n"+read("desk.js")+"\n"+read("ink.js")+"\n  let pendingFrame;");
 patch("function dismissSheet() {", 'function dismissSheet() { if($("#spreadView"))return $(".spreadExit").click(); if($("#leaf")&&returnSpot){playStock("cover_close");return viewBook(current,returnSpot.key)}');
 patch("let db = JSON.parse(",read("upgrade.js")+"\nconst bundledCatalog="+JSON.stringify(books)+";\nlet db = JSON.parse(");
 patch("let tab = 1,", "upgradeLibrary(db,bundledCatalog);let tab = [0,1,2,3,4].includes(db.launchTab)?db.launchTab:1,");

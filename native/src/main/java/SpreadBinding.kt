@@ -1,0 +1,149 @@
+package app.q04ti.shelf.compose
+
+import android.graphics.*
+import org.json.JSONObject
+import kotlin.math.*
+
+/** Reuse the vertices, edge paths and material paints for this pagination. */
+internal class SpreadBinding(width:Int,height:Int) {
+ private val w=width.toFloat()
+ private val h=height.toFloat()
+ private val n=SpreadMesh.X
+ private val points=FloatArray(4*(n+1))
+ private val colors=IntArray(2*(n+1))
+ private val stack=FloatArray(4*(n+2))
+ private val tones=IntArray(2*(n+2))
+ // A single atlas for the cut edges. Stretch it around the bottom corner
+ // and up the fore edge, instead of stroking dozens of paths per frame.
+ private val edges by lazy {
+  val pixels=IntArray(256*24)
+  val rng=java.util.Random(615)
+  for(y in 0 until 24){
+   val line=when(y%6){0->-59;1->15;2->-24;3->14;4->-32;else->0}+rng.nextInt(15)-7
+   for(x in 0 until 256){
+    val v=(234+line+rng.nextInt(12)-6).coerceIn(0,255)
+    pixels[y*256+x]=Color.rgb(v,v,v)
+   }
+  }
+  Bitmap.createBitmap(pixels,256,24,Bitmap.Config.ARGB_8888)
+ }
+ val pen=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+ private val brush=Paint(Paint.ANTI_ALIAS_FLAG)
+ private val falloff=Paint().apply{
+  shader=RadialGradient(0f,0f,1f,0xe0000000.toInt(),0,Shader.TileMode.CLAMP)
+ }
+ private val rim=Paint().apply{
+  shader=LinearGradient(0f,0f,0f,w*.012f,intArrayOf(0x30ffffff,0x00ffffff,0x89000000.toInt()),null,Shader.TileMode.CLAMP)
+ }
+ private val plain by lazy{Bitmap.createBitmap(256,512,Bitmap.Config.ARGB_8888)}
+ private var lastPaper=0
+ private var lastGrain:Paint?=null
+ private var lastCover=""
+ private var cover=0
+ private var stock=""
+ private var weave:Paint?=null
+
+ fun leaf(c:Canvas,bitmap:Bitmap?,side:Int,t:Float,tilt:Float,paper:Int,grain:Paint?=null){
+  if(bitmap==null&&(lastPaper!=paper||lastGrain!==grain)){
+   plain.eraseColor(paper)
+   if(grain!=null)Canvas(plain).drawRect(0f,0f,256f,512f,grain)
+   lastPaper=paper;lastGrain=grain
+  }
+  for(k in 0..n){
+   val u=k.toFloat()/n
+   val j=if(side>0)k else n-k
+   val y=-w*t*arch(u)
+   val bottom=j+n+1
+   points[2*j]=side*w*u
+   points[2*j+1]=y
+   points[2*bottom]=points[2*j]
+   points[2*bottom+1]=h+y
+   val light=(255*pageLight(u,side,tilt,t)).roundToInt().coerceIn(0,255)
+   colors[j]=light*0x010101 or Color.BLACK
+   colors[bottom]=colors[j]
+  }
+  c.drawBitmapMesh(bitmap?:plain,n,1,points,0,colors,0,pen)
+ }
+
+ private fun block(c:Canvas,depth:Float,t:Float,light:Float,base:Int){
+  val stride=n+2
+  val rise=w*t*arch(1f)
+  val z=.59f*depth
+  for(k in 0..n+1){
+   val u=min(k,n).toFloat()/n
+   val y=if(k>n)-rise else h-w*t*arch(u)
+   val last=k+stride
+   stack[2*k]=u*w-.5f
+   stack[2*k+1]=y-.7f
+   stack[2*last]=u*(w+z)
+   stack[2*last+1]=if(k>n)y+z else h-w*t*.045f*arch(u)
+   val tone=(.73f+light*.06f+.23f*u-.23f*(1-u).pow(6)).coerceIn(.55f,1f)
+   tones[k]=base
+   tones[last]=Color.rgb((Color.red(base)*tone).toInt(),(Color.green(base)*tone*.93f).toInt(),(Color.blue(base)*tone*.83f).toInt())
+  }
+  c.drawBitmapMesh(edges,n+1,1,stack,0,tones,0,pen)
+ }
+
+ fun frame(c:Canvas,b:JSONObject,paper:Int,t:Float,progress:Float,night:Boolean,lamp:Lamp){
+  val material=b.material()
+  val key=b.str("color")
+  if(lastCover!=key||cover==0){
+   cover=runCatching{Color.parseColor(key)}.getOrDefault(0xff593e31.toInt())
+   lastCover=key
+  }
+  if(material!=stock){
+   stock=material
+   val kind=when(stock){"Leather"->"Hide";"Linen"->"Linen";"Paper"->"Fine";else->"Canvas"}
+   weave=PaperStock.brush(b.id().hashCode(),2f,false,kind,85)
+  }
+  val soft=b.str("binding")=="Paperback"
+  val board=w*(if(soft).005f else .010f)
+  val thickness=w*(.023f+.067f*(b.shelfWidth()/43f))*(if(soft).8f else 1f)
+  val light=lamp.tilt
+  val base=if(night)0xff574f47.toInt() else paper
+  val edge=h+board*t
+  c.save()
+  c.translate(-light*w*.09f,edge+w*(.008f+lamp.elevation*.025f))
+  c.scale(w*1.28f,w*.19f)
+  c.drawCircle(0f,0f,1f,falloff)
+  c.restore()
+  brush.style=Paint.Style.FILL
+  brush.color=cover
+  val left=-w-(w*.007f+thickness*progress)*.59f*t-board
+  val right=w+(w*.007f+thickness*(1-progress))*.59f*t+board
+  val top=-w*t*.046f
+  c.drawRoundRect(left,top,right,edge,w*.008f,w*.008f,brush)
+  weave?.let{c.drawRoundRect(left,top,right,edge,w*.008f,w*.008f,it)}
+  c.save()
+  c.translate(0f,edge-.012f*w)
+  c.drawRect(left+w*.006f,0f,right-w*.006f,w*.012f,rim)
+  c.restore()
+  // Project the page block down and out. Limit the number of visible
+  // signatures independently of the number of pages in the actual book.
+  for(side in -1..1 step 2){
+   val share=if(side<0)progress else 1-progress
+   val depth=t*(w*.007f+thickness*share)
+   c.save()
+   c.scale(side.toFloat(),1f)
+   block(c,depth,t,side*light,base)
+   c.restore()
+  }
+  if(!soft){
+   for(end in 0..1){
+    c.save()
+    c.translate(0f,if(end==0)0f else h)
+    if(end==0)c.scale(1f,-1f)
+    brush.color=0xff251910.toInt()
+    c.drawOval(-w*.098f,-w*.035f,w*.098f,w*.031f,brush)
+    brush.strokeWidth=w*.005f
+    for(i in -12..12){
+     val x=i*w*.007f
+     val y=w*(.026f-.013f*i*i/144)
+     brush.color=if(i%3==0)0xffbc9363.toInt() else 0xff70492d.toInt()
+     c.drawLine(x,0f,x*1.06f,y*(if(end==0).65f else 1f),brush)
+    }
+    c.restore()
+   }
+  }
+ }
+}

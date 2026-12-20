@@ -1,0 +1,36 @@
+package app.q04ti.shelf.compose
+
+import android.graphics.*
+import java.io.File
+import org.json.JSONObject
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34],manifest=Config.NONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SpreadRenderTest {
+ @Test fun proof(){
+  val font=Typeface.createFromFile(File("src/main/res/font/serif.ttf"))
+  val body=File("src/main/assets/books/120.txt").readText().take(120000)
+  val b=JSONObject().with("binding" to "Hardcover","id" to "sample","title" to "Treasure Island","total" to 1234,"color" to "#55392a")
+  val page=Pages(1080,2340,body,font,2.75f,17,1.15f,20,false,insetTop=95,insetBottom=66)
+  page.refresh(b,"Recycled",70)
+  page.cache.resize(4)
+  val dir=File("build/spreads").apply{mkdirs()}
+  fun render(i:Int,t:Float,side:Int,name:String){
+   val bitmap=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+   page.spread(Canvas(bitmap),i,1f,side,t,.22f,1940f,b,Lamp())
+   File(dir,name+".png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+  }
+  render(32,0f,1,"rest")
+  render(32,.5f,1,"turn")
+  render(32,.998f,1,"landing")
+  render(34,0f,-1,"next")
+  render(0,0f,1,"first")
+  render(34,.34f,-1,"reverse")
+ }
+}

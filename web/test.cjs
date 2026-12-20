@@ -92,6 +92,7 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.locator(".stationery").getByText("Done").click();
  await page.evaluate(()=>[...document.querySelectorAll("#readingPrefs button")].find(b=>b.textContent==="Two pages").click());
  await page.waitForSelector("#spreadView");
+ if(process.env.SPREAD_SHOT){await page.waitForTimeout(450);await page.screenshot({path:process.env.SPREAD_SHOT,scale:"css"})}
  const beforeSpread=await page.locator("#folioNumber").textContent();
  await page.locator("#spreadView").click({position:{x:bounds.width*.8,y:bounds.height*.5}});
  await page.waitForFunction(n=>document.querySelector("#folioNumber").textContent!==n,beforeSpread);

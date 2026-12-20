@@ -83,61 +83,21 @@ function spread(){
  exit.className="spreadExit";exit.textContent="Return to page";
  modal.append(view,exit);
  const g=view.getContext("2d"),cache=new Map(),touches=new Map();
- let grip,turning=false,zoom;
- function page(n){
-  if(n<0||n>=count)return null;
-  if(!cache.has(n)){
-   if(cache.size>=5)cache.delete(cache.keys().next().value);
-   cache.set(n,pageAt(n));
-  }
-  return cache.get(n);
- }
+ let grip,turning=false,zoom,spreadFrame=0;
  let cx,cy,w,h;
  function resize(){
   const scale=Math.min(devicePixelRatio,2);
   view.width=view.clientWidth*scale;view.height=view.clientHeight*scale;
   cx=view.width/2;cy=view.height/2;
-  w=Math.min(cx*.89,cy*1.65*W/H);h=w*H/W;
+  base=null;cache.clear();
+  w=Math.min(cx*.88,cy*1.65*W/H);h=w*H/W;
   paint();
  }
- function paint(t=0,dir=1,tilt=0){
-  g.fillStyle="#151515";g.fillRect(0,0,view.width,view.height);
-  const top=cy-h/2;
-  g.fillStyle="#503b32";g.fillRect(cx-w-6,top-5,2*w+12,h+13);
-  for(let j=5;j>=0;j--){
-   g.fillStyle=j%2?"#b6a895":"#efe8d8";
-   g.fillRect(cx-w-j*1.5,top+j*2,2*w+j*3,h);
-  }
-  for(const side of [-1,1]){
-   const n=index+(side===1?1:0)+(t&&dir===side?2*dir:0);
-   const sheet=page(n);
-   if(sheet)g.drawImage(sheet,cx+(side<0?-w:0),top,w,h);
-  }
-  // The gutter belongs to the stationary block underneath the turning leaf.
-  const shade=g.createLinearGradient(cx-w*.12,0,cx+w*.12,0);
-  shade.addColorStop(0,"#0000");shade.addColorStop(.5,"#0008");shade.addColorStop(1,"#0000");
-  g.fillStyle=shade;g.fillRect(cx-w*.12,top,w*.24,h);
-  if(!t)return;
-  const front=page(index+(dir===1?1:0)),back=page(index+(dir===1?2:-1));
-  const bend=Math.sin(t*Math.PI);
-  g.save();g.translate(cx,top);
-  // Draw the sheet in bands. Each height follows the grip with its own phase.
-  for(let j=0;j<80;j++){
-   const v=j/80,theta=Math.PI*t+tilt*(v-.5)*bend;
-   const x=w*dir*Math.cos(theta),sheet=dir*x>0?front:back;
-   if(!sheet)continue;
-   const start=Math.min(0,x),width=Math.max(.5,Math.abs(x));
-   const y=v*h+(v-.5)*h*.05*bend,dy=h/80*(1+.05*bend)+1;
-   g.drawImage(sheet,0,v*H,W,H/80,start,y,width,dy);
-   const roll=g.createLinearGradient(start,0,start+width,0);
-   roll.addColorStop(0,"rgba(0,0,0,"+.24*bend+")");roll.addColorStop(.55,"rgba(255,255,255,"+.13*bend+")");roll.addColorStop(1,"rgba(0,0,0,"+.16*bend+")");
-   g.fillStyle=roll;g.fillRect(start,y,width,dy);
-  }
-  g.restore();
- }
+ /* spread surface */
+
  function leave(){
   if(!wide)return;
-  wide=false;obs.disconnect();view.remove();exit.remove();jump(index);
+  wide=false;stopLighting();modal.removeEventListener("close",stopLighting);obs.disconnect();view.remove();exit.remove();jump(index);
  }
  const obs=new ResizeObserver(resize);obs.observe(view);resize();
  if(!reduced)view.animate([{opacity:0,transform:"scale(1.22)"},{opacity:1,transform:"none"}],{duration:300});
@@ -158,7 +118,7 @@ function spread(){
   if(index+2*grip.dir<0||index+2*grip.dir>=count)return;
   grip.t=Math.max(0,Math.min(.995,dx/(view.clientWidth*.88)));
   grip.tilt=Math.max(-.42,Math.min(.42,(e.offsetY-grip.y)/(.44*view.clientHeight)))+(grip.y/view.clientHeight-.5)*.85;
-  paint(grip.t,grip.dir,grip.tilt);
+  if(!spreadFrame)spreadFrame=requestAnimationFrame(()=>{spreadFrame=0;if(grip&&!turning&&view.isConnected)paint(grip.t,grip.dir,grip.tilt)});
  };
  view.onpointercancel=view.onpointerup=e=>{
   touches.delete(e.pointerId);if(!grip)return;

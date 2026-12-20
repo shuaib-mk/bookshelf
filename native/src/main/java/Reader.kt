@@ -77,6 +77,7 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  private val brushes=android.util.LruCache<Int,Paint>(5)
  fun grain(index:Int):Paint=brushes.get(index)?:PaperStock.brush(stockSeed+index*0x61c88647,density,night,stock,strength).also{brushes.put(index,it)}
  val spreadMesh by lazy{SpreadMesh()}
+ val binding by lazy{SpreadBinding(w,h)}
  val cache=object:android.util.LruCache<Int,Bitmap>(3){}
  fun resumeIndex(b:JSONObject):Int{
  if(chapter>b.optInt("archiveStart") && b.str("paperText").isEmpty() && b.optInt("paperOffset",b.optInt("archiveStart")) in (b.optInt("archiveStart")-1)..minOf(chapter,b.optInt("archiveStart")+160) && (b.has("paperOffset") || b.optInt("paperIndex")==0))
@@ -470,6 +471,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
 
  val down=remember(layout){android.graphics.PointF()}
+ val spreadLamp=rememberLamp(wide&&lib.data.optBoolean("dynamicLight",true))
  val overview=animateFloatAsState(if(wide)1f else 0f,spring(1f,180f),label="Open spread")
  androidx.activity.compose.BackHandler(wide){wide=false}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
@@ -565,7 +567,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }){
  b.optJSONArray("marks");stock;strength
  val canvas=drawContext.canvas.nativeCanvas
- if(overview.value>0f)layout.spread(canvas,i,overview.value,dir,progress,angle,anchor)
+ if(overview.value>0f)layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value)
  else layout.paint(canvas,i,dir,progress,angle,anchor)
  }
  // The page canvas and ink share full-window coordinates. Only controls are inset.

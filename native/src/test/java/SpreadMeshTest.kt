@@ -29,6 +29,26 @@ class SpreadMeshTest {
  }
  }
  }
+ @Test fun curvedSheetsJoinAtBothEnds(){
+ val mesh=SpreadMesh()
+ for(side in listOf(-1,1))for(grip in listOf(.01f,.5f,.99f))for(end in listOf(0f,1f)){
+ mesh.update(500f,900f,side,end,.42f,grip)
+ val vertices=if(end==0f)mesh.front else mesh.back
+ val sign=if(end==0f)side else -side
+ for(row in 0..24)for(col in 0..32){
+ val u=col/32f
+ val index=2*(row*33+if(sign>0)col else 32-col)
+ assertEquals(sign*500f*u,vertices[index],.001f)
+ assertEquals(900f*row/24-500f*arch(u),vertices[index+1],.001f)
+ }
+ }
+ }
+ @Test fun singlePageStartsFlat(){
+ val mesh=SpreadMesh()
+ mesh.update(500f,900f,1,0f,0f,.5f,0f)
+ for(k in 0..32)assertEquals(0f,mesh.front[2*k+1],.001f)
+ assertTrue(arch(.42f)>arch(1f))
+ }
  @Test fun fullTravelAndReversal(){
  val mesh=SpreadMesh()
  for(step in 0..100){

@@ -10,8 +10,8 @@ android {
    if (project.hasProperty('shelfQa')) applicationIdSuffix '.uitest'
    minSdk 29
    targetSdk 36
-   versionCode 10
-   versionName '0.3.3'
+   versionCode 11
+   versionName '0.3.4'
  }
  if (project.hasProperty('shelfQa')) {
    sourceSets.debug.manifest.srcFile 'src/qa/AndroidManifest.xml'
@@ -40,4 +40,10 @@ dependencies { implementation 'androidx.camera:camera-view:1.6.0'; implementatio
 
 if (project.hasProperty('shelfQa')) {
  android.sourceSets.debug.kotlin.srcDir("src/qa/kotlin")
+}
+
+// Optional host-side Skia snapshots. No test runtime is packaged in the app.
+if (project.hasProperty('spreadSnapshots')) {
+ android.sourceSets.test.kotlin.srcDir("src/snapshots/kotlin")
+ dependencies { testImplementation 'org.robolectric:robolectric:4.14.1' }
 }

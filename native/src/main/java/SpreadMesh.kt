@@ -6,7 +6,20 @@ import kotlin.math.*
 internal fun spreadGrip(screenY:Float,height:Float)=
  ((screenY-height*.28f)/.44f).coerceIn(0f,height)
 
-// Match the flat gutter gradient in paper coordinates. The free edge
+// Normalized binding-to-edge profile. The hinge stays at zero at every height.
+// The paper rises quickly out of the sewing, then flattens over the fore edge.
+internal fun arch(u:Float):Float {
+ val a=1f-u
+ return .121f*(1f-a*a*a)-.086f*u*u
+}
+
+internal fun pageLight(u:Float,side:Int,tilt:Float,amount:Float):Float {
+ val grazing=.05f*(1f-u)*(1f-u)+.055f*u*u
+ val light=bindingLight(u,side)*(1f-grazing+.032f*side*tilt*(2*u-1))
+ return 1f+amount*(light-1f)
+}
+
+// Shade in paper coordinates. The free edge
 // stays bright even when it crosses the screen centre.
 internal fun bindingLight(u:Float,side:Int):Float {
  if(u>=.17f)return 1f
@@ -28,7 +41,7 @@ internal class SpreadMesh {
  private val shadowColors=IntArray(2*(Y+1))
  private val black by lazy{Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLACK)}}
 
- fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float){
+ fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f){
  val lift=4*progress*(1-progress)
  for(j in 0..Y){
  val v=j.toFloat()/Y
@@ -44,11 +57,13 @@ internal class SpreadMesh {
  val tip=2*center-1
  val rise=2*radius
  val dy=h*rise*(.68f*pull+.10f*(v-.5f))
+ val spring=if(travel>.74f)sin((travel-.74f)*24.1661f)*(1-travel)*.047f else 0f
+ val drift=w*spring
  val edge=j*4
  shadow[edge]=dir*w*tip
- shadow[edge+1]=h*v+dy
+ shadow[edge+1]=h*v+dy-w*amount*arch(abs(tip))
  shadow[edge+2]=dir*w*min(1f,tip+rise*.62f)
- shadow[edge+3]=h*v+dy*.82f
+ shadow[edge+3]=h*v+dy*.82f-w*amount*arch(abs(min(1f,tip+rise*.62f)))
  shadowColors[2*j]=((rise*205).toInt() shl 24)
  shadowColors[2*j+1]=0
  for(k in 0..X){
@@ -62,13 +77,22 @@ internal class SpreadMesh {
  val z=if(radius==0f)0f else .5f*(1-cos(rad))
  val f=j*(X+1)+if(dir>0)k else X-k
  val b=j*(X+1)+if(dir>0)X-k else k
- front[f*2]=dir*w*(if(u<=center)x else crest)
- front[f*2+1]=h*v+dy*min(.5f,z)
- back[b*2]=dir*w*(if(u>=center)x else crest)
- back[b*2+1]=h*v+dy*max(.5f,z)
- val light=(255-64*sin(rad)*lift).toInt().coerceIn(0,255)
- shade[f]=(light*bindingLight(u,dir)).roundToInt()*0x010101 or -0x1000000
- val reverse=((light-20*lift)*bindingLight(u,-dir)).roundToInt()
+ val fx=if(u<=center)x else crest
+ val bx=if(u>=center)x else crest
+ // Both sides meet at the same crest. Preserve the supported part and let
+ // the unsupported corner spring back over the last quarter of the turn.
+ val fy=h*v+dy*min(.5f,z)
+ val by=h*v+dy*max(.5f,z)+drift*bx*bx*max(0f,2*z-1f)
+ front[f*2]=dir*w*fx
+ front[f*2+1]=fy-w*amount*arch(abs(fx))
+ back[b*2]=dir*w*bx
+ val distance=abs(bx)
+ val softness=rise*.24f*max(0f,2*z-1f)
+ val curveU=if(distance<softness).5f*(softness+distance*distance/softness) else distance
+ back[b*2+1]=by-w*amount*arch(curveU)
+ val light=255-64*sin(rad)*lift
+ shade[f]=(light*pageLight(u,dir,tilt,amount)).roundToInt()*0x010101 or -0x1000000
+ val reverse=((light-20*lift)*pageLight(u,-dir,tilt,amount)).roundToInt()
  verso[b]=reverse*0x010101 or -0x1000000
  }
  }

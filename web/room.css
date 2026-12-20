@@ -153,3 +153,5 @@ dialog[open]:has(.inspectBinding)>.row:has(.inspectBinding) button:first-of-type
 .binding.edition:after,.model>.side:has(.printed):after{
  background:linear-gradient(90deg,#00000073,#00000014 10%,#ffffff28 32%,#ffffff08 57%,#00000018 83%,#00000070),linear-gradient(#00000044,#ffffff26 .5%,transparent 1.7%,transparent 97.5%,#00000030 99.3%,#00000066);pointer-events:none
 }
+
+dialog button.spreadExit{top:auto;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;background:none;border:none;box-shadow:none;color:white;font:15px system-ui;min-height:44px}
