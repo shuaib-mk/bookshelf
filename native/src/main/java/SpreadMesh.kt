@@ -18,6 +18,11 @@ internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0
  }
 }
 
+// Cubic with the measured release velocity at lift-off and zero velocity
+// at contact. Limit the slope so fast flicks cannot overshoot the stack.
+internal fun spreadSettle(t:Float,slope:Float):Float =
+ t*t*(3f-2f*t)+slope.coerceIn(0f,2.65f)*t*(1f-t)*(1f-t)
+
 internal fun spreadGrip(screenY:Float,height:Float)=
  ((screenY-height*.28f)/.44f).coerceIn(0f,height)
 
@@ -66,10 +71,13 @@ internal class SpreadMesh {
  val v=j.toFloat()/Y
  val d=v-grip
  // The gripped edge leads. A vertical pull tilts the moving crease.
+ val distance=abs(d)
  val lead=.046f/(1+10*d*d)-.069f*d*d+.27f*pull*d
- val travel=(progress+lift*lead).coerceIn(0f,1f)
+ // Tension spreads away from the grip, then relaxes as the far corner lands.
+ val lag=.047f*distance*(1f-progress)*(1f+abs(pull))
+ val travel=(progress+lift*(lead-lag)).coerceIn(0f,1f)
  val center=1-travel
- val half=min(min(center,travel),.34f*lift)
+ val half=min(min(center,travel),(.29f+.075f*distance+.045f*abs(pull))*lift)
  val radius=half*(2f/PI.toFloat())
  val start=center-half
  val crest=start+radius
@@ -81,9 +89,12 @@ internal class SpreadMesh {
  val edge=j*4
  shadow[edge]=dir*w*tip
  shadow[edge+1]=h*v+dy-w*amount*arch(abs(tip))
- shadow[edge+2]=dir*w*min(1f,tip+rise*.62f)
- shadow[edge+3]=h*v+dy*.82f-w*amount*arch(abs(min(1f,tip+rise*.62f)))
- shadowColors[2*j]=((rise*205).toInt() shl 24)
+ // Cast onto the exposed paper outside the free edge. The penumbra
+ // widens with elevation and tightens near contact.
+ val projected=max(-1f,tip-rise*(.37f+.14f*dir*tilt))
+ shadow[edge+2]=dir*w*projected
+ shadow[edge+3]=h*v+dy*.82f-w*amount*arch(abs(projected))
+ shadowColors[2*j]=((sqrt(rise)*116f).toInt() shl 24)
  shadowColors[2*j+1]=0
  for(k in 0..X){
  val u=k.toFloat()/X

@@ -81,7 +81,7 @@
    p.restore();
   }
  }
- function paint(t=0,dir=1,tilt=0){
+ function paint(t=0,dir=1,tilt=0,anchor=.5){
   if(!base||baseIndex!==index)frame();
   const top=cy-h/2-w*.1;
   g.drawImage(base,0,0);
@@ -105,17 +105,27 @@
   if(!t)return illuminate();
   const contact=Math.max(0,1-Math.min(t,1-t)/.18);
   const support=contact*contact*(3-2*contact);
-  const front=t<.64?curved(index+(dir===1?1:0),dir,support):null;
-  const back=t>.36?curved(index+(dir===1?2:-1),-dir,support):null;
+  const front=t<.82?curved(index+(dir===1?1:0),dir,support):null;
+  const back=t>.18?curved(index+(dir===1?2:-1),-dir,support):null;
   const bend=Math.sin(t*Math.PI),height=(front||back).height;
   g.save();g.translate(cx,top);
   const roll=g.createLinearGradient(0,0,1,0);
   roll.addColorStop(0,"rgba(0,0,0,"+.24*bend+")");roll.addColorStop(.55,"rgba(255,255,255,"+.13*bend+")");roll.addColorStop(1,"rgba(0,0,0,"+.16*bend+")");
+  const shade=g.createLinearGradient(0,0,1,0);
+  shade.addColorStop(0,"rgba(0,0,0,"+.21*Math.sqrt(bend)+")");shade.addColorStop(1,"#0000");
   for(let j=0;j<80;j++){
-   const v=j/80,theta=Math.PI*t+tilt*(v-.5)*bend;
+   const v=j/80,d=v-anchor;
+   const lag=.047*Math.abs(d)*(1-t)*(1+Math.abs(tilt));
+   const lead=.046/(1+10*d*d)-.069*d*d+.27*tilt*d-lag;
+   const theta=Math.PI*Math.max(0,Math.min(1,t+4*t*(1-t)*lead));
    const x=w*dir*Math.cos(theta),sheet=(dir*x>0?front:back)||front||back;
    const start=Math.min(0,x),width=Math.max(.5,Math.abs(x));
    const y=v*height+(v-.5)*h*.012*bend,dy=height/80*(1+.012*bend)+1;
+   if(v>.06&&v<.94&&bend>.01){
+    const reach=Math.sign(x)*w*.14*bend;
+    g.save();g.translate(x,y);g.scale(reach,dy);
+    g.fillStyle=shade;g.fillRect(0,0,1,1);g.restore();
+   }
    g.drawImage(sheet,0,v*height,sheet.width,height/80,start,y,width,dy);
    if(v>.06&&v<.94){
     g.save();g.translate(start,y);g.scale(width,dy);g.fillStyle=roll;g.fillRect(0,0,1,1);g.restore();

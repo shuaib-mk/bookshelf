@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpreadMeshTest {
+ @Test fun releaseNeverOvershootsOrReverses(){
+ for(speed in listOf(-5f,0f,.8f,2f,12f)){
+ var last=0f
+ for(i in 0..100){
+ val current=spreadSettle(i/100f,speed)
+ assertTrue(current>=last&&current<=1f)
+ last=current
+ }
+ assertEquals(1f,last,.0001f)
+ }
+ }
  @Test fun pinchKeepsFocusAndResetsAtFit(){
  for((w,h) in listOf(1080f to 2340f,1600f to 2560f,2560f to 1600f)){
  val camera=SpreadCamera().transform(w,h,w*.7f,h*.6f,0f,0f,2f)

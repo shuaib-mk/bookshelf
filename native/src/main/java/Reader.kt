@@ -459,7 +459,17 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  handling.play(if(flick>.78f)R.raw.flutter else R.raw.paper,if(flick>.78f).29f else .48f,(stockRate+.12f+flick*.18f).coerceIn(1f,1.31f))
  }else if(start>.06f)handling.play(R.raw.riffle,.17f,.87f)
  scope.launch{
- animate(0f,1f,animationSpec=tween(if(commit)470 else 280,easing=FastOutSlowInEasing)){u,_->
+ val spreadTurn=wide
+ val remaining=if(commit)1f-start else start
+ val along=if(commit)speed else -speed
+ val velocity=along*density/(.88f*w)
+ val duration=if(spreadTurn){
+ val base=if(commit)470f else 305f
+ (base*(.47f+.53f*sqrt(remaining))/(stockRate*(1f+.14f*velocity.coerceIn(0f,2f)))).roundToInt().coerceIn(155,535)
+ }else if(commit)470 else 280
+ val slope=velocity*duration*.001f/max(.001f,remaining)
+ animate(0f,1f,animationSpec=tween(duration,easing=if(spreadTurn)LinearEasing else FastOutSlowInEasing)){time,_->
+ val u=if(spreadTurn)spreadSettle(time,slope) else time
  progress=start+((if(commit)1f else 0f)-start)*u
  angle=tilt*(1-u)
  }

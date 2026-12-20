@@ -122,7 +122,7 @@ function spread(){
   if(turning||touches.size>=2)return;
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});view.setPointerCapture(e.pointerId);
   if(touches.size===2){zoom=fingers();grip=null;paint();return}
-  grip={x:e.offsetX,y:e.offsetY,t:0,dir:e.offsetX>view.clientWidth/2?1:-1,tilt:0};
+  grip={x:e.offsetX,y:e.offsetY,last:e.timeStamp,speed:0,anchor:Math.max(0,Math.min(1,.5+(e.offsetY/view.clientHeight-.5)*view.height/h)),t:0,dir:e.offsetX>view.clientWidth/2?1:-1,tilt:0};
  };
  view.onpointermove=e=>{
   if(!touches.has(e.pointerId))return;
@@ -131,23 +131,32 @@ function spread(){
   if(!grip)return;
   const dx=(grip.x-e.offsetX)*grip.dir;
   if(index+2*grip.dir<0||index+2*grip.dir>=count)return;
+  const prev=grip.t;
   grip.t=Math.max(0,Math.min(.995,dx*magnification/(view.clientWidth*.88)));
-  grip.tilt=Math.max(-.42,Math.min(.42,(e.offsetY-grip.y)/(.44*view.clientHeight)))+(grip.y/view.clientHeight-.5)*.5;
-  if(!spreadFrame)spreadFrame=requestAnimationFrame(()=>{spreadFrame=0;if(grip&&!turning&&view.isConnected)paint(grip.t,grip.dir,grip.tilt)});
+  const dt=e.timeStamp-grip.last;
+  if(dt>0)grip.speed=.35*grip.speed+.65*(grip.t-prev)*1000/dt;
+  grip.last=e.timeStamp;
+  grip.tilt=Math.max(-.42,Math.min(.42,(e.offsetY-grip.y)/(.44*view.clientHeight)));
+  if(!spreadFrame)spreadFrame=requestAnimationFrame(()=>{spreadFrame=0;if(grip&&!turning&&view.isConnected)paint(grip.t,grip.dir,grip.tilt,grip.anchor)});
  };
  view.onpointercancel=view.onpointerup=e=>{
   touches.delete(e.pointerId);if(!grip)return;
-  const {t,dir,tilt,x}=grip;grip=null;
+  const {t,dir,tilt,x,anchor,speed,last}=grip;grip=null;
   const tap=Math.abs(e.offsetX-x)<6;
   if(tap&&Math.abs(x/view.clientWidth-.5)<.18)return paint();
   if(index+2*dir<0||index+2*dir>=count)return;
-  const ok=e.type==="pointerup"&&(tap||t>.27);
+  const velocity=e.timeStamp-last<90?speed:0;
+  const ok=e.type==="pointerup"&&(tap||t>.27||t>.055&&velocity>1.1);
+  const remaining=ok?1-t:t,along=ok?velocity:-velocity;
+  const duration=Math.max(1,motionTime(Math.max(155,(ok?470:305)*(.47+.53*Math.sqrt(remaining))/(1+.14*Math.min(2,Math.max(0,along))))));
+  const slope=Math.max(0,Math.min(2.65,along*duration*.001/Math.max(.001,remaining)));
   turning=true;const start=performance.now();
   if(ok)playStock("paper");
   function frame(now){
    if(!view.isConnected)return;
-   const u=reduced?1:turnEase(Math.min(1,(now-start)/Math.max(1,motionTime(ok?470:280))));
-   if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u));requestAnimationFrame(frame)}
+   const v=reduced?1:Math.max(0,Math.min(1,(now-start)/duration));
+   const u=v*v*(3-2*v)+slope*v*(1-v)*(1-v);
+   if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u),anchor);requestAnimationFrame(frame)}
    else{if(ok)jump(index+2*dir);paint();turning=false}
   }
   requestAnimationFrame(frame);
