@@ -29,26 +29,73 @@ function drawInstrument(dial){
  }else{
   const t=db.timer,ms=elapsed(),fill=t?.limit?Math.min(1,ms/t.limit):(ms%3600000)/3600000;
   c.scale(w,h);
-  const sand=c.createLinearGradient(.225,0,.775,0);
-  sand.addColorStop(0,"#815429");sand.addColorStop(.5,"#e4be76");sand.addColorStop(1,"#ad7638");
-  c.fillStyle=sand;c.save();
-  c.beginPath();c.rect(0,.49-.334*Math.sqrt(1-fill),1,.5);c.clip();
-  c.beginPath();c.moveTo(.5,.492);c.bezierCurveTo(.49,.441,.16,.32,.245,.156);
-  c.lineTo(.755,.156);c.bezierCurveTo(.84,.32,.51,.441,.5,.492);c.fill();c.restore();
-  const bottom=.895-.31*fill;
-  c.save();c.beginPath();c.moveTo(.5,.502);c.bezierCurveTo(.49,.55,.1,.69,.29,.895);
-  c.lineTo(.71,.895);c.bezierCurveTo(.9,.69,.51,.55,.5,.502);c.clip();
-  if(fill){c.beginPath();c.moveTo(0,bottom+.04);c.lineTo(.5,bottom-Math.min(.04,fill*.4));c.lineTo(1,bottom+.04);c.lineTo(1,1);c.lineTo(0,1);c.fill()}
-  c.restore();
-  if(t?.start&&fill<1)for(let j=0;j<22;j++){
-   const phase=(Date.now()/500+j/22)%1;c.fillRect(.496+.003*Math.sin(j),.49+(bottom-.49)*phase*phase,.007,.004);
+  const radius=t=>.012+.285*Math.sin(2.05*t);
+  if(!dial.volume){
+   const v=dial.volume=[0];
+   for(let i=1;i<=200;i++)v.push(v[i-1]+radius((i-.5)/200)**2);
+   const path=dial.bulbs=new Path2D();
+   for(const sign of [-1,1]){
+    path.moveTo(.5,.5);
+    for(let i=0;i<=36;i++)path.lineTo(.5-radius(i/36),.5+sign*.39*i/36);
+    for(let i=36;i>=0;i--)path.lineTo(.5+radius(i/36),.5+sign*.39*i/36);
+    path.closePath();
+   }
+   const tile=document.createElement('canvas');tile.width=tile.height=96;
+   const g=tile.getContext('2d');
+   let seed=418;
+   for(let k=0;k<96*96;k++){
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    g.fillStyle=seed&256?"#ffefd0":"#572902";g.globalAlpha=(seed%76)/255;
+    g.fillRect(k%96,Math.floor(k/96),1,1);
+   }
+   dial.grain=c.createPattern(tile,"repeat");
+   dial.grain.setTransform(new DOMMatrix().scale(1/w,1/h));
+   const gold=dial.gold=c.createLinearGradient(.2,0,.8,0);
+   ["#76502d","#c79758","#e7c482","#c29155","#714627"].forEach((color,i)=>gold.addColorStop(i/4,color));
+  }
+  const v=dial.volume,q=v[200]*(1-fill);
+  let i=1;while(i<200&&v[i]<q)i++;
+  const level=(i-1+(q-v[i-1])/(v[i]-v[i-1]))/200;
+  const top=.5-.39*level,base=1-top,mound=Math.min(.058,fill*1.6,(1-fill)*.7),hit=base-mound;
+  c.clip(dial.bulbs);
+  c.fillStyle=dial.gold;
+  if(fill){
+   c.save();c.beginPath();c.moveTo(0,1);c.lineTo(0,base+2*mound);c.lineTo(.5,hit);c.lineTo(1,base+2*mound);c.lineTo(1,1);c.fill();c.clip();
+   c.fillStyle="#904a1744";c.beginPath();c.moveTo(.5,hit);c.lineTo(.85,base+1.1*mound);c.lineTo(.5,base+.5*mound);c.fill();
+   const reach=Math.min(radius(level),mound*4.6);
+   for(let j=0;j<24;j++){
+    const a=Math.PI*j/24,b=Math.PI*(j+1)/24;
+    c.beginPath();c.moveTo(.5,hit);
+    for(const angle of [a,b])c.lineTo(.5+reach*Math.cos(angle),base+reach*.05*Math.sin(angle));
+    c.fillStyle="#ffdf9d";c.globalAlpha=.42-.31*Math.cos(a);c.fill();
+   }
+   c.globalAlpha=1;c.fillStyle=dial.grain;c.fillRect(0,.5,1,.5);c.restore();
+  }
+  if(fill<1){
+   c.fillStyle=dial.gold;c.fillRect(0,top,1,.5-top);c.fillStyle=dial.grain;c.fillRect(0,top,1,.5-top);
+   const r=radius(level);
+   c.fillStyle="#ffe1a1";c.beginPath();c.ellipse(.5,top,r,r*.075,0,0,7);c.fill();
+   c.fillStyle="#b47d39";c.beginPath();c.ellipse(.5,top,r*.31,r*.04,0,0,7);c.fill();
+   if(t?.start)for(let j=0;j<38;j++){
+    const phase=(ms%390/390+j/38)%1;
+    c.fillStyle=j%3?"#b27b38":"#ffe7a3";
+    c.fillRect(.495+.004*Math.sin(j*4),.493+(hit-.493)*phase*phase,.01,.006);
+   }
   }
  }
  c.restore();
 }
-let instrumentTimer;
+let instrumentTimer,glassTimer;
+function readingGlass(){
+ clearTimeout(glassTimer);
+ const host=main.querySelector(".sessionGlass");
+ if(!host||document.hidden)return;
+ const dial=host.querySelector("canvas")||instrument(host,"hourglass");
+ drawInstrument(dial);
+ if(db.timer?.start)glassTimer=setTimeout(readingGlass,motionTime(310)?34:1000);
+}
 function shelfTime(){
- clearTimeout(instrumentTimer);
+ clearTimeout(instrumentTimer);readingGlass();
  if(document.hidden)return;
  let delay=60000-Date.now()%60000;
  for(const img of main.querySelectorAll('img.studioItem[src="decor/clock.png"],img.studioItem[src="decor/hourglass.png"]')){
@@ -58,7 +105,7 @@ function shelfTime(){
   drawInstrument(dial);
   if(dial.width===328&&db.timer?.start)delay=1000;
  }
- if(main.querySelector(".instrument"))instrumentTimer=setTimeout(shelfTime,delay);
+ if(main.querySelector(".case .instrument"))instrumentTimer=setTimeout(shelfTime,delay);
 }
 document.addEventListener("visibilitychange",shelfTime);
 function timerControls(box,close){

@@ -25,6 +25,8 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.*
 
 @Composable internal fun minuteClock()=produceState(0){
@@ -46,15 +48,8 @@ import androidx.compose.ui.input.pointer.*
  }
  val seconds=clockSeconds(limit,elapsed)
  val active=running||elapsed>0
- val fraction=if(limit>0)(elapsed.toFloat()/limit).coerceIn(0f,1f) else (elapsed%3600000L)/3600000f
  var choose by remember{mutableStateOf(false)}
  var discard by remember{mutableStateOf(false)}
- val context=LocalContext.current
- val frame by produceState<ImageBitmap?>(null){
- value=withContext(Dispatchers.IO){context.assets.open("decor/hourglass.png").use{
- android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply{inSampleSize=2})!!.asImageBitmap()
- }}
- }
  HorizontalDivider(color=Color(0xff373737))
  Box{
  TextButton({choose=true},enabled=!active){
@@ -65,41 +60,7 @@ import androidx.compose.ui.input.pointer.*
  }
  }
  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
- val fill by animateFloatAsState(fraction,tween(900,easing=LinearEasing),label="Sand")
- val phase=remember{mutableFloatStateOf(0f)}
- LaunchedEffect(running){if(running)while(isActive){phase.floatValue=(System.currentTimeMillis()%500)/500f;delay(50)}}
- Canvas(Modifier.size(82.dp,123.dp)){
- val w=size.width;val h=size.height
- frame?.let{drawImage(it,dstSize=IntSize(w.toInt(),h.toInt()))}
- val sand=Brush.horizontalGradient(listOf(Color(0xff815429),Color(0xffe4be76),Color(0xffad7638)),.225f*w,.775f*w)
- val shape=Path().apply{
- moveTo(.5f*w,.492f*h)
- cubicTo(.49f*w,.441f*h,.16f*w,.32f*h,.245f*w,.156f*h)
- lineTo(.755f*w,.156f*h)
- cubicTo(.84f*w,.32f*h,.51f*w,.441f*h,.5f*w,.492f*h)
- close()
- }
- val top=.49f-.334f*sqrt(1-fill)
- val bottom=.895f-.31f*fill
- val cv=drawContext.canvas
- cv.save();cv.clipRect(0f,h*top,w,h*.5f);drawPath(shape,sand);cv.restore()
- val base=Path().apply{
- moveTo(w*.5f,h*.502f)
- cubicTo(.49f*w,h*.55f,.1f*w,h*.69f,.29f*w,h*.895f)
- lineTo(.71f*w,h*.895f)
- cubicTo(.9f*w,h*.69f,.51f*w,h*.55f,.5f*w,h*.502f)
- close()
- }
- cv.save();cv.clipPath(base)
- if(fill>0)drawPath(Path().apply{
- moveTo(0f,h*(bottom+.04f));lineTo(.5f*w,h*(bottom-min(.04f,fill*.4f)));lineTo(w,h*(bottom+.04f));lineTo(w,h);lineTo(0f,h);close()
- },sand)
- cv.restore()
- if(running&&fraction<1f)repeat(22){j->
- val t=(phase.floatValue+j/22f)%1f
- drawCircle(Color(0xffbb863d),.65.dp.toPx(),Offset(w*.5f+sin(j*4f)*.6f,h*(.49f+(bottom-.49f)*t*t)))
- }
- }
+ ReadingGlass(lib,lib.data.optLong("timerStart"),limit,Modifier.size(82.dp,123.dp))
  Column(horizontalAlignment=Alignment.CenterHorizontally){
  Title("%02d:%02d".format(seconds/60,seconds%60),29)
  Hint(if(limit==0L)"Elapsed" else if(elapsed>=limit)"Complete" else if(running)"Remaining" else if(active)"Paused" else "Minutes")
@@ -185,5 +146,105 @@ internal class World(context:android.content.Context){
  val r=size.width*.446f
  world?.draw(c,center.x,center.y,r,position)
  drawCircle(Brush.radialGradient(listOf(Color(0x55ffffff),Color.Transparent,Color(0x990e0802)),center-Offset(.28f*r,.32f*r),r*1.37f),r,center)
+ }
+}
+
+// The integral of cross-sectional area maps elapsed volume to a height in each bulb.
+internal object Bulb {
+ fun radius(t:Float):Float = .012f+.285f*sin(t*2.05f).coerceAtLeast(0f)
+ private val volume=FloatArray(201).apply{
+  for(i in 1..200){val r=radius((i-.5f)/200);this[i]=this[i-1]+r*r}
+ }
+ fun height(f:Float):Float{
+  val v=f.coerceIn(0f,1f)*volume.last()
+  val i=volume.binarySearch(v)
+  if(i>=0)return i/200f
+  val j=-i-1
+  return (j-1+(v-volume[j-1])/(volume[j]-volume[j-1]))/200f
+ }
+}
+@Composable internal fun ReadingGlass(lib:Library,start:Long,limit:Long,mod:Modifier){
+ val context=LocalContext.current
+ val frame by produceState<ImageBitmap?>(null){
+ value=withContext(Dispatchers.IO){context.assets.open("decor/hourglass.png").use{
+ android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply{inSampleSize=2})!!.asImageBitmap()
+ }}
+ }
+
+ val tick=remember(start){mutableLongStateOf(System.currentTimeMillis())}
+ LaunchedEffect(start,limit){
+  do{
+   tick.longValue=System.currentTimeMillis()
+   if(start==0L||limit>0&&lib.elapsed(tick.longValue)>=limit)break
+   delay(33)
+  }while(isActive)
+ }
+ val path=remember{Path()}
+ val bulb=remember{Path()}
+ val shine=remember{Path()}
+ val grain=remember{
+  val noise=kotlin.random.Random(418)
+  val pixels=IntArray(96*96){
+   val a=noise.nextInt(76) shl 24
+   a or if(noise.nextBoolean())0xffefd0 else 0x572902
+  }
+  val tile=android.graphics.Bitmap.createBitmap(pixels,96,96,android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+  ShaderBrush(ImageShader(tile,TileMode.Repeated,TileMode.Repeated))
+ }
+ Box(mod.graphicsLayer{rotationY=-5f;rotationX=3f;cameraDistance=18*density}){
+ frame?.let{Image(it,null,Modifier.matchParentSize())}
+ Canvas(Modifier.matchParentSize().drawWithCache{
+  val w=size.width;val h=size.height
+  val gold=Brush.horizontalGradient(listOf(Color(0xff76502d),Color(0xffc79758),Color(0xffe7c482),Color(0xffc29155),Color(0xff714627)),w*.2f,w*.8f)
+  val rim=Brush.horizontalGradient(listOf(Color.Transparent,Color(0x70ffffff),Color.Transparent),w*.23f,w*.39f)
+  bulb.reset()
+  bulb.moveTo(w*.5f,h*.5f)
+  for(sign in listOf(-1,1)){
+   for(i in 0..36){val t=i/36f;bulb.lineTo(w*(.5f-Bulb.radius(t)),h*(.5f+sign*t*.39f))}
+   for(i in 36 downTo 0){val t=i/36f;bulb.lineTo(w*(.5f+Bulb.radius(t)),h*(.5f+sign*t*.39f))}
+   bulb.close();bulb.moveTo(w*.5f,h*.5f)
+  }
+  onDrawBehind{
+   val ms=lib.elapsed(tick.longValue)
+   val f=if(limit>0)(ms.toFloat()/limit).coerceIn(0f,1f) else (ms%3600000)/3600000f
+   val top=.5f-.39f*Bulb.height(1-f)
+   val bottom=.5f+.39f*Bulb.height(1-f)
+   val mound=min(.058f,min(f*1.6f,(1-f)*.7f))
+   val hit=bottom-mound
+   val cv=drawContext.canvas
+   cv.save();cv.clipPath(bulb)
+   if(f<1){
+    cv.save();cv.clipRect(0f,top*h,w,.5f*h);drawRect(gold);drawRect(grain);cv.restore()
+    val r=Bulb.radius(Bulb.height(1-f))*w
+    drawOval(Color(0xffffe1a1),Offset(.5f*w-r,top*h-r*.11f),androidx.compose.ui.geometry.Size(2*r,.22f*r))
+    drawOval(Color(0xffb47d39),Offset(.5f*w-r*.31f,top*h-r*.06f),androidx.compose.ui.geometry.Size(.62f*r,.12f*r))
+   }
+   if(f>0){
+    path.reset();path.moveTo(0f,h);path.lineTo(0f,h*(bottom+mound*2));path.lineTo(.5f*w,h*hit);path.lineTo(w,h*(bottom+mound*2));path.lineTo(w,h);path.close()
+    drawPath(path,gold)
+    shine.reset();shine.moveTo(.5f*w,h*hit);shine.lineTo(.85f*w,h*(bottom+mound*1.1f));shine.lineTo(.5f*w,h*(bottom+mound*.5f));shine.close()
+    drawPath(shine,Color(0x33904a17))
+    // Project a ring of sand around the impact point, shaded by its surface normal.
+    val reach=min(Bulb.radius(Bulb.height(1-f)),mound*4.6f)
+    if(reach>0f)for(k in 0 until 24){
+     val a=k*PI.toFloat()/24;val b=(k+1)*PI.toFloat()/24
+     shine.reset();shine.moveTo(w*.5f,h*hit)
+     shine.lineTo(w*(.5f+reach*cos(a)),h*(bottom+reach*.05f*sin(a)))
+     shine.lineTo(w*(.5f+reach*cos(b)),h*(bottom+reach*.05f*sin(b)))
+     shine.close()
+     drawPath(shine,Color(0xffffdf9d),alpha=(.42f-.31f*cos(a)))
+    }
+    drawPath(path,grain)
+   }
+   if(start>0&&f<1){
+    repeat(38){j->
+     val t=(ms%390/390f+j/38f)%1f
+     drawCircle(if(j%3==0)Color(0xffffe7a3) else Color(0xffb27b38),w*.005f,Offset(w*(.5f+.004f*sin(j*4f)),h*(.493f+(hit-.493f)*t*t)))
+    }
+   }
+   drawRect(rim,Offset(.23f*w,0f),androidx.compose.ui.geometry.Size(.16f*w,h))
+   cv.restore()
+  }
+ }){}
  }
 }

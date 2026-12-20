@@ -13,6 +13,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SpreadRenderTest {
+ @Test fun hourglassAndQueue(){
+  check(Bulb.height(0f)==0f && Bulb.height(1f)==1f)
+  for(i in 1..1000)check(Bulb.height(i/1000f)>Bulb.height((i-1)/1000f))
+  check(Bulb.height(.5f)>.5f)
+  val books=(0..9).map{JSONObject().with("id" to it.toString(),"status" to states[when(it){8->1;9->2;else->0}])}
+  check(homeBooks(books,"").map{it.id()}==listOf("8","0","1","2","3"))
+  check(homeBooks(books,"All books")==books)
+  check(homeBooks(books,"Finished")==listOf(books.last()))
+ }
  @Test fun bindingProof(){
   val art=BookArt(org.robolectric.RuntimeEnvironment.getApplication())
   val b=JSONObject().with("id" to "rtl","title" to "Arabic 123","language" to "ara","color" to "#235749","total" to 320)

@@ -119,7 +119,7 @@ function syncHome(){
  if(!goal)return;
  const pick=main.querySelector('[aria-label="Home shelf"]');
  if(pick){
-  pick.options[0].textContent="My bookshelf";
+  pick.selectedIndex=db.chosen?Math.max(0,[...pick.options].findIndex(o=>o.value===db.chosen)):0;
   shelfTitle.firstElementChild.replaceWith(pick);
  }
  const progress=goal.querySelector("progress");
@@ -168,4 +168,10 @@ function projectFaces(m,y,x=0,z=1){
  m.style.setProperty("--rotate",rotation);
  m.style.setProperty("--top",x<0?"visible":"hidden");
  m.style.setProperty("--base",x>0?"visible":"hidden");
+}
+
+function homeQueue(){
+ if(db.chosen&&db.chosen!=="All books")return chosenBooks();
+ if(db.chosen)return db.books;
+ return db.books.filter(b=>b.status===statuses[1]).concat(db.books.filter(b=>b.status===statuses[0]).slice(0,4));
 }

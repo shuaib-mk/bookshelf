@@ -9,7 +9,7 @@ const assert=require("node:assert/strict");
    page.on("pageerror",e=>errors.push(e.message));
    await page.route("**/*",r=>{
     const file=new URL(r.request().url()).pathname.slice(1)||"reader.html";
-    return /^[a-zA-Z_0-9.-]+$/.test(file)&&require("fs").existsSync("web-preview/"+file)?r.fulfill({path:"web-preview/"+file}):r.abort();
+    return /^(?:decor\/)?[a-zA-Z_0-9.-]+$/.test(file)&&require("fs").existsSync("web-preview/"+file)?r.fulfill({path:"web-preview/"+file}):r.abort();
    });
    await page.goto("http://localhost:9123/");
    await page.evaluate(()=>{
@@ -25,6 +25,44 @@ const assert=require("node:assert/strict");
    await page.fill('[placeholder="Search notes"]',"storms");
    assert.equal(await page.locator(".excerpt").count(),1);
    assert.equal(await page.evaluate(()=>modelMarkup({...db.books[0],language:"ara"}).includes('data-rtl="true"')),true);
+   await page.click(".notebook button[aria-label]");
+   await page.evaluate(()=>{db.notes.push({...db.notes[0],text:"Fourth note"},{...db.notes[0],text:"Fifth note"});render()});
+   page.setDefaultTimeout(4000);
+   for(let i=1;i<=4;i++){
+    const item=page.locator(".slip:not(.paperFlight)").filter({hasText:"Pin"}).last();
+    await item.locator(".excerpt").click();
+    await item.getByRole("button",{name:"Pin",exact:true}).click();
+    await page.waitForTimeout(650);
+    assert.equal(await page.locator(".pinRail .slip").count(),i);
+   }
+   await page.screenshot({path:"test-results/pins-"+engine.name()+".png"});
+   await page.locator(".pinRail .excerpt").first().click();
+   await page.locator(".pinModal button").filter({hasText:"Unpin"}).click();
+   await page.waitForTimeout(650);
+   assert.equal(await page.locator(".pinRail .slip").count(),3);
+   const box=await page.locator(".pinRail .excerpt").first().boundingBox();
+   await page.mouse.move(box.x+20,box.y+12);await page.mouse.down();
+   await page.mouse.move(box.x+20,box.y+88,{steps:15});await page.mouse.up();
+   await page.waitForTimeout(650);
+   assert.equal(await page.locator(".pinRail .slip").count(),2);
+   const regular=page.locator(".regularStack .excerpt").first();
+   await regular.hover();await page.mouse.down();await page.waitForTimeout(750);await page.mouse.up();
+   await page.waitForTimeout(630);
+   assert.equal(await page.locator(".pinRail .slip").count(),3);
+   await page.evaluate(()=>{db.chosen="";go(0)});
+   await page.waitForTimeout(300);
+   assert.equal(await page.locator('[aria-label="Home shelf"]').evaluate(n=>n.options[n.selectedIndex].text),"Reading & up next");
+   assert.ok(await page.evaluate(()=>homeQueue().every(b=>statuses.slice(0,2).includes(b.status))&&homeQueue().filter(b=>b.status===statuses[0]).length<=4));
+   await page.evaluate(()=>{db.timer={ms:300000,limit:600000,start:0,id:db.books[0].id};go(2)});
+   await page.waitForTimeout(450);
+   await page.screenshot({path:"test-results/sand-"+engine.name()+".png"});
+   assert.equal(await page.locator(".sessionGlass canvas").count(),1);
+   assert.ok(await page.locator(".sessionGlass img").evaluate(el=>el.naturalWidth>0));
+   const snapshot=()=>page.locator(".sessionGlass canvas").evaluate(c=>c.toDataURL());
+   const paused=await snapshot();
+   await page.waitForTimeout(150);assert.equal(await snapshot()===paused,true);
+   await page.evaluate(()=>{db.timer.start=Date.now();readingGlass()});
+   await page.waitForTimeout(190);assert.equal(await snapshot()===paused,false);
    assert.deepEqual(errors,[]);
    console.log(engine.name(),"Notes and binding passed");
   }finally{await browser.close()}

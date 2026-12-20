@@ -59,7 +59,10 @@ patch('${jacket(b, "image")}</div><div class=back>${jacket(b, "back")}</div>', '
 patch("function room() {","function room() { return webRoom();");
 patch(": esc(x.d)",`: studio.includes(x.d) ? '<img class=studioItem draggable=false src="'+studioURL(x.d)+'">' : esc(x.d)`);
 patch("if (x.d) {","if (x.d) { if(studio.includes(x.d))return inspectStudio(source,x.d);");
-patch("chosenBooks().slice(0, 8)","chosenBooks()");
+patch("chosenBooks().slice(0, 8)","homeQueue()");
+patch('options(["All books", ...statuses, ...collections(), ...new Set(db.logs','options(["Reading & up next","All books", ...statuses, ...collections(), ...new Set(db.logs');
+patch('if (i === 1 && tab === 0) {\n    filter = db.chosen || "";','if (i === 1 && tab === 0) {\n    filter = "";');
+patch('<div id=clock>', '<div class=sessionGlass><img src="decor/hourglass.png" alt="Reading hourglass"></div><div id=clock>');
 patch('<button onclick="companion()">Reading companion</button>','<button onclick="room()">Customize</button>');
 patch('<h1 class=grow>Library</h1>','<h1 class=grow>Library</h1><button onclick="room()">Style</button><button onclick="edit()">＋</button>');
 patch('Style</button>', 'Style</button><button onclick="libraryExplore()">Explore</button>');

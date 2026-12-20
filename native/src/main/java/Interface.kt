@@ -52,6 +52,7 @@ val panelColor=Color(0xff1e1e1e)
 @Composable fun Dashboard(lib:Library,route:(String)->Unit,viewAll:(String)->Unit,read:(JSONObject,Rect)->Unit,open:(JSONObject,Rect,Boolean)->Unit){
  val today=LocalDate.now()
  val chosen=lib.data.str("chosen")
+ val preview=remember(lib.books,chosen){homeBooks(lib.books,chosen)}
  val current=lib.books.firstOrNull{it.str("status")==states[1]}?:lib.book
  Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
  Hint(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")))
@@ -93,16 +94,17 @@ val panelColor=Color(0xff1e1e1e)
  var menu by remember{mutableStateOf(false)}
  Box(Modifier.weight(1f)){
  Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{menu=true},verticalAlignment=Alignment.CenterVertically){
- Box(Modifier.weight(1f,fill=false)){Title(chosen.ifBlank{"My bookshelf"},23)}
+ Box(Modifier.weight(1f,fill=false)){Title(chosen.ifBlank{"Reading & up next"},23)}
  Text("  ⌄",color=muted)
  }
  DropdownMenu(menu,{menu=false}){
- (listOf("")+states+lib.collections()).distinct().forEach{s->DropdownMenuItem(text={Text(s.ifBlank{"All books"})},onClick={lib.save(lib.data.with("chosen" to s));menu=false})}
+ (listOf("","All books")+states+lib.collections()).distinct().forEach{s->DropdownMenuItem(text={Text(s.ifBlank{"Reading & up next"})},onClick={lib.save(lib.data.with("chosen" to s));menu=false})}
  }
  }
- Action("View all →"){viewAll(chosen)}
+ Action("View all →"){viewAll("")}
  }
- Bookcase(lib,lib.books.filter{it.belongs(chosen)},chosen,false,expand=true,open=open)
+ if(preview.isEmpty()&&chosen.isBlank())Hint("Mark a book Currently reading or Want to read to see it here.")
+ else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,open=open)
  }
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action("Find by ISBN"){route("Add book")}
@@ -145,4 +147,9 @@ val panelColor=Color(0xff1e1e1e)
  }
  }
  }
+}
+
+internal fun homeBooks(books:List<JSONObject>,chosen:String):List<JSONObject>{
+ if(chosen.isNotBlank())return books.filter{it.belongs(chosen)}
+ return books.filter{it.str("status")==states[1]}+books.asSequence().filter{it.str("status")==states[0]}.take(4)
 }

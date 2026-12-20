@@ -69,7 +69,7 @@ fun Library.collections()=((data.optJSONArray("collections")?.strings()?:emptyLi
  Disclosure("Shelf appearance"){ShelfStudio(lib)}
  Action("Share shelf image"){shareCard(ctx,art,"My bookshelf",lib.books.size.toString()+" books",lib.books)}
  Title("Home shelf",20)
- (listOf("All books")+lib.collections()+states).forEach{s->Action((if(lib.data.str("chosen").ifBlank{"All books"}==s)"✓  " else "")+s){lib.save(lib.data.with("chosen" to if(s=="All books")"" else s))}}
+ (listOf("","All books")+lib.collections()+states).forEach{s->Action((if(lib.data.str("chosen")==s)"✓  " else "")+s.ifBlank{"Reading & up next"}){lib.save(lib.data.with("chosen" to s))}}
 }
 @Composable fun CollectionTools(lib:Library){
  var name by remember{mutableStateOf("")};var previous by remember{mutableStateOf("")}

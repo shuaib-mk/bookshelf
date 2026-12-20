@@ -40,7 +40,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  val screen=art.context.resources.configuration
  val rows=((screen.screenHeightDp-100)/213+1).coerceAtLeast(1)
  val width=screen.screenWidthDp.coerceAtMost(1100)-59f
- val slots=lib.slots(name,books.filter{it.belongs(name)})
+ val slots=lib.slots(name,if(home)homeBooks(books,name) else books)
  val byId=books.associateBy{it.id()}
  fun preload(b:JSONObject,side:String){
  warm.getOrPut(b to side){scope.async(workers){load(b,side)}}

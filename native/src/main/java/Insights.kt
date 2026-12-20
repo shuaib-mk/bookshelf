@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.*
@@ -200,9 +202,74 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  val paper=ImageBitmap.imageResource(R.drawable.note_paper)
  val clip=ImageBitmap.imageResource(R.drawable.note_clip)
  val add={if(selected.isNotBlank())lib.selected=selected;panel("Note")}
+ val regular=notes.filter{it.optLong("pinnedAt")==0L}
+ val pinned=notes.filter{it.optLong("pinnedAt")>0}.sortedByDescending{it.optLong("pinnedAt")}
+ val list=rememberLazyListState()
+ val strip=rememberLazyListState()
+ val scope=rememberCoroutineScope()
+ val haptic=LocalHapticFeedback.current
+ val places=remember{mutableMapOf<JSONObject,Rect>()}
+ val locations=remember{mutableMapOf<JSONObject,Rect>()}
+ var flying by remember{mutableStateOf<JSONObject?>(null)}
+ var origin by remember{mutableStateOf(Rect.Zero)}
+ var root by remember{mutableStateOf(Offset.Zero)}
+ val progress=remember{Animatable(0f)}
+ var floating by remember{mutableStateOf<JSONObject?>(null)}
+ val popup=remember{Animatable(0f)}
+ fun closeCard(){scope.launch{popup.animateTo(0f,spring(.89f,310f));floating=null}}
+ BackHandler(floating!=null){closeCard()}
+ fun move(n:JSONObject,dy:Float=0f){
+ if(flying!=null)return
+ val pin=n.optLong("pinnedAt")==0L
+
+ val replacement=n.with("pinnedAt" to if(pin)System.currentTimeMillis() else 0L)
+ origin=((if(floating===n)places[n] else null)?:locations[n]?:Rect.Zero).translate(Offset(0f,dy))
+ floating=null
+ flying=replacement
+ val target=notes.takeWhile{it!==n}.count{it.optLong("pinnedAt")==0L}
+ scope.launch{
+ try{
+ progress.snapTo(0f)
+ lib.save(lib.data.with("notes" to JSONArray(lib.notes.map{if(it===n)replacement else it})))
+ withFrameNanos{}
+ if(pin){
+ list.scrollToItem(0)
+ if(pinned.isNotEmpty())strip.requestScrollToItem(0)
+ }else if(target>=0){
+ val idx=list.layoutInfo.totalItemsCount-regular.size-1+target
+ if(idx>(list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.minus(1)?:0))list.scrollToItem((idx-1).coerceAtLeast(0))
+ }
+ withFrameNanos{}
+ progress.animateTo(1f,spring(.79f,160f))
+ if(pin)haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+ }finally{flying=null;progress.snapTo(0f)}
+ }
+ }
+ @Composable fun entry(n:JSONObject,i:Int,mod:Modifier,pin:Boolean=false,preview:Boolean=false,big:Boolean=false){
+ val book=lib.books.find{it.id()==n.id()}
+ val track=if(preview)mod else mod.onGloballyPositioned{c->
+ val at=c.positionInRoot()-root
+ locations[n]=Rect(at,androidx.compose.ui.geometry.Size(c.size.width.toFloat(),c.size.height.toFloat()))
+ }.graphicsLayer{alpha=if(flying===n||floating===n)0f else 1f}
+ if(!preview)DisposableEffect(n){onDispose{locations.remove(n)}}
+ PaperEntry(paper,clip,i,book?.str("title")?:"Notes",n.optInt("page"),n.str("text").ifBlank{"Photo"},book?.str("author").orEmpty(),n.str("date"),null,
+ track,pin,pin&&pinned.size>1&&!big,big,flying===n,
+ onPin={move(n,it)},onExpand={if(big)closeCard() else if(flying==null){floating=n;scope.launch{popup.snapTo(0f);popup.animateTo(1f,spring(.81f,195f))}}}){
+ if(n.str("image").isNotBlank())remember(n){photo(n.str("image"))}?.let{Image(it.asImageBitmap(),"Note photo",Modifier.heightIn(max=230.dp))}
+ Row(Modifier.horizontalScroll(rememberScrollState())){
+ val colors=ButtonDefaults.textButtonColors(contentColor=Color(0xff39281b))
+ TextButton({move(n)},colors=colors){Text(if(pin)"Unpin" else "Pin")}
+ TextButton({floating=null;editing=n},colors=colors){Text("Edit")}
+ TextButton({shareCard(ctx,art,book?.str("title")?:"Notes",n.str("text"),emptyList())},colors=colors){Text("Share")}
+ TextButton({floating=null;deleting=n},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xff852817))){Text("Delete")}
+ }
+ }
+ }
  Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
- Box(Modifier.widthIn(max=570.dp).fillMaxSize()){
- LazyColumn(Modifier.fillMaxSize().padding(horizontal=17.dp),contentPadding=PaddingValues(bottom=tabClearance.current+74.dp)){
+ BoxWithConstraints(Modifier.widthIn(max=570.dp).fillMaxSize().onGloballyPositioned{root=it.positionInRoot()}){
+ val available=maxWidth-34.dp
+ val paneHeight=constraints.maxHeight
+ LazyColumn(Modifier.fillMaxSize().padding(horizontal=17.dp),state=list,contentPadding=PaddingValues(bottom=tabClearance.current+74.dp)){
  item{Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically){
  Title("Notes",36,Modifier.weight(1f))
  IconButton({searching=!searching;if(!searching){query="";only=false;selected=""}}){
@@ -223,27 +290,54 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  }
  item{Field("Search notes",query){query=it};if(lib.notes.isNotEmpty())TextButton({only=!only}){Text(if(only)"All entries" else "Quotes only")}}
  }
+ item("pinned"){
+ val count=pinned.size.coerceIn(1,3)
+ val width by animateDpAsState((available-16.dp)/count,spring(.81f,210f),label="Pin spacing")
+ if(pinned.isNotEmpty())LazyRow(state=strip,contentPadding=PaddingValues(horizontal=8.dp,vertical=20.dp),verticalAlignment=Alignment.CenterVertically){
+ itemsIndexed(pinned,key={_,n->n.str("uuid").ifBlank{System.identityHashCode(n).toString()}}){i,n->
+ entry(n,i,Modifier.width(width).padding(horizontal=5.dp).animateItem(fadeInSpec=null,fadeOutSpec=null),pin=true)
+ }
+ }
+ }
  item{Spacer(Modifier.height(38.dp))}
  if(notes.isEmpty())item{
  PaperEntry(paper,clip,0,"Notes",0,if(lib.notes.isEmpty())"Keep a passage you want to revisit." else "No matching notes.","",if(lib.books.isEmpty())"Add a book first" else "Write a note",add.takeIf{lib.books.isNotEmpty()}){}
  }
- itemsIndexed(notes){i,n->
- val book=lib.books.find{it.id()==n.id()}
- key(n){
- PaperEntry(paper,clip,i,book?.str("title")?:"Notes",n.optInt("page"),n.str("text"),book?.str("author").orEmpty(),n.str("date"),null){
- if(n.str("image").isNotBlank())remember(n){photo(n.str("image"))}?.let{Image(it.asImageBitmap(),"Note photo",Modifier.heightIn(max=230.dp))}
- CompositionLocalProvider(LocalContentColor provides Color(0xff39281b)){
- Row(Modifier.horizontalScroll(rememberScrollState())){
- TextButton({editing=n},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current)){Text("Edit")}
- TextButton({shareCard(ctx,art,book?.str("title")?:"Notes",n.str("text"),emptyList())},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current)){Text("Share")}
- TextButton({deleting=n},colors=ButtonDefaults.textButtonColors(contentColor=Color(0xff852817))){Text("Delete")}
- }
- }
- }
- }
+ itemsIndexed(regular,key={_,n->n.str("uuid").ifBlank{System.identityHashCode(n).toString()}}){i,n->
+ entry(n,i,Modifier.fillMaxWidth().padding(horizontal=12.dp).animateItem(fadeInSpec=null,fadeOutSpec=null))
  }
  }
  if(lib.books.isNotEmpty())SmallFloatingActionButton(add,Modifier.align(Alignment.BottomEnd).padding(end=17.dp,bottom=tabClearance.current+8.dp).size(50.dp),shape=androidx.compose.foundation.shape.CircleShape,containerColor=Color(0xfff5f1e9),contentColor=Color.Black){Icon(Icons.Outlined.Edit,"New entry")}
+ flying?.let{n->
+ Box(Modifier.fillMaxSize().pointerInput(Unit){detectTapGestures{}}){
+ entry(n,1,Modifier.fillMaxWidth().graphicsLayer{
+ val t=progress.value.coerceIn(0f,1f)
+ val end=locations[n]?:origin
+ val rect=androidx.compose.ui.geometry.lerp(origin,end,t)
+ val lift=sin(t*PI).toFloat()
+ scaleX=rect.width/size.width*(1f+.08f*lift)
+ scaleY=rect.height/size.height*(1f+.08f*lift)
+ translationX=rect.center.x-size.width/2
+ translationY=rect.center.y-size.height/2-24.dp.toPx()*lift
+ rotationZ=-3f+6f*lift
+ shadowElevation=14.dp.toPx()*lift.coerceAtLeast(0f)
+ },preview=true)
+ }
+ }
+ floating?.let{n->
+ Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.48f*popup.value.coerceIn(0f,1f))).clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){closeCard()},contentAlignment=Alignment.Center){
+ Box(Modifier.padding(horizontal=22.dp,vertical=60.dp).graphicsLayer{
+ val t=1-popup.value
+ val from=locations[n]?:return@graphicsLayer
+ scaleX=1+t*(from.width/size.width-1);scaleY=1+t*(from.height/size.height-1)
+ translationX=t*(from.center.x-available.toPx()/2-17.dp.toPx())
+ translationY=t*(from.center.y-paneHeight/2)
+ }.verticalScroll(rememberScrollState())){
+ entry(n,0,Modifier.fillMaxWidth().onGloballyPositioned{places.clear();places[n]=it.boundsInRoot().translate(-root)},pin=true,preview=true,big=true)
+ }
+ }
+ }
+
  }
  }
  deleting?.let{n->ShelfDialog(onDismissRequest={deleting=null},text={Text("Delete entry?")},confirmButton={DialogAction({lib.save(lib.data.with("notes" to JSONArray(lib.notes.filter{it!==n})));deleting=null}){Text("Delete")}},dismissButton={DialogAction({deleting=null}){Text("Cancel")}})}
@@ -253,40 +347,54 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
 }
 
 
-@Composable private fun PaperEntry(paper:ImageBitmap,clip:ImageBitmap,index:Int,title:String,page:Int,body:String,author:String,date:String,create:(()->Unit)?,actions:@Composable ()->Unit){
- var open by remember{mutableStateOf(false)}
+@Composable private fun PaperEntry(paper:ImageBitmap,clip:ImageBitmap,index:Int,title:String,page:Int,body:String,author:String,date:String,create:(()->Unit)?,mod:Modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp),pin:Boolean=false,mini:Boolean=false,big:Boolean=false,waiting:Boolean=false,onPin:((Float)->Unit)?=null,onExpand:()->Unit={},actions:@Composable ()->Unit){
+ var open by remember{mutableStateOf(big)}
  var pull by remember{mutableFloatStateOf(0f)}
  var held by remember{mutableStateOf(false)}
  val limit=with(LocalDensity.current){54.dp.toPx()}
  val shift by animateFloatAsState(pull,if(held)snap() else spring(.64f,245f),label="Paper return")
  val angle by animateFloatAsState(if(open)0f else when(index%3){0->-4f;1->3.5f;else->-2.8f},spring(.72f,210f),label="Paper tilt")
  val ink=Color(0xff30251f)
- val line=25.sp
- Box(Modifier.fillMaxWidth().padding(horizontal=12.dp).graphicsLayer{
- translationX=shift;rotationZ=angle+shift/limit*5f
- }.draggable(rememberDraggableState{pull=(pull+it*.54f).coerceIn(-limit,limit)},Orientation.Horizontal,onDragStarted={held=true},onDragStopped={held=false;pull=0f})
- .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){if(create!=null)create() else open=!open}
+ val line=if(mini)17.sp else 25.sp
+ val drag=if(pin&&!big)Orientation.Vertical else Orientation.Horizontal
+ val stamp=remember{Animatable(if(pin)0f else 1f)}
+ LaunchedEffect(pin,waiting){if(pin&&!waiting)stamp.animateTo(1f,spring(.48f,280f))}
+ Box(mod.graphicsLayer{
+ shadowElevation=if(held)10.dp.toPx() else 4.dp.toPx()
+ if(drag==Orientation.Vertical)translationY=shift else translationX=shift
+ rotationZ=angle+shift/limit*5f
+ }.draggable(rememberDraggableState{pull=(pull+it*.74f).coerceIn(if(pin)0f else -limit,limit*1.5f)},drag,onDragStarted={held=true},onDragStopped={v->
+ if(drag==Orientation.Vertical&&pull>limit*.18f&&(pull>limit*.66f||v>limit*8))onPin?.invoke(pull)
+ held=false;pull=0f})
+ .combinedClickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null,onLongClickLabel=if(pin)"Unpin" else "Pin",onLongClick=onPin?.let{fn->{fn(0f)}}){if(create!=null)create() else if(pin)onExpand() else open=!open}
  .drawBehind{
  val dst=IntSize(size.width.roundToInt(),size.height.roundToInt())
  fun sheet(y:Int)=drawImage(paper,srcOffset=IntOffset(0,49),srcSize=IntSize(1536,942),dstOffset=IntOffset(0,y),dstSize=dst)
- rotate(2f){sheet(3.dp.roundToPx())}
+ if(!pin&&index==0)rotate(2f){sheet(3.dp.roundToPx())}
  sheet(0)
  }){
- Column(Modifier.fillMaxWidth().animateContentSize(spring(.87f,290f)).padding(horizontal=23.dp,vertical=24.dp)){
+ Column(Modifier.fillMaxWidth().animateContentSize(spring(.87f,290f)).padding(horizontal=if(mini)9.dp else 23.dp,vertical=if(mini)17.dp else 24.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
- Text(title,Modifier.weight(1f),fontFamily=serif,fontStyle=FontStyle.Italic,fontSize=14.sp,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
- if(page>0)Text("  p. $page",fontFamily=serif,fontSize=13.sp,color=ink)
+ Text(title,Modifier.weight(1f),fontFamily=serif,fontStyle=FontStyle.Italic,fontSize=if(mini)12.sp else 14.sp,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+ if(page>0&&!mini)Text("  p. $page",fontFamily=serif,fontSize=13.sp,color=ink)
  }
  HorizontalDivider(Modifier.padding(top=5.dp),color=Color(0x88964432))
  Column(Modifier.fillMaxWidth().drawBehind{
  var y=line.toPx()
  while(y<=size.height+1){drawLine(Color(0x44657883),Offset(0f,y),Offset(size.width,y),.65.dp.toPx());y+=line.toPx()}
  }){
- Text(body,Modifier.fillMaxWidth(),fontFamily=serif,color=ink,fontSize=17.sp,lineHeight=line,minLines=2,maxLines=if(open)Int.MAX_VALUE else 4,overflow=TextOverflow.Ellipsis)
- if(author.isNotBlank()||create!=null)Text("— "+(if(create!=null)date else author),fontFamily=serif,fontSize=14.sp,lineHeight=line,color=ink)
+ Text(body,Modifier.fillMaxWidth(),fontFamily=serif,color=ink,fontSize=if(mini)13.sp else 17.sp,lineHeight=line,minLines=if(mini)4 else 2,maxLines=if(open)Int.MAX_VALUE else 4,overflow=TextOverflow.Ellipsis)
+ if(!mini&&(author.isNotBlank()||create!=null))Text("— "+(if(create!=null)date else author),fontFamily=serif,fontSize=14.sp,lineHeight=line,color=ink)
  }
  if(open){Text(date,fontSize=12.sp,color=ink);actions()}
  }
- if(index==0)Image(clip,null,Modifier.align(Alignment.TopCenter).offset(y=(-29).dp).size(49.dp))
+ if(pin)Canvas(Modifier.align(Alignment.TopCenter).size(22.dp).graphicsLayer{
+ scaleX=stamp.value;scaleY=stamp.value;rotationZ=(1-stamp.value)*28f;translationY=(stamp.value-1)*18.dp.toPx()
+ }){
+ val r=size.width*.37f
+ drawCircle(Brush.radialGradient(listOf(Color(0x99000000),Color.Transparent),center+Offset(r*.33f,r*.55f),r*1.28f),r*1.28f,center+Offset(r*.33f,r*.55f))
+ drawCircle(Color(0xff624019),r)
+ drawCircle(Brush.radialGradient(listOf(Color(0xfffffae2),Color(0xffffd581),Color(0xffac6e25),Color(0xff633711),Color(0xffedbf75)),center-Offset(r*.28f,r*.36f),r*1.28f),r*.94f,center-Offset(0f,r*.13f))
+ }else if(index==0)Image(clip,null,Modifier.align(Alignment.TopCenter).offset(y=(-29).dp).size(49.dp))
  }
 }

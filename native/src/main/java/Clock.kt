@@ -76,8 +76,12 @@ internal fun Library.toggle(){
  var discard by remember{mutableStateOf(false)}
  var custom by remember{mutableStateOf(if(limit>0&&limit/60000 !in listOf(10L,20L,30L,60L))(limit/60000).toString() else "")}
  val sec=clockSeconds(limit,elapsed,if(start==0L&&elapsed==0L)custom else "")
- Box(Modifier.fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
- Title("%02d:%02d:%02d".format(sec/3600,sec/60%60,sec%60),46)
+ Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
+ ReadingGlass(lib,start,limit,Modifier.fillMaxWidth(.38f).widthIn(max=138.dp).aspectRatio(2f/3f))
+ Column(horizontalAlignment=Alignment.CenterHorizontally){
+ Title("%02d:%02d:%02d".format(sec/3600,sec/60%60,sec%60),30)
+ Hint(when{limit>0&&elapsed>=limit->"Complete";start==0L&&elapsed>0->"Paused";limit==0L&&custom.isBlank()->"Elapsed · 1h glass";else->"Remaining"})
+ }
  }
  if(start==0L&&elapsed==0L){
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
