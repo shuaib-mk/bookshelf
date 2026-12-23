@@ -496,7 +496,7 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
 
 @Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier){
  val lamp=lampLocal.current
- val filter=remember(finish.color){ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
+ val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
  val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Box(modifier){
  val bitmap=rememberShelfImage(finish.background)

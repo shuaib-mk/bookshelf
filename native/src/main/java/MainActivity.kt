@@ -8,6 +8,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -478,8 +480,8 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
 }
 
 
-// Keep the two artwork-heavy destinations after their first visit. Unplaced
-// children do not draw or receive taps. Release other screens after their exit.
+// Keep the two artwork-heavy destinations after their first visit. Park hidden
+// layers offscreen so returning does not rebuild the entire shelf. Release other screens after their exit.
 @Composable private fun ShelfTabs(selected:Int,ms:Int,dock:GlassDock,mod:Modifier,content:@Composable (Int)->Unit){
  val transition=updateTransition(selected,label="Tabs")
  Box(mod){
@@ -491,15 +493,14 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  val offset=transition.animateFloat(transitionSpec={tween(ms)},label="Tab slide"){
  when{it<tab->1f/22;it>tab->-1f/24;else->0f}
  }
- val inFlight=remember(opacity){derivedStateOf{opacity.value>0f}}
  if(on||transition.currentState==tab||tab<2&&visited){
  if(tab==2)SideEffect{dock.opacity=opacity}
- Box(Modifier.fillMaxSize().zIndex(if(on)1f else 0f).layout{measurable,constraints->
+ Box(Modifier.fillMaxSize().zIndex(if(on)1f else 0f).semantics{if(!on)hideFromAccessibility()}.layout{measurable,constraints->
  val child=measurable.measure(constraints)
  layout(child.width,child.height){
- if(on||inFlight.value)child.placeWithLayer(0,0){
+ child.placeWithLayer(0,0){
  alpha=opacity.value
- translationX=offset.value*size.width
+ translationX=if(alpha==0f)size.width*2f else offset.value*size.width
  }
  }
  }){
