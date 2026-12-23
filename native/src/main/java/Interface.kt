@@ -79,7 +79,7 @@ val panelColor=Color(0xff1e1e1e)
  Meter(pct)
  Text(if(total>0)"$page / $total pages · ${(pct*100).roundToInt()}%" else "$page pages",fontSize=13.sp,color=muted)
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
- Button({read(b,coverBounds)}){Text("Read")}
+ Button({read(b,coverBounds)},Modifier.guide("resume")){Text("Read")}
  TextButton({lib.selected=b.id();route("Log pages")}){Text("Log")}
  }
  }
@@ -100,7 +100,7 @@ val panelColor=Color(0xff1e1e1e)
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
  var menu by remember{mutableStateOf(false)}
  Box(Modifier.weight(1f)){
- Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{menu=true},verticalAlignment=Alignment.CenterVertically){
+ Row(Modifier.fillMaxWidth().heightIn(min=48.dp).guide("queue").clickable{menu=true},verticalAlignment=Alignment.CenterVertically){
  Box(Modifier.weight(1f,fill=false)){Title(chosen.ifBlank{"Reading & up next"},23)}
  Text("  ⌄",color=muted)
  }

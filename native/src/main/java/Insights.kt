@@ -91,7 +91,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
  Box(contentAlignment=Alignment.Center){
  val fraction by animateFloatAsState((completed.size.toFloat()/max(1,goal)).coerceIn(0f,1f),tween(550),label="Annual goal")
- CircularProgressIndicator(progress={fraction},modifier=Modifier.size(84.dp),strokeWidth=7.dp,trackColor=Color.DarkGray)
+ CircularProgressIndicator(progress={fraction},modifier=Modifier.size(84.dp).guide("goal"),strokeWidth=7.dp,trackColor=Color.DarkGray)
  Text("${completed.size}/$goal",fontSize=13.sp)
  }
  Column(Modifier.weight(1f)){Text("Annual goal",fontWeight=FontWeight.SemiBold);Hint(if(completed.size>=goal)"Goal reached" else "${goal-completed.size} books to go")}

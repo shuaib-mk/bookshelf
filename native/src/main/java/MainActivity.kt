@@ -291,17 +291,7 @@ private class CoverPosition {
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
  CompositionLocalProvider(tabClearance provides (bottom+barHeight)){
  Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
- AnimatedContent(targetState=lib.tab,modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
- val sign=if(targetState>initialState)1 else -1
- (fadeIn(tween(duration))+slideInHorizontally(tween(duration)){it*sign/22}) togetherWith
- (fadeOut(tween(duration*3/4))+slideOutHorizontally(tween(duration)){ -it*sign/26})
- },label="Tab change"){tab->
- if(tab==2){
- val opacity=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)duration else duration*3/4)},label="Timer visibility"){
- if(it==EnterExitState.Visible)1f else 0f
- }
- SideEffect{glassDock.opacity=opacity}
- }
+ ShelfTabs(lib.tab,duration,glassDock,Modifier.weight(1f).fillMaxWidth()){tab->
  when(tab){
  1->Column(Modifier.padding(horizontal=18.dp).libraryGestures({explore="Rooms"},{explore="Rewind"})){
  Row(verticalAlignment=Alignment.CenterVertically){
@@ -485,4 +475,37 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
     val last=(count-1).toFloat()
     val position=(x*count/width.coerceAtLeast(1)-.5f).coerceIn(0f,last)
     return if(rtl)last-position else position
+}
+
+
+// Keep the two artwork-heavy destinations after their first visit. Unplaced
+// children do not draw or receive taps. Release other screens after their exit.
+@Composable private fun ShelfTabs(selected:Int,ms:Int,dock:GlassDock,mod:Modifier,content:@Composable (Int)->Unit){
+ val transition=updateTransition(selected,label="Tabs")
+ Box(mod){
+ for(tab in 0..4)key(tab){
+ val on=selected==tab
+ var visited by remember{mutableStateOf(on)}
+ if(on&&!visited)SideEffect{visited=true}
+ val opacity=transition.animateFloat(transitionSpec={tween(if(targetState==tab)ms else ms*3/4)},label="Tab opacity"){if(it==tab)1f else 0f}
+ val offset=transition.animateFloat(transitionSpec={tween(ms)},label="Tab slide"){
+ when{it<tab->1f/22;it>tab->-1f/24;else->0f}
+ }
+ val inFlight=remember(opacity){derivedStateOf{opacity.value>0f}}
+ if(on||transition.currentState==tab||tab<2&&visited){
+ if(tab==2)SideEffect{dock.opacity=opacity}
+ Box(Modifier.fillMaxSize().zIndex(if(on)1f else 0f).layout{measurable,constraints->
+ val child=measurable.measure(constraints)
+ layout(child.width,child.height){
+ if(on||inFlight.value)child.placeWithLayer(0,0){
+ alpha=opacity.value
+ translationX=offset.value*size.width
+ }
+ }
+ }){
+ content(tab)
+ }
+ }
+ }
+ }
 }

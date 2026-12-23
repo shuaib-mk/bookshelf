@@ -29,22 +29,22 @@ internal data class Tip(val id:String,val tab:Int,val title:String,val body:Stri
 private val tips=listOf(
  Tip("add",1,"Start with a book","Tap + to add a book you own, or enter its title and author yourself."),
  Tip("lookup",1,"Find your edition","Enter a title, author or ISBN here, then tap Find editions. Check the details and tap Save book.","Add book"),
- Tip("barcode",1,"Scan a physical copy","Scan the ISBN or choose a barcode photo. Book photos below lets you add the front, spine and back.","Add book"),
+ Tip("barcode",1,"Scan a physical copy","Scan the ISBN or choose a barcode photo. Use Book photos below to add the front, spine and back.","Add book"),
  Tip("search",1,"Find books online","This search looks through your library and online catalogs."),
  Tip("source",1,"Choose a source","Try Gutenberg, Internet Archive, Open Library or Wikisource. Download text to read offline. A catalog entry alone only saves details.","Search"),
- Tip("book",1,"Pick up a book","Tap a spine to open the 3D book. Drag to rotate it. Tap Read to begin, or attach a text file if the book has no text."),
- Tip("book",1,"Read your way","Drag a corner to turn a page. Pinch inward for two pages. Tap the center for paper, type size and page tools."),
+ Tip("book",1,"Pick up a book","Tap a cover or spine to open the 3D book. Drag to rotate it. Tap Read to begin, or attach a text file if the book has no text."),
  Tip("organize",1,"Arrange your shelves","Use this menu to move books, add decorations and bookends, or change the wood finish."),
- Tip("Home",0,"Your reading queue","Set a book’s status in Details. Home keeps current reads and your next four picks together."),
+ Tip("queue",0,"Your reading queue","Set a book’s status in Details. Home keeps current reads and your next four picks together."),
+ Tip("resume",0,"Read your way","Drag a corner to turn a page. Pinch inward for two pages. Tap the center for paper, type size and page tools."),
  Tip("timer",2,"Time a session","Choose your book and duration. Tap the hourglass to rotate it. Stop the session to log your pages."),
  Tip("pencil",3,"Capture a thought","Use the pencil to save a note or quote. Long-press a note to pin or unpin it."),
- Tip("Stats",4,"See your progress","Check reading time, streaks and finished books. Set your goals in Home settings."),
+ Tip("goal",4,"See your progress","Check reading time, streaks and finished books. Set your goals in Home settings."),
  Tip("settings",0,"Bring your library","Open Settings for imports, backups and the option to replay this tour."),
  Tip("imports",0,"Import from another app","Open Backups & imports for CSV book lists, Kindle clippings or a Readify backup.","Settings")
 )
 
 @Composable internal fun Walkthrough(tour:TourTargets,hasBooks:Boolean,show:(Tip)->Unit,close:()->Unit){
- val steps=remember(hasBooks){tips.filter{hasBooks||it.id !in listOf("book","timer","pencil")}}
+ val steps=remember(hasBooks){tips.filter{hasBooks||it.id !in listOf("book","resume","timer","pencil")}}
  var index by rememberSaveable{mutableIntStateOf(0)}
  val step=steps[index.coerceIn(steps.indices)]
  val ms=motionDuration.current
@@ -56,40 +56,40 @@ private val tips=listOf(
  var target by remember(index,w,h){mutableStateOf<Rect?>(null)}
  LaunchedEffect(index,w,h){
  show(step)
- // Read the final on-screen position after the panel or tab has travelled.
- delay(ms.toLong()+48)
- repeat(15){
+ // Follow layout and graphics-layer motion while the destination settles.
+ delay(ms.toLong().coerceAtMost(240))
+ repeat(24){frame->
  val node=tour.nodes[step.id]?.takeIf{it.isAttached}
  val rect=node?.boundsInRoot()
- if(rect!=null&&rect.width>4&&rect.height>4){target=rect;return@LaunchedEffect}
- delay(32)
+ if(rect!=null&&rect.width>4&&rect.height>4)target=rect
+ if(frame==23&&target==null)target=tour.nodes[listOf("Home","Library","Reading","Notes","Stats")[step.tab]]?.takeIf{it.isAttached}?.boundsInRoot()
+ delay(35)
  }
- target=tour.nodes[listOf("Home","Library","Reading","Notes","Stats")[step.tab]]?.takeIf{it.isAttached}?.boundsInRoot()
  }
  val r=target
- val above=(r?.center?.y?:0f)>h/2
+ val above=r!=null && r.top>h-r.bottom-with(density){72.dp.toPx()}
  val offset=with(density){(if(above)h-(r?.top?:h) else r?.bottom?:0f).toDp()}
  Canvas(Modifier.matchParentSize()){
- val mask=Path().apply{fillType=PathFillType.EvenOdd;addRect(Rect(Offset.Zero,size))}
- val hole=r?.inflate(4.dp.toPx())?.let{RoundRect(it,CornerRadius(minOf(it.width,it.height)*.32f))}
- if(hole!=null)mask.addRoundRect(hole)
- drawPath(mask,Color.Black.copy(alpha=.72f))
- if(hole!=null&&r!=null){
- drawPath(Path().apply{addRoundRect(hole)},Color.White,style=Stroke(1.5.dp.toPx()))
+ val hole=r?.inflate(3.dp.toPx())?.let{RoundRect(it,CornerRadius(minOf(it.width,it.height)*.32f))}
+ if(hole!=null){
+ val contour=Path().apply{addRoundRect(hole)}
+ drawPath(contour,Color.Black,style=Stroke(3.dp.toPx()))
+ drawPath(contour,Color.White,style=Stroke(1.5.dp.toPx()))
  val anchor=Offset(r.center.x,if(above)hole.top else hole.bottom)
- val tip=anchor+Offset(0f,(if(above)-22f else 22f)*density.density)
+ val tip=Offset(r.center.x.coerceIn(size.width*.12f,size.width*.88f),anchor.y+(if(above)-28f else 28f)*density.density)
+ drawLine(Color.Black,anchor,tip,3.dp.toPx())
  drawLine(Color.White,anchor,tip,1.dp.toPx())
  drawCircle(Color.White,3.dp.toPx(),tip)
  }
  }
- Row(Modifier.align(if(above)Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().padding(top=if(above)0.dp else offset+30.dp,bottom=if(above)offset+30.dp else 0.dp),horizontalArrangement=Arrangement.Center){
- if(r!=null)Column(Modifier.widthIn(max=440.dp).padding(horizontal=24.dp).verticalScroll(rememberScrollState())){
- Title(step.title,24)
+ Row(Modifier.align(if(above)Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().padding(top=if(above)32.dp else offset+30.dp,bottom=if(above)offset+30.dp else 90.dp),horizontalArrangement=Arrangement.Center){
+ if(r!=null)Column(Modifier.widthIn(max=440.dp).padding(horizontal=14.dp).background(Color(0xfa080808),androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).verticalScroll(rememberScrollState()).padding(14.dp)){
+ Title(step.title,21)
  Spacer(Modifier.height(6.dp))
- Text(step.body,fontSize=15.sp,lineHeight=21.sp,color=Color.White)
+ Text(step.body,fontSize=14.sp,lineHeight=19.sp,color=Color.White)
  }
  }
- Row(Modifier.align(if(above)Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding().widthIn(max=440.dp).fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+ Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom)).padding(10.dp).widthIn(max=390.dp).fillMaxWidth().background(Color(0xfa080808),androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
  TextButton(close){Text("Skip")}
  Text("${index+1} / ${steps.size}",Modifier.weight(1f),fontSize=12.sp)
  if(index>0)TextButton({index--}){Text("Back")}

@@ -175,6 +175,7 @@ import androidx.core.content.FileProvider
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
  Hint("Import a JSON backup from Readify. The native library stays separate.")
  }}
+ if(lib.showGuide)Spacer(Modifier.height(84.dp))
  }
  "Cloud sync"->SyncPanel(lib)
  "Shelf appearance"->ShelfStudio(lib)
