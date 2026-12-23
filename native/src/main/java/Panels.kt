@@ -170,10 +170,10 @@ import androidx.core.content.FileProvider
  }
  Disclosure("Backups & imports"){
  Transfers(lib)
- Action("Export library"){export.launch("q04ti-shelf.json")}
+ Action("Export library"){export.launch("Readify.json")}
  Action("Import library"){file.launch(arrayOf("application/json","text/*"))}
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
- Hint("Import a JSON backup from q04ti Shelf. The native library stays separate.")
+ Hint("Import a JSON backup from Readify. The native library stays separate.")
  }
  }
  "Cloud sync"->SyncPanel(lib)

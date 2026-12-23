@@ -18,7 +18,7 @@ private val lessons=listOf(
  Lesson("Your first book",listOf(
  "Add a book" to "Tap + on Home or Library. Search by title, author or ISBN, or enter the details yourself. Tap Save book.",
  "Have a physical copy?" to "Use Scan ISBN for the barcode. Open Book photos to capture the front, spine and back.",
- "Already have a list?" to "Home → Settings → Backups & imports accepts CSV lists, Kindle clippings and Shelf backups."
+ "Already have a list?" to "Home → Settings → Backups & imports accepts CSV lists, Kindle clippings and Readify backups."
  )),
  Lesson("Find something to read",listOf(
  "Search beyond your shelf" to "In Library, tap the magnifying glass. Tap Search in to switch from My library to Gutenberg, Open Library, Internet Archive or Wikisource.",
@@ -55,7 +55,7 @@ private val lessons=listOf(
  Surface(shape=RoundedCornerShape(22.dp),color=panelColor){
  Column(Modifier.widthIn(max=440.dp).heightIn(max=550.dp).padding(horizontal=20.dp,vertical=8.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
- Text("Shelf guide  ·  ${pager.currentPage+1} / ${lessons.size}",Modifier.weight(1f),fontSize=13.sp,color=muted)
+ Text("Readify guide  ·  ${pager.currentPage+1} / ${lessons.size}",Modifier.weight(1f),fontSize=13.sp,color=muted)
  TextButton(close){Text("Skip")}
  }
  Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){

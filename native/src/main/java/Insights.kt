@@ -63,7 +63,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  val layout=android.text.StaticLayout.Builder.obtain(body,0,body.length,p,950).setMaxLines(if(books.isEmpty())18 else 6).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
  c.save();c.translate(65f,202f);layout.draw(c);c.restore()
  books.take(12).forEachIndexed{i,b->val x=58+(i%6)*162;val y=680+i/6*279;c.drawBitmap(art.face(b,"image"),null,android.graphics.Rect(x,y,x+146,y+221),null)}
- p.textSize=35f;c.drawText("q04ti Shelf",65f,1368f,p)
+ p.textSize=35f;c.drawText("Readify",65f,1368f,p)
  val file=File(ctx.cacheDir,"reading-card.png");file.outputStream().use{out.compress(Bitmap.CompressFormat.PNG,100,it)}
  val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".files",file)
  ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share image"))
