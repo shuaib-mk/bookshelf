@@ -35,4 +35,18 @@ class SheetMeshTest {
         assertEquals(-390f,m.vertices[2*m.columns],.01f)
         assertEquals(800f,m.vertices.last(),.01f)
     }
+    @Test fun everyOpeningCornerKeepsItsEdgesContinuous(){
+        val mesh=SheetMesh()
+        for(corner in OpeningLeaves.corners){
+            var last=1f
+            for(frame in 0..120){
+                mesh.update(1000f,1600f,frame/120f,-1,corner)
+                val x=mesh.vertices[2*mesh.columns]/1000f
+                assertTrue(kotlin.math.abs(x-last)<.05f)
+                last=x
+                assertTrue(mesh.edgeHeight.all{it in -.0001f..1.001f})
+                if(frame==0||frame==120)assertTrue(mesh.edgeHeight.all{it<.0001f})
+            }
+        }
+    }
 }

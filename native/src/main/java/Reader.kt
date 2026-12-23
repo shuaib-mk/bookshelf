@@ -653,6 +653,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  Title("Reading settings",21,Modifier.weight(1f));CloseButton{dismissSettings()}
  }
  Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+ Disclosure("Page tools & folds"){
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action("Open spread"){dismissSettings();camera=SpreadCamera();wide=true}
  Action("Fan pages"){dismissSettings();desk="Fan"}
@@ -674,6 +675,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
 
+ }
  if(layout.partial)Hint("Calculating page count...") else if(layout.lines.size>1){
  var target by remember(layout,i){mutableFloatStateOf(i.toFloat())}
  Hint("Page "+(target.roundToInt()+1)+" of "+layout.lines.size)
@@ -682,20 +684,25 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  lib.update(latest.with("progressText" to (i+1.0)/layout.lines.size,"turns" to latest.optInt("turns")+1,"paperIndex" to i,"paperOffset" to layout.block.getLineStart(layout.lines[i])))
  })
  }
- Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
- Action("Default"){size=17;spacing=1.15f;margins=20}
- Action("A−"){size=max(14,size-1)};Action("A+"){size=min(32,size+1)}
- Action(if(dark)"Light" else "Dark"){dark=!dark}
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text("Text size",Modifier.weight(1f))
+ TextButton({size=max(14,size-1)}){Text("A−")}
+ Text(size.toString())
+ TextButton({size=min(32,size+1)}){Text("A+")}
  }
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text("Dark paper",Modifier.weight(1f))
+ Switch(dark,{dark=it})
+ }
+ Disclosure("Paper & spacing"){
  PaperControls(stock,strength,dark,wearOf(b),art.font){kind,amount->
  stock=kind;strength=amount
  }
  Hint("Line spacing");Slider(spacing,{spacing=it},valueRange=1.05f..1.65f)
  Hint("Margins");Slider(margins.toFloat(),{margins=it.toInt()},valueRange=12f..46f)
- Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
- Action("Close book"){dismissSettings();leaving=true}
- Action("Done"){dismissSettings()}
+ TextButton({size=17;spacing=1.15f;margins=20}){Text("Reset text layout")}
  }
+ TextButton({dismissSettings();leaving=true}){Text("Close book")}
  }
  }
  }

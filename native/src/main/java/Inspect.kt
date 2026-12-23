@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
@@ -163,13 +164,24 @@ import kotlin.math.*
  c.restore()
  }
  if(!directRead){
- TextButton({if(draft==null){draft=b;rotate(49f)}else draft=null},Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end=14.dp).graphicsLayer{alpha=progress.value*(1-bridge.flatten)}){Text(if(draft==null)"Binding" else "Cancel",color=Color.White)}
+ Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end=14.dp).graphicsLayer{alpha=progress.value*(1-bridge.flatten)}){
+ var options by remember{mutableStateOf(false)}
+ if(draft!=null)TextButton({draft=null}){Text("Cancel",color=Color.White)}
+ else{
+ IconButton({if(progress.value>.98f)options=true}){Icon(androidx.compose.material.icons.Icons.Outlined.MoreHoriz,"Book options",tint=Color.White)}
+ DropdownMenu(options,{options=false}){
+ DropdownMenuItem(text={Text("Edit binding")},onClick={options=false;draft=b;rotate(49f)})
+ DropdownMenuItem(text={Text("Photos")},onClick={options=false;panel("Photos")})
+ HorizontalDivider(color=lineColor)
+ DropdownMenuItem(text={Text("Remove book")},onClick={options=false;panel("Remove")})
+ }
+ }
+ }
  IconButton({if(draft!=null)draft=null else close()},Modifier.semantics{contentDescription="Close book"}.statusBarsPadding().align(Alignment.TopStart).padding(start=16.dp).graphicsLayer{alpha=if(directRead)0f else ((progress.value-.55f)/.45f).coerceIn(0f,1f)*(1-bridge.flatten)}){
  Canvas(Modifier.size(12.dp)){drawLine(Color.White,androidx.compose.ui.geometry.Offset.Zero,androidx.compose.ui.geometry.Offset(size.width,size.height),1.25.dp.toPx());drawLine(Color.White,androidx.compose.ui.geometry.Offset(size.width,0f),androidx.compose.ui.geometry.Offset(0f,size.height),1.25.dp.toPx())}
  }
  BoxWithConstraints(Modifier.align(if(landscape)Alignment.CenterEnd else Alignment.BottomCenter)
  .then(if(landscape)Modifier.fillMaxWidth(.5f).statusBarsPadding().padding(top=44.dp) else Modifier.widthIn(max=560.dp).fillMaxWidth()).navigationBarsPadding()){
- val compact=maxWidth<350.dp
  val lower=if(landscape)0.dp else (maxHeight*.065f).coerceIn(6.dp,60.dp)
  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=19.dp,end=19.dp,bottom=lower).graphicsLayer{alpha=if(directRead)0f else ((progress.value-.55f)/.45f).coerceIn(0f,1f)*(1-bridge.flatten)},horizontalAlignment=Alignment.CenterHorizontally){
  if(draft!=null){
@@ -182,19 +194,16 @@ import kotlin.math.*
  Row(Modifier.fillMaxWidth(.78f)){listOf("Front","Spine","Back").forEachIndexed{i,s->
  Box(Modifier.weight(1f).height(44.dp).clickable{rotate(i*90f)},contentAlignment=Alignment.Center){Text(s,color=Color(0xffaaaaaa),fontWeight=FontWeight.Medium,fontSize=13.sp)}
  }}
- HorizontalDivider(Modifier.fillMaxWidth(.78f),color=Color(0xff303030),thickness=.7.dp)
- Spacer(Modifier.height(15.dp))
- Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
- for(s in listOf("Details","Photos","Read","Remove")){
- Surface(onClick={if(progress.value>.98f)panel(s)},modifier=Modifier.weight(1f).height(39.dp),color=Color(0xff242424),shape=RoundedCornerShape(11.dp),border=BorderStroke(.7.dp,Color(0xff393939))){
- Box(contentAlignment=Alignment.Center){Text(s,fontSize=if(compact)11.sp else 13.sp,fontWeight=FontWeight.SemiBold,color=if(s=="Remove")Color(0xffbababa) else Color(0xffededed),maxLines=1)}
- }
- }
- }
+ Spacer(Modifier.height(10.dp))
+ Row(Modifier.fillMaxWidth(.88f),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+ OutlinedButton({if(progress.value>.98f)panel("Details")},Modifier.weight(1f).heightIn(min=46.dp)){Text("Details")}
+ Button({if(progress.value>.98f)panel("Read")},Modifier.weight(1f).heightIn(min=46.dp)){Text("Read")}
+
  }
  }
  }
 }
 }
 
+}
 }

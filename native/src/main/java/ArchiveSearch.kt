@@ -155,9 +155,16 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  if(doc.has("provider"))CatalogEdition(lib,doc,{selected=null},route) else ArchiveEdition(lib,doc,{selected=null},route)
  return
  }
- Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ var choosing by remember{mutableStateOf(false)}
+ Box{
+ Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{choosing=true},verticalAlignment=Alignment.CenterVertically){
+ Text("Search in",color=muted,modifier=Modifier.weight(1f))
+ Text(sources[source]+"  ⌄")
+ }
+ DropdownMenu(choosing,{choosing=false}){
  sources.forEachIndexed{i,label->
- FilterChip(selected=source==i,onClick={if(source!=i){source=i;request=null;result=null;failure=""}},label={Text(label)})
+ DropdownMenuItem(text={Text(label)},onClick={choosing=false;if(source!=i){source=i;request=null;result=null;failure=""}})
+ }
  }
  }
  OutlinedTextField(q,{q=it.take(200)},singleLine=true,label={Text(if(source==2)"Gutenberg title or author" else if(source>=4)"Page or phrase" else if(online)"Title, author, subject or ISBN" else "Title, author or ISBN")},
@@ -179,14 +186,12 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  }
  }
  }
- Action("Search library"){submit()};return
+ return
  }
- Row(verticalAlignment=Alignment.CenterVertically){
- if(source==1){
+ if(source==1)Row(verticalAlignment=Alignment.CenterVertically){
  Checkbox(openOnly,{openOnly=it})
  Text("Scanned text",Modifier.weight(1f),fontSize=13.sp)
- }else Text(sources[source],Modifier.weight(1f),fontSize=13.sp)
- Button({submit()},enabled=q.isNotBlank()){Text("Search")}
+
  }
  val r=request
  val response=result

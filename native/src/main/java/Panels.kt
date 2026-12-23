@@ -158,9 +158,11 @@ import androidx.core.content.FileProvider
  var goal by remember{mutableStateOf(lib.data.optInt("daily",30).toString())}
  val thisYear=LocalDate.now().year.toString()
  var yearly by remember{mutableStateOf((lib.data.optJSONObject("goals")?.optInt(thisYear,lib.data.optInt("goal",20))?:lib.data.optInt("goal",20)).toString())}
+ Disclosure("Reading goals"){
  Field("Yearly book goal",yearly){yearly=it}
  Field("Daily minutes",goal){goal=it}
  Action("Save goal"){goal.toIntOrNull()?.let{lib.save(lib.data.with("daily" to it.coerceIn(1,1440),"goals" to (lib.data.optJSONObject("goals")?:JSONObject()).with(thisYear to (yearly.toIntOrNull()?:20).coerceIn(1,9999)),"goal" to (yearly.toIntOrNull()?:20).coerceIn(1,9999)));route("")}}
+ }
  Disclosure("Room & cloud sync"){
  Action("Cloud sync"){route("Cloud sync")}
  Action("Reading room"){route("Reading room")}
@@ -169,16 +171,16 @@ import androidx.core.content.FileProvider
  Transfers(lib)
  Action("Export library"){export.launch("q04ti-shelf.json")}
  Action("Import library"){file.launch(arrayOf("application/json","text/*"))}
- }
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
  Hint("Import a JSON backup from q04ti Shelf. The native library stays separate.")
+ }
  }
  "Cloud sync"->SyncPanel(lib)
  "Shelf appearance"->ShelfStudio(lib)
  "Reading room"->RoomSettings(lib)
  "Collections"->{
- Action("All books"){filter("");route("")}
- (lib.collections()+states+lib.books.flatMap{listOf(it.str("shelf"),it.str("format"))+(it.optJSONArray("shelves")?.strings()?:emptyList())}+lib.books.mapNotNull{it.str("finished").take(4).takeIf{year->year.length==4}?.plus(" Finished")}).filter{it.isNotBlank()}.distinct().forEach{s->Action(s){filter(s);route("")}}
+ DropdownMenuItem(text={Text("All books")},onClick={filter("");route("")})
+ (lib.collections()+states+lib.books.flatMap{listOf(it.str("shelf"),it.str("format"))+(it.optJSONArray("shelves")?.strings()?:emptyList())}+lib.books.mapNotNull{it.str("finished").take(4).takeIf{year->year.length==4}?.plus(" Finished")}).filter{it.isNotBlank()}.distinct().forEach{s->DropdownMenuItem(text={Text(s)},onClick={filter(s);route("")})}
  CollectionTools(lib)
  }
  "Read","Replace text"->{
@@ -218,15 +220,28 @@ import androidx.core.content.FileProvider
  "Details"->{
  Row(horizontalArrangement=Arrangement.spacedBy(18.dp)){
  Pic(b,false,Modifier.size(108.dp,162.dp)){}
- Column{Title(b.str("title"),23);Hint(b.str("author"));Hint(b.str("status"));if(b.optInt("total")>0)Hint("${b.optInt("page")} / ${b.optInt("total")} pages") else if(b.optInt("page")>0)Hint("Page ${b.optInt("page")}")}
+ Column{Title(b.str("title"),23);Hint(b.str("author"))}
  }
+ Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ Button({route("Read")}){Text("Read")}
+ TextButton({route("Log pages")}){Text("Log pages")}
+ TextButton({route("Note")}){Text("Note")}
+ }
+ Progress(lib,b,exit)
+ if(b.str("description").isNotBlank())Disclosure("About this book"){Text(b.str("description"))}
+ Disclosure("Edit book & photos"){
+ TextButton({route("Edit")}){Text("Edit details")}
+ TextButton({route("Photos")}){Text("Cover, spine & back")}
  if(b.str("paperText").isNotBlank()){
  var editingText by remember(b.id()){mutableStateOf(false)}
  Action("Edit reading text"){editingText=true}
  if(editingText)BookTextEditor(lib,b){editingText=false}
  }
- ArtworkExport(b)
  if(b.readable())Action("Replace reading text"){route("Replace text")}
+ TextButton({confirm="Delete this book, notes and logs?"}){Text("Delete book")}
+ }
+ ArtworkExport(b)
+ if(b.str("archiveKey").isNotBlank()||b.optInt("archiveId")>0)Disclosure("Edition & source"){
  if(b.str("archiveKey").matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,149}")))Action("Internet Archive edition"){route("Archive edition")}
  if(b.optInt("archiveId")>0){
  val ctx=LocalContext.current
@@ -237,7 +252,9 @@ import androidx.core.content.FileProvider
  ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://archive.org/details/$key")))
  }){Text("View on Internet Archive ↗")}
  }
- Progress(lib,b,exit)
+ }
+ Disclosure("Shelf appearance"){
+ Action(if(b.optBoolean("face"))"Show spine" else "Show front on shelf"){lib.flip(b);exit()}
  Row(verticalAlignment=Alignment.CenterVertically){
  Column(Modifier.weight(1f)){Text("Age as I read");Hint("Worn edges and warmer pages")}
  Switch(b.optBoolean("aging"),{lib.update(b.with("aging" to it,"demo" to false))})
@@ -253,12 +270,8 @@ import androidx.core.content.FileProvider
  }
  }
 
- Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("Read","Log pages","Note").forEach{s->Action(s){route(s)}}}
- for(s in listOf("Edit","Photos"))Action(s){route(s)}
- Action(if(b.optBoolean("face"))"Show spine" else "Show front on shelf"){lib.flip(b);exit()}
- if(b.str("description").isNotBlank())Text(b.str("description"))
- MoreDetails(lib,b)
- TextButton({confirm="Delete this book, notes and logs?"}){Text("Delete book")}
+ }
+ Disclosure("History, reviews & sharing"){MoreDetails(lib,b)}
  }
  "Photos"->Photos(lib,b)
  else->EditBook(lib,if(name=="Edit")b else JSONObject(),route,name=="Scan spine")

@@ -157,8 +157,9 @@ internal object OpeningLeaves{
         if(board>=.5f)renderer.draw(canvas,cover,w,h,pages.paper,board,true)
         // Only the topmost resting sheet is visible on each side of the spine.
         if(landed>=0)turn(landed)
-        for(i in landed+1 until waiting)if(phases[i]>=.5f)turn(i)
         if(waiting<count)turn(waiting)
+        // The curled tip can still overlap the stack past the halfway point.
+        for(i in landed+1 until waiting)if(phases[i]>=.5f)turn(i)
         for(i in waiting-1 downTo landed+1)if(phases[i]<.5f)turn(i)
         if(t<1f){
             val strength=(easeBook(t/.29f)*(1f-easeBook((t-.77f)/.23f))*84).toInt()
@@ -192,9 +193,17 @@ internal class SheetMesh {
     val vertices=FloatArray(2*(columns+1)*(rows+1))
     val light=IntArray(vertices.size/2)
     val verso=IntArray(light.size)
+    val edgeHeight=FloatArray(rows+1)
+    private val wave=FloatArray(columns+1){sin(PI.toFloat()*(it-.5f)/columns)}
+    private val ripple=FloatArray(columns+1){sin(2*PI.toFloat()*(it-.5f)/columns)}
     fun update(w:Float,h:Float,t:Float,paper:Int,corner:Float=1f){
         val lift=sin(PI.toFloat()*t).coerceAtLeast(0f)
         val recoil=sin(t*2*PI.toFloat())*lift
+        // A lifted corner leads first. The inner paper catches up at the
+        // crossover, then the tip trails as the sheet settles under gravity.
+        val arch=.19f+1.24f*lift*lift
+        val lag=.22f*recoil*(1f+.18f*abs(corner))
+        val roll=.125f*lift*sin(PI.toFloat()*(3f*t-.25f))
         val step=w/columns
         var i=0
         for(row in 0..rows){
@@ -205,8 +214,9 @@ internal class SheetMesh {
             var z=0f
             for(col in 0..columns){
                 val u=(col-.5f)/columns
-                val flex=1.14f*(.5f-u)+.86f*twist*u*u
-                val angle=(PI.toFloat()*t+lift*flex+.23f*recoil*sin(PI.toFloat()*u)).coerceIn(0f,PI.toFloat())
+                val bias=u*u*(.92f+.34f*(1f-lift))
+                val flex=arch*(.5f-u)+twist*bias
+                val angle=(PI.toFloat()*t+lift*flex+lag*wave[col]+roll*ripple[col]).coerceIn(0f,PI.toFloat())
                 val dx=cos(angle)
                 if(col>0){
                     x+=step*dx
@@ -215,7 +225,11 @@ internal class SheetMesh {
                 val lens=1f/(1f-.15f*z/w)
                 vertices[2*i]=x*lens
                 vertices[2*i+1]=h*(.5f+(v-.5f)*lens)
-                val shade=1f-lift*(.07f+.27f*(1f-abs(dx))+.10f*(1f-u))
+                val depth=z/w
+                if(col==columns)edgeHeight[row]=depth
+                val grazing=1f-abs(dx)
+                val shade=(1f-lift*(.046f+.31f*grazing*grazing+.135f*(1f-u)*(1f-u))
+                    +depth*(.055f+.028f*twist)).coerceIn(.52f,1f)
                 val grey=(255*shade).roundToInt()
                 light[i]=0xff000000.toInt() or (grey*0x010101)
                 // Hide mirrored type as the local surface turns away.
@@ -236,6 +250,8 @@ private class TurningSheets(val rtl:Boolean) {
         val gradient=Paint().apply{shader=LinearGradient(0f,0f,32f,0f,intArrayOf(0x61000000,0x22000000,0),floatArrayOf(0f,.36f,1f),Shader.TileMode.CLAMP)}
         Canvas(this).drawPaint(gradient)
     }
+    private val edge=Path()
+    private val edgeInk=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
     private val shadowVerts=FloatArray((mesh.rows+1)*4)
     private val white=Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.WHITE)}
     private val inserts=mutableMapOf<Int,Bitmap>()
@@ -285,18 +301,20 @@ private class TurningSheets(val rtl:Boolean) {
         val lift=sin(PI.toFloat()*t)
         if(lift>.01f){
             // Follow the bent edge in each row so the shadow moves with the tip.
-            val width=w*(.035f+.245f*lift)
+            edge.rewind()
             for(row in 0..mesh.rows){
-                val edge=2*(row*(mesh.columns+1)+mesh.columns)
-                val x=mesh.vertices[edge]
-                val y=mesh.vertices[edge+1]
+                val edgeIndex=2*(row*(mesh.columns+1)+mesh.columns)
+                val x=mesh.vertices[edgeIndex]
+                val y=mesh.vertices[edgeIndex+1]
+                if(row==0)edge.moveTo(x,y) else edge.lineTo(x,y)
+                val width=w*(.009f+.30f*mesh.edgeHeight[row])
                 val k=4*row
                 shadowVerts[k]=x
                 shadowVerts[k+1]=y
                 shadowVerts[k+2]=x+width
                 shadowVerts[k+3]=y
             }
-            paint.alpha=(lift*255).roundToInt()
+            paint.alpha=(255f*min(1f,lift*4f)*(1f-.38f*lift)).roundToInt()
             c.save()
             c.clipRect(-w,0f,w,h)
             c.drawBitmapMesh(shadow,1,mesh.rows,shadowVerts,0,null,0,paint)
@@ -317,6 +335,12 @@ private class TurningSheets(val rtl:Boolean) {
             }
         }
         c.drawBitmapMesh(image,mesh.columns,mesh.rows,mesh.vertices,0,mesh.light,0,paint)
-        if(t>.32f)c.drawBitmapMesh(white,mesh.columns,mesh.rows,mesh.vertices,0,mesh.verso,0,paint)
+        if(t>.24f)c.drawBitmapMesh(white,mesh.columns,mesh.rows,mesh.vertices,0,mesh.verso,0,paint)
+        if(lift>.01f){
+            edgeInk.strokeWidth=max(1f,w*.00125f)
+            edgeInk.color=if(Color.red(paper)>110)Color.WHITE else 0xff827e77.toInt()
+            edgeInk.alpha=(135f*lift).roundToInt()
+            c.drawPath(edge,edgeInk)
+        }
     }
 }

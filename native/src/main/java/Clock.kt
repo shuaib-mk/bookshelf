@@ -83,22 +83,27 @@ internal fun Library.toggle(){
  Hint(when{limit>0&&elapsed>=limit->"Complete";start==0L&&elapsed>0->"Paused";limit==0L&&custom.isBlank()->"Elapsed · 1h glass";else->"Remaining"})
  }
  }
+ var customMode by remember{mutableStateOf(custom.isNotBlank())}
  if(start==0L&&elapsed==0L){
- Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
- listOf(0,10,20,30,60).forEach{v->
- val selected=limit==v*60000L&&custom.isBlank()
- Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp)).background(card)
- .border(1.dp,if(selected)muted else lineColor,RoundedCornerShape(11.dp)).clickable{custom="";lib.save(lib.data.with("limit" to v*60000L))},contentAlignment=Alignment.Center){
- Text(if(v==0)"∞" else "${v}m",fontSize=13.sp)
+ val presets=listOf(0,10,20,30,60)
+ val labels=presets.map{if(it==0)"Open timer" else "$it minutes"}+"Custom duration"
+ var menu by remember{mutableStateOf(false)}
+ Box{
+ PickerButton(if(customMode)labels.last() else labels[presets.indexOf((limit/60000).toInt()).coerceAtLeast(0)]){menu=true}
+ DropdownMenu(menu,{menu=false}){
+ labels.forEachIndexed{i,label->DropdownMenuItem(text={Text(label)},onClick={
+ menu=false;customMode=i==presets.size
+ if(!customMode){custom="";lib.save(lib.data.with("limit" to presets[i]*60000L))}
+ })}
  }
  }
- }
+ if(customMode)
  OutlinedTextField(custom,{s->if(s.length<=4&&s.all{it.isDigit()})custom=s},Modifier.fillMaxWidth(),placeholder={Text("Custom minutes")},singleLine=true,shape=RoundedCornerShape(12.dp),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
  }
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  val complete=limit>0&&elapsed>=limit
  if(!complete)Button({
- if(start==0L&&elapsed==0L&&custom.isNotBlank()){
+ if(start==0L&&elapsed==0L&&customMode){
  val n=custom.toIntOrNull()?:0
  if(n !in 1..1440){lib.error="Choose 1 to 1440 minutes.";return@Button}
  lib.save(lib.data.with("limit" to n*60000L))
@@ -107,12 +112,23 @@ internal fun Library.toggle(){
  if(start==0L&&elapsed==0L&&android.os.Build.VERSION.SDK_INT>=33&&ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch("android.permission.POST_NOTIFICATIONS")
  lib.toggle()
  },shape=RoundedCornerShape(12.dp)){Text(if(start!=0L)"Pause" else if(elapsed>0)"Resume" else "Start reading")}
- Action(if(complete)"Finish session" else if(elapsed>0||start>0)"Stop" else "Manual log"){
+ fun logSession(){
  if(start>0)lib.toggle()
  lib.selected=lib.data.str("timerId").ifBlank{b.id()};panel("Log pages")
  }
- Action("Read"){lib.selected=b.id();panel("Read")}
- if(elapsed>0||start>0)Action("Discard"){discard=true}
+ if(complete)Button({logSession()}){Text("Finish session")}
+ else if(elapsed>0||start>0)TextButton({logSession()}){Text("Stop")}
+ TextButton({lib.selected=b.id();panel("Read")}){Text("Read")}
+ if(!complete||elapsed>0||start>0){
+ var options by remember{mutableStateOf(false)}
+ Box{
+ TextButton({options=true}){Text("More")}
+ DropdownMenu(options,{options=false}){
+ if(elapsed>0||start>0)DropdownMenuItem(text={Text("Discard session")},onClick={options=false;discard=true})
+ else DropdownMenuItem(text={Text("Log manually")},onClick={options=false;logSession()})
+ }
+ }
+ }
  }
  if(discard)ShelfDialog(onDismissRequest={discard=false},text={Text("Discard this session?")},confirmButton={DialogAction({lib.save(lib.data.with("timerId" to "","elapsed" to 0L,"timerStart" to 0L));discard=false}){Text("Discard")}},dismissButton={DialogAction({discard=false}){Text("Cancel")}})
  AtmosphereControls()

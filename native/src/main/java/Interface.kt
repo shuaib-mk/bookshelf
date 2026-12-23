@@ -1,5 +1,7 @@
 package app.q04ti.shelf.compose
 import androidx.activity.compose.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.activity.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -56,7 +58,11 @@ val panelColor=Color(0xff1e1e1e)
  val preview=remember(lib.books,chosen,hidden){homeBooks(lib.books,chosen,hidden?.strings()?.toSet().orEmpty())}
  val current=lib.books.firstOrNull{it.str("status")==states[1]}?:lib.book
  Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
- Hint(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")))
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")),Modifier.weight(1f),color=muted,fontSize=14.sp)
+ IconButton({route("Settings")}){Icon(Icons.Outlined.Tune,"Settings")}
+ IconButton({route("Add book")}){Icon(Icons.Outlined.Add,"Add book")}
+ }
  val greeting=when(java.time.LocalTime.now().hour){in 0..11->"morning";in 12..17->"afternoon";else->"evening"}
  Title("Good $greeting, "+lib.data.str("readerName").ifBlank{"reader"}+".",32)
  current?.let{b->
@@ -73,8 +79,8 @@ val panelColor=Color(0xff1e1e1e)
  Meter(pct)
  Text(if(total>0)"$page / $total pages · ${(pct*100).roundToInt()}%" else "$page pages",fontSize=13.sp,color=muted)
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
- Action("▶ Read now"){read(b,coverBounds)}
- Action("+ Log"){lib.selected=b.id();route("Log pages")}
+ Button({read(b,coverBounds)}){Text("Read")}
+ TextButton({lib.selected=b.id();route("Log pages")}){Text("Log")}
  }
  }
  }
@@ -102,16 +108,21 @@ val panelColor=Color(0xff1e1e1e)
  (listOf("","All books")+states+lib.collections()).distinct().forEach{s->DropdownMenuItem(text={Text(s.ifBlank{"Reading & up next"})},onClick={lib.save(lib.data.with("chosen" to s));menu=false})}
  }
  }
- if(chosen.isBlank())HomeDecor(lib)
- Action("View all →"){viewAll("")}
+ var options by remember{mutableStateOf(false)}
+ var decorating by remember{mutableStateOf(false)}
+ Box{
+ IconButton({options=true}){Icon(Icons.Outlined.MoreHoriz,"Home shelf options")}
+ DropdownMenu(options,{options=false}){
+ if(chosen.isBlank())DropdownMenuItem(text={Text("Edit Home decor")},onClick={options=false;decorating=true})
+ DropdownMenuItem(text={Text("View library")},onClick={options=false;viewAll("")})
+ DropdownMenuItem(text={Text("Customize Home")},onClick={options=false;route("Reading room")})
+ DropdownMenuItem(text={Text("Scan spine")},onClick={options=false;route("Scan spine")})
+ }
+ }
+ if(decorating)HomeDecor(lib){decorating=false}
  }
  if(preview.isEmpty()&&chosen.isBlank())Hint("Mark a book Currently reading or Want to read to see it here.")
  else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,open=open)
- }
- Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
- Action("Find by ISBN"){route("Add book")}
- Action("Scan spine"){route("Scan spine")}
- Action("Customize"){route("Reading room")}
  }
  if(lib.data.optBoolean("showJournal",true))lib.notes.getOrNull((today.toEpochDay()%max(1,lib.notes.size)).toInt())?.let{Title("From your journal",20);Text(it.str("text"))}
  }
@@ -185,20 +196,18 @@ internal fun JSONObject.homeAccents():List<Slot> {
  }
 }
 
-@Composable private fun HomeDecor(lib:Library){
- var side by remember{mutableIntStateOf(-1)}
- Action("Edit"){side=0}
- if(side<0)return
+@Composable private fun HomeDecor(lib:Library,close:()->Unit){
+ var side by remember{mutableIntStateOf(0)}
  val codes=lib.data.optJSONArray("homeDecor")
  fun set(code:String){
  val updated=JSONArray(List(2){if(it==side)code else codes?.optString(it).orEmpty()})
  lib.save(lib.data.with("homeDecor" to updated))
- side=-1
+ close()
  }
- androidx.compose.ui.window.Dialog(onDismissRequest={side=-1}){
+ androidx.compose.ui.window.Dialog(onDismissRequest={close()}){
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
- Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{side=-1}}
+ Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{close()}}
  Hint("Shown beside your books when space allows. Library stays separate.")
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
  listOf("Left","Right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}

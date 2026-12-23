@@ -289,12 +289,6 @@ private class CoverPosition {
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
  CompositionLocalProvider(tabClearance provides (bottom+barHeight)){
  Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
- Row(Modifier.fillMaxWidth().padding(18.dp,10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
- Title("q04ti Shelf",21,Modifier.weight(1f))
- IconButton({overlay="Settings"}){Icon(Icons.Outlined.Tune,"Settings")}
- Button({overlay="Add book"}){Text("+ Add book")}
- }
- HorizontalDivider(color=lineColor,thickness=.6.dp)
  AnimatedContent(targetState=lib.tab,modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
  val sign=if(targetState>initialState)1 else -1
  (fadeIn(tween(duration))+slideInHorizontally(tween(duration)){it*sign/22}) togetherWith
@@ -317,9 +311,9 @@ private class CoverPosition {
  }
  }
  if(editing)TextButton({editing=false}){Text("Done")} else{
- TextButton({explore="Rooms"}){Text("Explore")}
- IconButton({overlay="Search"}){Icon(Icons.Outlined.Search,"Search library or Internet Archive")}
- IconButton({overlay="Shelf appearance"}){Icon(Icons.Outlined.Palette,"Shelf appearance")}
+ IconButton({overlay="Add book"}){Icon(Icons.Outlined.Add,"Add book")}
+ IconButton({overlay="Search"}){Icon(Icons.Outlined.Search,"Search library and online catalogs")}
+
  IconButton({overlay="Library options"}){Icon(Icons.Outlined.MoreHoriz,"Library options")}
  }
  }
@@ -430,7 +424,7 @@ private class CoverPosition {
  if(reader||isSheet(targetState)||isSheet(initialState))EnterTransition.None togetherWith ExitTransition.None
  else (fadeIn(tween(ms))+slideInVertically(tween(ms)){it/22}) togetherWith (fadeOut(tween(ms*3/4))+slideOutVertically(tween(ms)){it/30})
  },label="Library panel"){panel->
- if(panel=="Library options")LibraryOptions(lib,shelf,books,list,sort,{list=!list;overlay=""},{sort=it;overlay=""},{overlay=it},{decor->showDecor=decor;editing=true;list=false;query="";sort="Custom";overlay=""})
+ if(panel=="Library options")LibraryOptions(lib,shelf,books,list,sort,{list=!list;overlay=""},{sort=it;overlay=""},{if(it=="Explore"){overlay="";explore="Rooms"}else overlay=it},{decor->showDecor=decor;editing=true;list=false;query="";sort="Custom";overlay=""})
  else if(panel!=""){
  val amount=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)sheetMs*5/4 else sheetMs, easing=FastOutSlowInEasing)},label="Sheet travel"){state->if(state==EnterExitState.Visible)1f else 0f}
  Box(Modifier.fillMaxSize()){

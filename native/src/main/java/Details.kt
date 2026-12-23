@@ -35,7 +35,7 @@ import android.graphics.BitmapFactory
  var correct by remember{mutableStateOf(false)}
  Hint(listOf("series","format","shelf","year","language").map{b.str(it)}.filter{it.isNotBlank()}.joinToString(" · "))
  var show by remember{mutableStateOf(false)}
- Action(b.str("status")+"   ⌄"){show=true}
+ PickerButton(b.str("status")){show=true}
  if(show)ShelfDialog(onDismissRequest={show=false},title={Title("Reading status",21)},text={Column{states.forEach{s->
  TextButton({
  val next=b.with("demo" to false).applyReadingStatus(s)
@@ -58,10 +58,10 @@ import android.graphics.BitmapFactory
  }
  fun reset(){correct=false;pages=b.optInt("page").toFloat()}
  if(correct)ShelfDialog(onDismissRequest={reset()},text={Text("Correct progress and keep previous sessions?")},confirmButton={DialogAction({lib.update(b.with("page" to pages.roundToInt(),"status" to states[1],"finished" to ""));correct=false}){Text("Correct")}},dismissButton={DialogAction({reset()}){Text("Cancel")}})
- Action("Reading timer"){
+ TextButton({
  if(lib.data.str("timerId").isNotBlank()&&lib.data.str("timerId")!=b.id())lib.error="Finish your other session first."
  else{lib.tab=2;lib.selected=b.id();exit()}
- }
+ }){Text("Reading timer")}
 }
 
 @Composable fun Breakdown(lib:Library){
