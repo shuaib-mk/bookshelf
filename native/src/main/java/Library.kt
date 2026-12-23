@@ -35,6 +35,8 @@ fun demo():JSONObject{
  return JSONObject().with("books" to books,"logs" to JSONArray(),"notes" to JSONArray(),"daily" to 30,"goal" to 20)
 }
 class Library(app:Application):AndroidViewModel(app){
+ // Check before opening SQLite so upgrades leave existing readers alone.
+ var showGuide by mutableStateOf(!app.getDatabasePath("shelf.db").exists())
  private val store=app.openOrCreateDatabase("shelf.db",0,null).apply{execSQL("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)")}
  private val writer=Mutex()
  private val timelineFile=android.util.AtomicFile(java.io.File(app.filesDir,"shelf-history.json"))

@@ -58,7 +58,7 @@ val movingCover=compositionLocalOf<androidx.compose.runtime.State<Rect?>>{mutabl
 val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
 class MainActivity:ComponentActivity(){
  private val lib by viewModels<Library>()
- private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
+ private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.showGuide=false;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
  override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);navigate(intent)}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(0),navigationBarStyle=SystemBarStyle.dark(0))
@@ -142,6 +142,7 @@ private class CoverPosition {
  var explore by remember{mutableStateOf("")}
  var overlay by remember{mutableStateOf("")}
  var parent by remember{mutableStateOf("")}
+ if(lib.showGuide)Walkthrough{lib.showGuide=false}
  val panelScroll=remember{mutableMapOf<String,ScrollState>()}
  fun leavePanel(){
  overlay=parent

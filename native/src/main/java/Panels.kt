@@ -155,6 +155,7 @@ import androidx.core.content.FileProvider
  if(busy)LinearProgressIndicator()
  when(name){
  "Settings"->{
+ TextButton({lib.showGuide=true}){Text("Replay walkthrough")}
  var goal by remember{mutableStateOf(lib.data.optInt("daily",30).toString())}
  val thisYear=LocalDate.now().year.toString()
  var yearly by remember{mutableStateOf((lib.data.optJSONObject("goals")?.optInt(thisYear,lib.data.optInt("goal",20))?:lib.data.optInt("goal",20)).toString())}
