@@ -281,6 +281,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(editing||!physics||items.none{it.isStop})emptyList() else bookendRails(items,places)
  }
  val supports=remember(rails){rails.flatMap{rail->rail.keys.map{it to rail}}.toMap()}
+ val example=if(localTour.current!=null&&!expand&&!historical)items.firstOrNull{it.ids.size==1}?.key else null
  val groups=if(layered)visible else 0..0
  for(group in groups)key(group){
  val baseY=group*213f
@@ -396,7 +397,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }.value}
  Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
- else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
+ else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
  }

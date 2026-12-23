@@ -315,7 +315,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  entry(n,i,Modifier.fillMaxWidth().padding(horizontal=12.dp).animateItem(fadeInSpec=null,fadeOutSpec=null))
  }
  }
- if(lib.books.isNotEmpty())SmallFloatingActionButton(add,Modifier.align(Alignment.BottomEnd).padding(end=17.dp,bottom=tabClearance.current+8.dp).size(50.dp),shape=androidx.compose.foundation.shape.CircleShape,containerColor=Color(0xfff5f1e9),contentColor=Color.Black){Icon(Icons.Outlined.Edit,"New entry")}
+ if(lib.books.isNotEmpty())SmallFloatingActionButton(add,Modifier.align(Alignment.BottomEnd).padding(end=17.dp,bottom=tabClearance.current+8.dp).size(50.dp).guide("pencil"),shape=androidx.compose.foundation.shape.CircleShape,containerColor=Color(0xfff5f1e9),contentColor=Color.Black){Icon(Icons.Outlined.Edit,"New entry")}
  flying?.let{n->
  Box(Modifier.fillMaxSize().pointerInput(Unit){detectTapGestures{}}){
  entry(n,1,Modifier.fillMaxWidth().graphicsLayer{

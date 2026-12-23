@@ -60,7 +60,7 @@ val panelColor=Color(0xff1e1e1e)
  Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
  Text(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")),Modifier.weight(1f),color=muted,fontSize=14.sp)
- IconButton({route("Settings")}){Icon(Icons.Outlined.Tune,"Settings")}
+ IconButton({route("Settings")},Modifier.guide("settings")){Icon(Icons.Outlined.Tune,"Settings")}
  IconButton({route("Add book")}){Icon(Icons.Outlined.Add,"Add book")}
  }
  val greeting=when(java.time.LocalTime.now().hour){in 0..11->"morning";in 12..17->"afternoon";else->"evening"}

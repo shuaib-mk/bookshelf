@@ -98,7 +98,7 @@ class BookArt(val context: Context) {
     label(author,574f,93f,min(32f,w*.41f),initials)
     emblem(656f,min(42f,w*.52f))
  }
- internal fun faceKey(b:JSONObject,side:String)=listOf(if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun faceKey(b:JSONObject,side:String)=listOf(b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
  internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){cache.put(faceKey(b,side),bitmap)}
  fun cachedFace(b:JSONObject,side:String)=cache.get(faceKey(b,side))
  fun face(b:JSONObject,side:String):Bitmap{

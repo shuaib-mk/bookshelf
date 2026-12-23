@@ -77,7 +77,7 @@ internal fun Library.toggle(){
  var custom by remember{mutableStateOf(if(limit>0&&limit/60000 !in listOf(10L,20L,30L,60L))(limit/60000).toString() else "")}
  val sec=clockSeconds(limit,elapsed,if(start==0L&&elapsed==0L)custom else "")
  Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Start){
- GlassSlot(Modifier.weight(.38f).aspectRatio(2f/3f))
+ GlassSlot(Modifier.guide("timer").weight(.38f).aspectRatio(2f/3f))
  Column(Modifier.weight(.62f),horizontalAlignment=Alignment.CenterHorizontally){
  Text("%02d:%02d:%02d".format(sec/3600,sec/60%60,sec%60),fontFamily=serif,fontSize=29.sp,maxLines=1,style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"))
  Hint(when{limit>0&&elapsed>=limit->"Complete";start==0L&&elapsed>0->"Paused";limit==0L&&custom.isBlank()->"Elapsed · 1h glass";else->"Remaining"})

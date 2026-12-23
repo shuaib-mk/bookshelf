@@ -142,7 +142,7 @@ private class CoverPosition {
  var explore by remember{mutableStateOf("")}
  var overlay by remember{mutableStateOf("")}
  var parent by remember{mutableStateOf("")}
- if(lib.showGuide)Walkthrough{lib.showGuide=false}
+ val tour=remember(lib.showGuide){if(lib.showGuide)TourTargets() else null}
  val panelScroll=remember{mutableMapOf<String,ScrollState>()}
  fun leavePanel(){
  overlay=parent
@@ -265,6 +265,7 @@ private class CoverPosition {
  }
  val wall=when(lib.data.str("theme")){"slate"->Color(0xff222327);"ink"->Color.Black;"automatic"->if(java.time.LocalTime.now().hour in 7..17)Color(0xff292929)else bg;else->bg}
  Surface(color=wall,modifier=Modifier.fillMaxSize()){
+ CompositionLocalProvider(localTour provides tour){
  Box{
  var barHeight by remember{mutableStateOf(86.dp)}
  val lamp=rememberLamp(lib.data.optBoolean("dynamicLight",true)&&overlay.isBlank()&&(active||(explore.isBlank()&&lib.tab<=1)))
@@ -312,10 +313,10 @@ private class CoverPosition {
  }
  }
  if(editing)TextButton({editing=false}){Text("Done")} else{
- IconButton({overlay="Add book"}){Icon(Icons.Outlined.Add,"Add book")}
- IconButton({overlay="Search"}){Icon(Icons.Outlined.Search,"Search library and online catalogs")}
+ IconButton({overlay="Add book"},Modifier.guide("add")){Icon(Icons.Outlined.Add,"Add book")}
+ IconButton({overlay="Search"},Modifier.guide("search")){Icon(Icons.Outlined.Search,"Search library and online catalogs")}
 
- IconButton({overlay="Library options"}){Icon(Icons.Outlined.MoreHoriz,"Library options")}
+ IconButton({overlay="Library options"},Modifier.guide("organize")){Icon(Icons.Outlined.MoreHoriz,"Library options")}
  }
  }
  if(query.isNotBlank())Action("×  "+if(query.length>32)query.take(31)+"…" else query){query=""}
@@ -390,7 +391,7 @@ private class CoverPosition {
  val chosen=lib.tab==i
  val t=remember{Animatable(1f)}
  LaunchedEffect(chosen){if(chosen){t.snapTo(0f);t.animateTo(1f,tween(lib.data.optInt("motionMs",310).coerceIn(0,600)))}}
- Column(Modifier.weight(1f).clip(capsule).selectable(selected=chosen,role=Role.Tab){lib.tab=i}
+ Column(Modifier.weight(1f).guide(label).clip(capsule).selectable(selected=chosen,role=Role.Tab){lib.tab=i}
  .heightIn(min=50.dp).padding(vertical=5.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
  val color=if(preview==i)Color.White else Color(0xffc9c9c9)
  Icon(icons[i],null,Modifier.graphicsLayer{
@@ -436,6 +437,19 @@ private class CoverPosition {
  lifted.value?.let{flight->
  CompositionLocalProvider(lampLocal provides lamp){
  FloatingDecor(lib,flight,ms){lifted.value=null}
+ }
+ }
+ if(tour!=null){
+ val previousTab=remember{lib.tab}
+ val previousPanel=remember{overlay}
+ Walkthrough(tour,lib.books.isNotEmpty(),{step->
+ lib.tab=step.tab
+ overlay=step.panel
+ },{
+ lib.tab=previousTab
+ overlay=previousPanel
+ lib.showGuide=false
+ })
  }
  }
  if(lib.error.isNotBlank())ShelfDialog(onDismissRequest={lib.error=""},confirmButton={DialogAction({lib.error=""}){Text("OK")}},text={Text(lib.error)})

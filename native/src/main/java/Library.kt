@@ -109,7 +109,10 @@ class Library(app:Application):AndroidViewModel(app){
  init{
  if(!data.optBoolean("archive50Added")){
  val catalogue=JSONArray(app.assets.open("archive.json").bufferedReader().use{it.readText()}).objects()
- if(catalogue.size==50)save(mergeClassics(data,catalogue),true)
+ if(catalogue.size==50){
+ val merged=mergeClassics(data,catalogue)
+ save(if(showGuide)starterLibrary(merged) else merged,true)
+ }
  }
  }
  fun queueSync(){if(account!=null){pendingSync?.cancel();pendingSync=viewModelScope.launch{delay(1800);sync()}}}

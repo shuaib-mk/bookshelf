@@ -59,7 +59,7 @@ fun isbn(b:Bitmap):String{
  }
  if(cameraOpen)Camera("ISBN",{cameraOpen=false}){bmp->cameraOpen=false;scope.launch{runCatching{withContext(Dispatchers.Default){isbn(bmp)}}.onSuccess{onCode(it)}.onFailure{lib.error="No ISBN detected. Try a closer photo."}}}
  val gallery=rememberLauncherForActivityResult(GetContent()){it?.let(::read)}
- Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ Row(Modifier.guide("barcode"),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action("Scan ISBN"){cameraOpen=true}
  Action("Barcode photo"){gallery.launch("image/*")}
  }

@@ -21,7 +21,7 @@ internal fun JSONObject.shelfHeight():Float{
 // Use the actual jacket for the illustration panels. Never stamp over a spine photo.
 internal fun paintJacket(c:Canvas,b:JSONObject,w:Float,ink:Int,cover:Bitmap?,font:Typeface):Boolean{
  val seed=b.editionSeed()
- val style=(seed/11)%9
+ val style=b.optInt("jacketStyle",(seed/11)%9)
  if(style==0||b.material()=="Leather")return false
  val pen=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val title=b.str("title")

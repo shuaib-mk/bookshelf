@@ -157,7 +157,7 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  }
  var choosing by remember{mutableStateOf(false)}
  Box{
- Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{choosing=true},verticalAlignment=Alignment.CenterVertically){
+ Row(Modifier.fillMaxWidth().heightIn(min=48.dp).guide("source").clickable{choosing=true},verticalAlignment=Alignment.CenterVertically){
  Text("Search in",color=muted,modifier=Modifier.weight(1f))
  Text(sources[source]+"  ⌄")
  }

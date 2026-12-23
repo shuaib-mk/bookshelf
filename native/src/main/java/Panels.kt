@@ -168,13 +168,13 @@ import androidx.core.content.FileProvider
  Action("Cloud sync"){route("Cloud sync")}
  Action("Reading room"){route("Reading room")}
  }
- Disclosure("Backups & imports"){
+ Box(Modifier.guide("imports")){Disclosure("Backups & imports"){
  Transfers(lib)
  Action("Export library"){export.launch("Readify.json")}
  Action("Import library"){file.launch(arrayOf("application/json","text/*"))}
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
  Hint("Import a JSON backup from Readify. The native library stays separate.")
- }
+ }}
  }
  "Cloud sync"->SyncPanel(lib)
  "Shelf appearance"->ShelfStudio(lib)
@@ -294,7 +294,7 @@ import androidx.core.content.FileProvider
  var color by remember{mutableStateOf(b.str("color").ifBlank{palette[0]})}
  fun value(k:String)=fields[k]?:if(k=="shelves")b.optJSONArray(k)?.strings()?.joinToString(", ").orEmpty() else b.str(k)
  var search by remember{mutableStateOf(b.str("isbn").ifBlank{b.str("title")})}
- Field("Search title, author or ISBN",search){search=it}
+ Box(Modifier.guide("lookup")){Field("Search title, author or ISBN",search){search=it}}
  Editions(search){edition->for(k in listOf("title","author","publisher","total","image","isbn","description","language","year"))if(edition.str(k).isNotBlank())fields[k]=edition.str(k)}
  Barcode(lib){fields["isbn"]=it;search=it}
  Disclosure("Book photos",scan){
