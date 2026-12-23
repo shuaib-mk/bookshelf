@@ -45,7 +45,7 @@ internal class EdgeBrowse(val page:Int,val side:Int,val start:Float,val flow:Int
 }
 
 // Keep fast scrubbing separate from the full-resolution page cache.
-private fun Pages.miniature(n:Int):Bitmap=synchronized(this){
+internal fun Pages.miniature(n:Int):Bitmap=synchronized(this){
  val scale=min(320f/w,540f/h).coerceAtMost(1f)
  val bitmap=Bitmap.createBitmap(max(1,(w*scale).roundToInt()),max(1,(h*scale).roundToInt()),Bitmap.Config.ARGB_8888)
  val canvas=Canvas(bitmap)

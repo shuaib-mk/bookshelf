@@ -91,7 +91,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val art=artLocal.current;val decor=art.decor
  val byId=remember(books){books.associateBy{it.id()}}
  val order=remember(books){books.map{it.id()}.withIndex().associate{it.value to it.index}}
- var items by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
+ var arrangement by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
+ val items=arrangement
  var selected by remember(name,editing){mutableStateOf(setOf<String>())}
  val stackBounds=remember{mutableMapOf<String,Rect>()}
  var impulse by remember{mutableFloatStateOf(1f)}
@@ -113,9 +114,9 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val snack=remember{SnackbarHostState()}
  fun commit(list:List<Slot>){lib.commitShelf(name,list);selected=emptySet()}
  fun remove(keys:Set<String>){
- val initial=items;val hidden=lib.layout(name).optJSONArray("hidden")?.strings()?:emptyList()
- val removed=items.filter{it.key in keys}
- lib.commitShelf(name,items-removed.toSet(),hidden+removed.flatMap{it.ids});selected=emptySet()
+ val initial=arrangement;val hidden=lib.layout(name).optJSONArray("hidden")?.strings()?:emptyList()
+ val removed=arrangement.filter{it.key in keys}
+ lib.commitShelf(name,arrangement-removed.toSet(),hidden+removed.flatMap{it.ids});selected=emptySet()
  val saved=lib.data
  scope.launch{if(snack.showSnackbar("Removed from shelf","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&saved===lib.data)lib.commitShelf(name,initial,hidden)}
  }
@@ -124,6 +125,9 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
  val unit=LocalDensity.current.density
  val max=maxWidth.value-21
+ val items=if(expand&&name.isBlank())remember(arrangement,books,max){
+  queueShelf(arrangement,books,max-22f)
+ }else arrangement
  var grabbed by remember{mutableStateOf("")}
  var drag by remember{mutableStateOf(Offset.Zero)}
  var cursor by remember{mutableStateOf(Offset.Zero)}
@@ -169,10 +173,10 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  candidate.key!=grabbed&&candidate.ids.size in 2..5&&heldSlot?.ids?.size==1&&place!=null&&
  p.x/unit in (place.x+10)..(place.x+place.width-10)&&p.y/unit in (place.y-24)..(place.y+place.height)
  }?.key.orEmpty()
- if(pileTarget!=""){items=original;return}
+ if(pileTarget!=""){arrangement=original;return}
  val nearest=base.minByOrNull{(_,r)->abs((r.x+r.width/2)*unit-p.x)+abs((r.y+r.height*.65f)*unit-p.y)*1.5f}?.key
  val i=original.indexOfFirst{it.key==grabbed};val j=original.indexOfFirst{it.key==nearest}
- if(i>=0&&j>=0){val next=original.toMutableList();next.add(j,next.removeAt(i));items=next}
+ if(i>=0&&j>=0){val next=original.toMutableList();next.add(j,next.removeAt(i));arrangement=next}
  }
  LaunchedEffect(grabbed){while(grabbed.isNotEmpty()){
  val speed=when{cursor.y<60*unit->-9*unit;cursor.y>height-60*unit->9*unit;else->0f}
@@ -198,8 +202,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val moving=original.first{it.key==grabbed}
  dropped=pileTarget
  commit(original.filter{it.key!=grabbed}.map{if(it.key==pileTarget)it.copy(ids=moving.ids+it.ids) else it})
- }else{dropped=grabbed;commit(items)}
- pileTarget="";grabbed=""}},onDragCancel={if(grabbed.isNotEmpty()){items=original;pileTarget="";grabbed=""}}){e,_->
+ }else{dropped=grabbed;commit(arrangement)}
+ pileTarget="";grabbed=""}},onDragCancel={if(grabbed.isNotEmpty()){arrangement=original;pileTarget="";grabbed=""}}){e,_->
  if(grabbed.isNotEmpty()){velocity.addPosition(e.uptimeMillis,e.position);e.consume();cursor=e.position;move()}else{scroller.dispatchRawDelta(cursor.y-e.position.y);cursor=e.position}
  }
  }.then(if(expand)Modifier else Modifier.verticalScroll(scroller,enabled=!editing).padding(bottom=if(editing)0.dp else tabClearance.current))){

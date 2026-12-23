@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import java.util.concurrent.atomic.AtomicReferenceArray
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import android.graphics.*
@@ -68,6 +73,15 @@ private class LeafPainter(val rtl:Boolean) {
     }
 }
 
+// Oldest leaf lifts first. Slightly uneven spacing gives a fast middle
+// flutter and a slower final landing. At most three leaves bend together.
+internal object OpeningLeaves{
+ val starts=floatArrayOf(.105f,.218f,.309f,.395f,.477f,.565f,.67f)
+ val durations=floatArrayOf(.286f,.255f,.246f,.231f,.238f,.258f,.29f)
+ val corners=floatArrayOf(-.64f,.84f,-.38f,.96f,.52f,-.76f,1f)
+ fun phase(i:Int,t:Float)=easeBook((t-starts[i])/durations[i])
+}
+
 @Composable internal fun BoxScope.BookEntrance(book:JSONObject,motion:ReadingMotion,pages:Pages,index:Int){
     val art=artLocal.current
     val cover=remember(book.id(),motion.ending){art.face(book,if(motion.ending)"back" else "image")}
@@ -83,6 +97,23 @@ private class LeafPainter(val rtl:Boolean) {
     }
     val renderer=remember(pages.flow){LeafPainter(pages.flow<0)}
     val sheets=remember(pages,book.id()){TurningSheets(pages.flow<0)}
+    val sequence=OpeningLeaves
+    val count=sequence.starts.size
+    val images=remember(pages,index){AtomicReferenceArray<Bitmap>(count)}
+    val phases=remember{FloatArray(count)}
+    // Never evict the destination or typeset an older page in the draw loop.
+    LaunchedEffect(pages,index,motion.ending){
+        if(!motion.ending)withContext(Dispatchers.Default){
+            for(i in 0 until count){
+                ensureActive()
+                val n=index-count+i
+                val image=if(n>=0)pages.cache.get(n)?:pages.miniature(n)
+                    else sheets.frontMatter(n,book,pages)
+                image.prepareToDraw()
+                images.set(i,image)
+            }
+        }
+    }
     Canvas(Modifier.fillMaxSize()){
         val t=motion.open
         if(t<=0f||t>=1f)return@Canvas
@@ -112,18 +143,23 @@ private class LeafPainter(val rtl:Boolean) {
             return@Canvas
         }
         val board=easeBook(t/.48f)
-        val first=easeBook((t-.17f)/.47f)
-        val second=easeBook((t-.41f)/.50f)
-        // The newest sheet lands on top of the previous one on the left.
-        fun turn(offset:Int, progress:Float){
-            val page=index-offset
-            val image=if(page>=0) pages.at(page) else sheets.frontMatter(page,book,pages)
-            sheets.draw(canvas,image,w,h,pages.paper,progress,if(offset==2)-.56f else 1f)
+        var landed=-1
+        var waiting=count
+        for(i in 0 until count){
+            phases[i]=sequence.phase(i,t)
+            if(phases[i]>=1f)landed=i
+            if(phases[i]<=0f&&waiting==count)waiting=i
+        }
+        fun turn(i:Int){
+            val image=images.get(i)?:return
+            sheets.draw(canvas,image,w,h,pages.paper,phases[i],sequence.corners[i])
         }
         if(board>=.5f)renderer.draw(canvas,cover,w,h,pages.paper,board,true)
-        if(first>=.5f)turn(2,first)
-        turn(1,second)
-        if(first<.5f)turn(2,first)
+        // Only the topmost resting sheet is visible on each side of the spine.
+        if(landed>=0)turn(landed)
+        for(i in landed+1 until waiting)if(phases[i]>=.5f)turn(i)
+        if(waiting<count)turn(waiting)
+        for(i in waiting-1 downTo landed+1)if(phases[i]<.5f)turn(i)
         if(t<1f){
             val strength=(easeBook(t/.29f)*(1f-easeBook((t-.77f)/.23f))*84).toInt()
             renderer.paint.apply{
@@ -158,13 +194,13 @@ internal class SheetMesh {
     val verso=IntArray(light.size)
     fun update(w:Float,h:Float,t:Float,paper:Int,corner:Float=1f){
         val lift=sin(PI.toFloat()*t).coerceAtLeast(0f)
+        val recoil=sin(t*2*PI.toFloat())*lift
         val step=w/columns
         var i=0
         for(row in 0..rows){
             val v=row.toFloat()/rows
             // Twist propagates from the lifting corner and dies away as the leaf settles.
             val twist=corner*(v-.5f)
-            val recoil=sin(t*2*PI.toFloat())*lift
             var x=0f
             var z=0f
             for(col in 0..columns){
@@ -204,7 +240,7 @@ private class TurningSheets(val rtl:Boolean) {
     private val white=Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.WHITE)}
     private val inserts=mutableMapOf<Int,Bitmap>()
     fun frontMatter(page:Int,book:JSONObject,pages:Pages)=inserts.getOrPut(page){
-        val w=540
+        val w=if(page< -2)320 else 540
         val h=(w.toFloat()*pages.h/pages.w).roundToInt().coerceIn(240,1500)
         val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(image)
@@ -222,7 +258,8 @@ private class TurningSheets(val rtl:Boolean) {
             block.draw(canvas)
             canvas.restore()
         }
-        line(book.str("title"),h*.38f)
+        // Flyleaves before the half-title show only the selected paper stock.
+        if(page>=-2)line(book.str("title"),h*.38f)
         if(page == -1){
             pen.textSize=23f
             line(book.str("author"),h*.74f)
