@@ -1,0 +1,46 @@
+package app.q04ti.shelf.compose
+
+import java.io.File
+import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.runBlocking
+import org.json.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class CatalogEditsTest {
+ @Test fun realCatalog()=runBlocking {
+ val text=GZIPInputStream(File("src/main/assets/gutenberg.tsv.gz").inputStream()).bufferedReader().use{it.readText()}
+ val result=gutenberg(text,"Emma Austen",1)
+ assertTrue(result.getJSONArray("docs").objects().any{it.str("identifier")=="pg-158"})
+ val first=gutenberg(text,"Dickens",1).getJSONArray("docs").objects().map{it.str("identifier")}
+ val next=gutenberg(text,"Dickens",2).getJSONArray("docs").objects().map{it.str("identifier")}
+ assertEquals(24,(first+next).distinct().size)
+ }
+ @Test fun editPreservesInkAndFolds(){
+ val mark=JSONObject("""{"at":8,"points":[[8,0.5,1]]}""")
+ val book=JSONObject().with("paperText" to "old text here","marks" to JSONArray().put(mark),"folds" to JSONArray("[8]"),"paperOffset" to 9)
+ val edited=editedBook(book,0,13,"longer text here")
+ assertEquals(12,edited.getInt("paperOffset"))
+ assertEquals(11,edited.getJSONArray("folds").getInt(0))
+ assertEquals(11,edited.getJSONArray("marks").getJSONObject(0).getJSONArray("points").getJSONArray(0).getInt(0))
+ assertEquals(8,mark.getInt("at"))
+ assertEquals("old text here",editedBook(edited,0,6,"old").str("paperText"))
+ }
+ @Test fun sectionsKeepSurrogates(){
+ val text="a".repeat(2799)+"\uD83D\uDE00"+"b".repeat(5000)
+ val edges=sectionEdges(text)
+ assertEquals(2799,edges[1])
+ assertEquals(text.length,edges.last())
+ }
+ @Test fun originalArtOnly(){
+ val doc=JSONObject("""{"files":[{"name":"a_spine.jpg"},{"name":"back-cover.png"},{"name":"front.jpg","private":true},{"name":"notspine.jpg"}]}""")
+ assertEquals(mapOf("spine" to "a_spine.jpg","back" to "back-cover.png"),bindingFiles(doc))
+ }
+ @Test fun independentAccents(){
+ val books=listOf(JSONObject().with("id" to "x"))
+ val state=JSONObject().with("homeDecor" to JSONArray(listOf("studio:jade","studio:clock")))
+ val accents=state.homeAccents()
+ assertEquals(listOf("home-0","x","home-1"),queueShelf(emptyList(),books,400f,accents).map{it.key})
+ assertTrue(queueShelf(emptyList(),emptyList(),400f,accents).isEmpty())
+ }
+}

@@ -186,11 +186,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.withTransformScaleS
  canvas.restore()
 }
 
-@Composable internal fun StudioGrid(decor:Decor,add:(Ornament)->Unit){
+@Composable internal fun StudioGrid(decor:Decor,choices:List<Ornament> = studio,add:(Ornament)->Unit){
  androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),Modifier.heightIn(max=390.dp),
  horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
- items(studio.size){i->
- val item=studio[i]
+ items(choices.size){i->
+ val item=choices[i]
  val bitmap by produceState<Bitmap?>(null,item){value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){decor.image(item.code)}}
  Column(Modifier.clip(RoundedCornerShape(12.dp)).background(card).clickable{add(item)}.padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally){
  Box(Modifier.height(77.dp).fillMaxWidth(),contentAlignment=Alignment.Center){

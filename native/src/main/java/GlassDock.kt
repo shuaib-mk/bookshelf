@@ -15,7 +15,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.*
 
-internal class GlassDock {var rect by mutableStateOf(Rect.Zero)}
+internal class GlassDock {var opacity by mutableStateOf<State<Float>?>(null);var rect by mutableStateOf(Rect.Zero)}
 internal val LocalDock=staticCompositionLocalOf{GlassDock()}
 
 @Composable internal fun GlassSlot(mod:Modifier){
@@ -50,7 +50,7 @@ internal val LocalDock=staticCompositionLocalOf{GlassDock()}
    scaleX=zoom;scaleY=zoom
    translationX=k*(r.center.x-w/2)
    translationY=k*(r.center.y-h/2)+y
-   alpha=if(t<=0f&&(r.bottom<=0||r.top>=h))0f else 1f
+   alpha=if(t<=0f&&(r.bottom<=0||r.top>=h))0f else dock.opacity?.value?:1f
   }){large=!large}
  }
 }

@@ -25,17 +25,20 @@ import java.net.*
 import java.io.ByteArrayOutputStream
 import org.json.*
 
-private const val batch=12
+internal const val batch=12
 internal const val maxText=16*1024*1024
 private val archiveWorkers=Dispatchers.IO.limitedParallelism(4)
-private fun encode(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
-private class ArchiveProblem(val reason:String):Exception()
-private suspend fun fetchArchive(path:String,limit:Int):ByteArray=withContext(archiveWorkers){
- val connection=URL("https://archive.org/$path").openConnection() as HttpURLConnection
+internal fun encode(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
+internal class ArchiveProblem(val reason:String):Exception()
+private suspend fun fetchArchive(path:String,limit:Int)=fetchBook("https://archive.org/$path",limit)
+internal suspend fun fetchBook(url:String,limit:Int):ByteArray=withContext(archiveWorkers){
+ val connection=URL(url).openConnection() as HttpURLConnection
  connection.connectTimeout=9000
  connection.readTimeout=15000
  connection.setRequestProperty("User-Agent","q04tiShelf/1.0 (Android book reader)")
  try{
+ if(connection.url.host!="archive.org"&&connection.responseCode !in 200..299)
+ throw ArchiveProblem("This source returned ${connection.responseCode}. Try again or choose another edition.")
  when(connection.responseCode){
  401,403->throw ArchiveProblem("This file requires access from Internet Archive.")
  404->throw ArchiveProblem("This edition or file is no longer available.")
@@ -85,10 +88,10 @@ internal fun decodeArchive(bytes:ByteArray):ArchiveProse{
 private val images=object:android.util.LruCache<String,Bitmap>(8*1024*1024){
  override fun sizeOf(key:String,value:Bitmap)=value.byteCount
 }
-private suspend fun archiveCover(id:String):Bitmap?{
+private suspend fun archiveCover(id:String,url:String=""):Bitmap?{
  images.get(id)?.let{return it}
  return withContext(archiveWorkers){
- val bytes=fetchArchive("services/img/$id",2_000_000)
+ val bytes=if(url.isBlank())fetchArchive("services/img/$id",2_000_000) else fetchBook(url,4_000_000)
  val opt=BitmapFactory.Options().apply{inJustDecodeBounds=true}
  BitmapFactory.decodeByteArray(bytes,0,bytes.size,opt)
  if(opt.outWidth<=0||opt.outHeight<=0)return@withContext null
@@ -97,15 +100,17 @@ private suspend fun archiveCover(id:String):Bitmap?{
  BitmapFactory.decodeByteArray(bytes,0,bytes.size,opt)?.also{images.put(id,it)}
  }
 }
-private suspend fun optionalCover(id:String)=try{archiveCover(id)}catch(e:Exception){currentCoroutineContext().ensureActive();null}
-private fun Exception.messageForReader()=when(this){
+internal suspend fun optionalCover(id:String,url:String="")=try{archiveCover(id,url)}catch(e:Exception){currentCoroutineContext().ensureActive();null}
+internal fun Exception.messageForReader()=when(this){
  is ArchiveProblem->reason
  is IllegalArgumentException->"Enter a title, author, subject or ISBN."
- else->"Couldn’t reach Internet Archive. Check your connection and try again."
+ else->"Couldn’t reach the book source. Check your connection and try again."
 }
 private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val attempt:Int=0)
 @Composable internal fun ColumnScope.SearchBooks(lib:Library,choose:(JSONObject,Rect)->Unit,local:(String)->Unit,route:(String)->Unit){
- var online by remember{mutableStateOf(false)}
+ var source by remember{mutableIntStateOf(0)}
+ val online=source!=0
+ val assets=androidx.compose.ui.platform.LocalContext.current.assets
  var q by remember{mutableStateOf("")}
  var openOnly by remember{mutableStateOf(false)}
  var request by remember{mutableStateOf<Lookup?>(null)}
@@ -121,19 +126,21 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  if(!online){local(q.trim());route("");return}
  request=Lookup(q.trim(),openOnly,1,(request?.attempt?:0)+1)
  }
- LaunchedEffect(q.trim(),online,openOnly){
+ LaunchedEffect(q.trim(),source,openOnly){
  result=null;failure=""
  request=if(online&&q.count{it.isLetterOrDigit()}>=2)Lookup(q.trim(),openOnly,1) else null
  }
- LaunchedEffect(request){
+ LaunchedEffect(request,source){
+ val provider=source
  val r=request?:return@LaunchedEffect
  result=null;failure=""
  try{
- val key="${r.page}:${r.openOnly}:${r.query}"
+ val key="$provider:${r.page}:${r.openOnly}:${r.query}"
  val cached=recent.get(key)
  if(cached!=null){result=cached;scroll.scrollToItem(0);return@LaunchedEffect}
- if(r.page==1&&r.attempt==0)delay(320)
+ if(r.page==1&&r.attempt==0)delay(if(provider==2)90 else 340)
  val data=withContext(Dispatchers.IO){
+ if(provider>1)return@withContext catalogResults(assets,provider,r.query,r.page)
  val query=encode(archiveQuery(r.query,r.openOnly))
  val bytes=fetchArchive("advancedsearch.php?q=$query&fl%5B%5D=identifier,title,creator,year,access-restricted-item&rows=$batch&page=${r.page}&output=json",2_000_000)
  JSONObject(String(bytes,Charsets.UTF_8)).getJSONObject("response")
@@ -145,15 +152,15 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  val doc=selected
  if(doc!=null){
  BackHandler{selected=null}
- ArchiveEdition(lib,doc,{selected=null},route)
+ if(doc.has("provider"))CatalogEdition(lib,doc,{selected=null},route) else ArchiveEdition(lib,doc,{selected=null},route)
  return
  }
- Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
- listOf("My library","Internet Archive").forEachIndexed{i,label->
- FilterChip(selected=online==(i==1),onClick={online=i==1},label={Text(label)})
+ Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ sources.forEachIndexed{i,label->
+ FilterChip(selected=source==i,onClick={if(source!=i){source=i;request=null;result=null;failure=""}},label={Text(label)})
  }
  }
- OutlinedTextField(q,{q=it.take(200)},singleLine=true,label={Text(if(online)"Title, author, subject or ISBN" else "Title, author or ISBN")},
+ OutlinedTextField(q,{q=it.take(200)},singleLine=true,label={Text(if(source==2)"Gutenberg title or author" else if(source>=4)"Page or phrase" else if(online)"Title, author, subject or ISBN" else "Title, author or ISBN")},
  modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),
  colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=card,focusedContainerColor=card,unfocusedBorderColor=lineColor),
  keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit()}))
@@ -175,14 +182,16 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  Action("Search library"){submit()};return
  }
  Row(verticalAlignment=Alignment.CenterVertically){
+ if(source==1){
  Checkbox(openOnly,{openOnly=it})
  Text("Scanned text",Modifier.weight(1f),fontSize=13.sp)
+ }else Text(sources[source],Modifier.weight(1f),fontSize=13.sp)
  Button({submit()},enabled=q.isNotBlank()){Text("Search")}
  }
  val r=request
  val response=result
  when{
- r==null->Hint("Type two letters to search. Open an edition to check its files. Scanned text may contain recognition errors.")
+ r==null->Hint("Type two letters to search. Open a result to see available files.")
  failure.isNotBlank()->{Hint(failure);Action("Retry"){submit()}}
  response==null->LinearProgressIndicator(Modifier.fillMaxWidth())
  else->{
@@ -195,14 +204,15 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  when{title==term||author==term->0;title.startsWith(term)||author.startsWith(term)->1;term in author->2;term in title->3;else->4}
  }
  }
- Hint(if(count==0)"No results. Try fewer words or turn off Scanned text." else "%,d results  ·  Page %d".format(count,r.page))
+ Hint(if(response.optBoolean("prefix"))"Title matches · Page ${r.page}" else if(count==0)"No results. Try fewer words." else "%,d results  ·  Page %d".format(count,r.page))
  LazyColumn(Modifier.weight(1f),state=scroll){
  items(docs,key={it.str("identifier")}){book->
  val id=book.str("identifier")
- val image by produceState<Bitmap?>(images.get(id),id){value=optionalCover(id)}
+ val artId=if(book.has("provider"))"catalog/$id" else id
+ val image by produceState<Bitmap?>(images.get(artId),artId){if(!book.has("provider")||book.str("cover").isNotBlank())value=optionalCover(artId,book.str("cover"))}
  Row(Modifier.fillMaxWidth().clickable{focus.clearFocus();selected=book}.padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)){
  Box(Modifier.size(58.dp,84.dp).clip(RoundedCornerShape(4.dp)).background(card),contentAlignment=Alignment.Center){
- image?.let{Image(it.asImageBitmap(),null)}?:Text("IA",color=muted)
+ image?.let{Image(it.asImageBitmap(),null)}?:Text(if(source==1)"IA" else sources[source].take(2),color=muted)
  }
  Column{Text(book.str("title").ifBlank{id},fontFamily=serif,fontSize=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
  Text(listOf(book.label("creator"),book.str("year")).filter{it.isNotBlank()}.joinToString(" · "),color=muted,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -252,6 +262,7 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  decodeArchive(bytes)
  }else null
  val image=withContext(Dispatchers.IO){(cover?:optionalCover(id))?.let(::photoData).orEmpty()}
+ val binding=if(!restricted&&item!=null)archiveBinding(id,item!!) else emptyMap()
  val book=matchingBook()?.with()?:JSONObject().with(
  "id" to uid(),"archiveKey" to id,"title" to title,"author" to author,"color" to palette[(id.hashCode() and Int.MAX_VALUE)%palette.size],
  "format" to "Ebook","status" to states.first(),"shelves" to JSONArray(listOf("Internet Archive")),
@@ -261,6 +272,7 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  book.put("archiveFile",file)
  if(files.size>1&&existing==null)book.put("title",title+" · "+file.removeSuffix(".txt").removeSuffix("_djvu").substringAfterLast(" ").takeLast(50))
  }
+ for((side,picture) in binding)if(book.str(side).isBlank())book.put(side,picture)
  if(book.str("image").isBlank())book.put("image",image)
  if(content!=null&&!book.readable())book.put("paperText",content.body).put("proseStart",content.start).put("paperOffset",content.start)
  lib.update(book);lib.selected=book.id();route("Details")
@@ -290,7 +302,7 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  file!=null->"Downloadable text · Scanned text may contain errors."
  else->"No supported public text file. You can save the catalog entry."
  })
- if(existing?.readable()!=true&&file!=null)Button({save(true)}){Text("Download for offline reading")}
+ if(!restricted&&existing?.readable()!=true&&file!=null)Button({save(true)}){Text("Download for offline reading")}
  if(existing==null)Action("Save catalog entry"){save(false)}
  else Action("View in library"){lib.selected=existing.id();route("Details")}
  }

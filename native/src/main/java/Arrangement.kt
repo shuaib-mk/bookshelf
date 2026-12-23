@@ -125,8 +125,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
  val unit=LocalDensity.current.density
  val max=maxWidth.value-21
- val items=if(expand&&name.isBlank())remember(arrangement,books,max){
-  queueShelf(arrangement,books,max-22f)
+ val items=if(expand&&name.isBlank())remember(arrangement,books,max,scene.optJSONArray("homeDecor")){
+  queueShelf(arrangement,books,max-22f,scene.homeAccents())
  }else arrangement
  var grabbed by remember{mutableStateOf("")}
  var drag by remember{mutableStateOf(Offset.Zero)}

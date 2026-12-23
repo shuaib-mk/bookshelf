@@ -300,6 +300,12 @@ private class CoverPosition {
  (fadeIn(tween(duration))+slideInHorizontally(tween(duration)){it*sign/22}) togetherWith
  (fadeOut(tween(duration*3/4))+slideOutHorizontally(tween(duration)){ -it*sign/26})
  },label="Tab change"){tab->
+ if(tab==2){
+ val opacity=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)duration else duration*3/4)},label="Timer visibility"){
+ if(it==EnterExitState.Visible)1f else 0f
+ }
+ SideEffect{glassDock.opacity=opacity}
+ }
  when(tab){
  1->Column(Modifier.padding(horizontal=18.dp).libraryGestures({explore="Rooms"},{explore="Rewind"})){
  Row(verticalAlignment=Alignment.CenterVertically){
@@ -402,7 +408,7 @@ private class CoverPosition {
  }
  }
  }
- if(lib.tab==2)GlassStage(lib,glassDock,lib.data.optInt("motionMs",310))
+ GlassStage(lib,glassDock,lib.data.optInt("motionMs",310))
  if(explore.isNotBlank())CompositionLocalProvider(movingCover provides movingOrigin){
  Explore(lib,explore,shelf,active,{explore=""}){item,r,side->
  show(item,r,side)

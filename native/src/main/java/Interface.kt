@@ -102,6 +102,7 @@ val panelColor=Color(0xff1e1e1e)
  (listOf("","All books")+states+lib.collections()).distinct().forEach{s->DropdownMenuItem(text={Text(s.ifBlank{"Reading & up next"})},onClick={lib.save(lib.data.with("chosen" to s));menu=false})}
  }
  }
+ if(chosen.isBlank())HomeDecor(lib)
  Action("View all →"){viewAll("")}
  }
  if(preview.isEmpty()&&chosen.isBlank())Hint("Mark a book Currently reading or Want to read to see it here.")
@@ -159,13 +160,53 @@ internal fun homeBooks(books:List<JSONObject>,chosen:String,hidden:Set<String> =
 
 // Home borrows artwork, never the Library's stack order or bookend controls.
 // Fit the queue first. A decoration can only use otherwise empty shelf space.
-internal fun queueShelf(slots:List<Slot>,books:List<JSONObject>,available:Float):List<Slot>{
+internal fun queueShelf(slots:List<Slot>,books:List<JSONObject>,available:Float,accents:List<Slot> = emptyList()):List<Slot>{
  if(books.isEmpty())return emptyList()
  val faces=slots.asSequence().filter{it.face&&it.ids.size==1}.map{it.ids.first()}.toHashSet()
  val queue=books.map{Slot(it.id(),listOf(it.id()),face=it.id() in faces)}
  var spare=available
  for(i in books.indices)spare-=queue[i].widthOf(books[i])+.8f
  if(spare<=5f)return queue
- val accent=slots.firstOrNull{it.decor.isNotBlank()&&!it.isStop&&it.widthOf(null)+5f<=minOf(spare,available*.32f)}
- return if(accent==null)queue else listOf(accent)+queue
+ val result=queue.toMutableList()
+ for(slot in accents.take(2)){
+ val need=slot.widthOf(null)+5f
+ if(slot.isStop||need>spare)continue
+ spare-=need
+ result.add(if(slot.leftSide)0 else result.size,slot)
+ }
+ return result
+}
+
+internal fun JSONObject.homeAccents():List<Slot> {
+ val codes=optJSONArray("homeDecor")?:return emptyList()
+ return (0..1).mapNotNull{i->
+ val obj=studioByCode[codes.optString(i)]?:return@mapNotNull null
+ Slot("home-$i",decor=obj.code,size=minOf(obj.size,72),leftSide=i==0)
+ }
+}
+
+@Composable private fun HomeDecor(lib:Library){
+ var side by remember{mutableIntStateOf(-1)}
+ Action("Edit"){side=0}
+ if(side<0)return
+ val codes=lib.data.optJSONArray("homeDecor")
+ fun set(code:String){
+ val updated=JSONArray(List(2){if(it==side)code else codes?.optString(it).orEmpty()})
+ lib.save(lib.data.with("homeDecor" to updated))
+ side=-1
+ }
+ androidx.compose.ui.window.Dialog(onDismissRequest={side=-1}){
+ Surface(shape=RoundedCornerShape(18.dp),color=bg){
+ Column(Modifier.padding(16.dp)){
+ Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{side=-1}}
+ Hint("Shown beside your books when space allows. Library stays separate.")
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ listOf("Left","Right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}
+ }
+ val current=studioByCode[codes?.optString(side).orEmpty()]
+ if(current!=null)TextButton({set("")}){Text("Remove "+current.label)}
+ StudioGrid(artLocal.current.decor,remember{studio.filterNot{it.code.startsWith("studio:bookend")}}){set(it.code)}
+ }
+ }
+ }
 }

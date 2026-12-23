@@ -12,14 +12,15 @@ class QueueOpeningTest {
         val slots=listOf(Slot("end",decor="studio:bookend"),Slot("clock",decor="studio:clock"),
             Slot("bust",decor="studio:bust"),Slot("stack",listOf("2","6")))
         assertTrue(queueShelf(slots,emptyList(),600f).isEmpty())
-        val wide=queueShelf(slots,visible,900f)
+        assertEquals(visible.size,queueShelf(slots,visible,900f).size)
+        val wide=queueShelf(slots,visible,900f,listOf(slots[1].copy(leftSide=true)))
         assertEquals(listOf("clock","6","1","2","3","4"),wide.map { it.key })
-        assertEquals(wide.drop(1),queueShelf(slots,visible,60f))
+        assertEquals(wide.drop(1),queueShelf(slots,visible,60f,slots.drop(1)))
     }
 
     @Test fun turnsStayOrderedAndBounded() {
         val seq=OpeningLeaves
-        assertEquals(7,seq.starts.size)
+        assertEquals(5,seq.starts.size)
         for(step in 0..1000) {
             val turns=seq.starts.indices.map { seq.phase(it,step/1000f) }
             assertTrue(turns.zipWithNext().all { (a,b)->a>=b })

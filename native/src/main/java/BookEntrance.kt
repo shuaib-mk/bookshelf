@@ -76,9 +76,9 @@ private class LeafPainter(val rtl:Boolean) {
 // Oldest leaf lifts first. Slightly uneven spacing gives a fast middle
 // flutter and a slower final landing. At most three leaves bend together.
 internal object OpeningLeaves{
- val starts=floatArrayOf(.105f,.218f,.309f,.395f,.477f,.565f,.67f)
- val durations=floatArrayOf(.286f,.255f,.246f,.231f,.238f,.258f,.29f)
- val corners=floatArrayOf(-.64f,.84f,-.38f,.96f,.52f,-.76f,1f)
+ val starts=floatArrayOf(.12f,.265f,.398f,.526f,.663f)
+ val durations=floatArrayOf(.324f,.296f,.272f,.283f,.302f)
+ val corners=floatArrayOf(-.64f,.84f,-.38f,-.76f,1f)
  fun phase(i:Int,t:Float)=easeBook((t-starts[i])/durations[i])
 }
 

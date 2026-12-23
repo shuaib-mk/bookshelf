@@ -220,6 +220,12 @@ import androidx.core.content.FileProvider
  Pic(b,false,Modifier.size(108.dp,162.dp)){}
  Column{Title(b.str("title"),23);Hint(b.str("author"));Hint(b.str("status"));if(b.optInt("total")>0)Hint("${b.optInt("page")} / ${b.optInt("total")} pages") else if(b.optInt("page")>0)Hint("Page ${b.optInt("page")}")}
  }
+ if(b.str("paperText").isNotBlank()){
+ var editingText by remember(b.id()){mutableStateOf(false)}
+ Action("Edit reading text"){editingText=true}
+ if(editingText)BookTextEditor(lib,b){editingText=false}
+ }
+ ArtworkExport(b)
  if(b.readable())Action("Replace reading text"){route("Replace text")}
  if(b.str("archiveKey").matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,149}")))Action("Internet Archive edition"){route("Archive edition")}
  if(b.optInt("archiveId")>0){
