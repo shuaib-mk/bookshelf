@@ -61,6 +61,37 @@ class BookendsTest{
   }
  }
  }
+ @Test fun tightRowFollowsTheHingeOnBothSides(){
+  val books=listOf("a" to Place(20f,54f,24f,140f),"b" to Place(45f,60f,19f,134f),"c" to Place(65f,38f,23f,156f))
+  val post=Place(122f,92f,56f,102f)
+  fun Place.mirror()=copy(x=360f-x-width)
+  for(tilt in listOf(0f,.08f,.22f,.38f)){
+   val right=BookendRail(stop.copy(hinge=tilt),books,post)
+   val left=BookendRail(stop.copy(leftSide=true,hinge=tilt),books.map{it.first to it.second.mirror()},post.mirror())
+   for(i in 0..20){
+    left.amount=i/20f;right.amount=i/20f
+    assertEquals(360f,left.position("stop")+right.position("stop")+56f,.002f)
+    for((key,b) in books){
+     val r=right.contacts.value.getValue(key)
+     val l=left.contacts.value.getValue(key)
+     assertEquals(-r.degrees,l.degrees,.002f)
+     assertEquals(360f,l.left+r.left+b.width,.002f)
+     assertTrue(r.degrees*.017453293f>=right.hinge-.0001f)
+    }
+   }
+  }
+ }
+ @Test fun opposingStopsNeverFightOverBooks(){
+  val slots=listOf(stop.copy(key="left",leftSide=true))+List(4){Slot("b$it",listOf("$it"))}+stop
+  val places=slots.mapIndexed{i,s->s.key to Place(i*60f,0f,25f,140f)}.toMap()
+  val rails=bookendRails(slots,places)
+  assertEquals(2,rails.size)
+  assertEquals(listOf("b1","b0","left"),rails.first().keys)
+  assertEquals(listOf("b2","b3","stop"),rails.last().keys)
+  assertTrue(rails.first().contacts.value.values.all{it.degrees<0})
+  assertTrue(rails.last().contacts.value.values.all{it.degrees>0})
+  assertTrue(slots.first().json().getBoolean("leftSide"))
+ }
  @Test fun onlyAdjacentSpinesMove(){
  val slots=listOf(Slot("a",listOf("a")),Slot("f",listOf("f"),face=true),Slot("b",listOf("b")),stop)
  val map=slots.mapIndexed{i,s->s.key to Place(i*40f,0f,20f,140f)}.toMap()

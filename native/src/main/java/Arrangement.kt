@@ -31,8 +31,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.window.Dialog
 
-data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f){
- fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge)
+data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f,val leftSide:Boolean=false){
+ fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge,"leftSide" to leftSide)
 }
 fun JSONArray.strings()=List(length()){optString(it)}
 fun JSONObject.belongs(name:String):Boolean{
@@ -51,7 +51,7 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
  }
  raw?.objects()?.forEach{o->
  val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
- if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f)))
+ if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f),o.optBoolean("leftSide")))
  }
  remaining.values.forEach{units.add(Slot(it.id(),listOf(it.id()),face=it.optBoolean("face")||data.optBoolean("face")))}
  return units
@@ -106,6 +106,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val displayLamp=remember(liveLamp,still){
  if(still)mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{liveLamp.value}) else liveLamp
  }
+ val editPositions=remember{object{var current=emptyMap<String,Place>()}}
  val scroller=rememberScrollState()
  LaunchedEffect(openDecor){if(openDecor){tray=true;consumeDecor()}}
  val scope=rememberCoroutineScope()
@@ -138,11 +139,18 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val h=when{book==null->studioByCode[slot.decor]?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*22f;slot.face->141f;else->book.shelfHeight()}
  // Keep the final binding with its stop even at a row break.
  val next=items.getOrNull(index+1)
- val reserve=if(slot.isBinding&&next?.isStop==true)next.widthOf(null)+.8f+stopTravel else 0f
+ val leads=slot.isStop&&slot.leftSide&&next?.isBinding==true
+ val following=if(leads)next!!.widthOf(byId[next.ids.first()]) else 0f
+ val reserve=when{
+ leads->following+5f+stopTravel
+ slot.isBinding&&next?.isStop==true&&!next.leftSide->next.widthOf(null)+.8f+stopTravel
+ else->0f
+ }
  if(x+w+reserve>max&&x>22){x=22f;row++}
- if(slot.isStop&&items.getOrNull(index-1)?.isBinding==true&&x>22)
+ if(slot.isStop&&!slot.leftSide&&items.getOrNull(index-1)?.isBinding==true&&x>22)
  x+=min(stopTravel,(max-x-w).coerceAtLeast(0f))
  val place=Place(x,213f*row+194-h,w,h);x+=w+if(book==null)5f else .8f
+ if(leads)x+=min(stopTravel,(max-x-following).coerceAtLeast(0f))
  slot.key to place
  }.toMap()
  positions to row
@@ -170,6 +178,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val speed=when{cursor.y<60*unit->-9*unit;cursor.y>height-60*unit->9*unit;else->0f}
  if(speed!=0f){scroller.scrollBy(speed);move()};delay(24)
  }}
+ SideEffect{editPositions.current=places}
  val latest by rememberUpdatedState(places)
  Box(Modifier.fillMaxWidth().graphicsLayer{alpha=reveal.value}.then(if(expand)Modifier.height(((row+1)*213).dp).onGloballyPositioned{
  homeRow=(-it.positionInRoot().y/(213f*unit)).toInt().coerceAtLeast(0)
@@ -240,7 +249,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val left by animateFloatAsState(contact?.left?:r.x,spring(.85f,270f),label="Shelf column")
  val top by animateFloatAsState(r.y,spring(.91f,245f),label="Shelf row")
  val initial=base[slot.key]?:r
- val sameLevel=gap!=null&&abs(gap.y+gap.height-r.y-r.height)<3f
+ val sameLevel=gap!=null&&rail===supports[source]&&abs(gap.y+gap.height-r.y-r.height)<3f
 
  val weight=(r.width/31f).coerceIn(.68f,1.55f)
  val normalTilt=contact?.degrees?:0f
@@ -320,9 +329,9 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }.graphicsLayer{alpha=if(moving)0f else 1f}.clickable(interactionSource=null,indication=null,enabled=!historical,onClickLabel="Open "+ornament.label){
  // Layer translations do not always trigger a new layout callback.
  placed.node?.takeIf{it.isAttached}?.let{locate(it)}
- if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture,rail?.hinge?:slot.hinge)
+ if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture,rail?.hinge?:slot.hinge,slot.leftSide)
  }){
- ObjectView(ornament,picture,Modifier.fillMaxSize(),hinge={rail?.hinge?:slot.hinge})
+ ObjectView(ornament,picture,Modifier.fillMaxSize().then(if(slot.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),hinge={rail?.hinge?:slot.hinge})
  }
  }
  }else if(slot.decor.isNotBlank()){
@@ -347,6 +356,17 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  if(editing)Row(Modifier.padding(bottom=tabClearance.current).horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
  val picked=items.filter{it.key in selected};val ids=picked.flatMap{it.ids}
+ val end=picked.singleOrNull()?.takeIf{it.isStop}
+ if(end!=null)Action(if(end.leftSide)"Move to right end" else "Move to left end"){
+ val group=editPositions.current.takeIf{map->items.all{it.key in map}}?.let{bookendRails(items,it)}?.firstOrNull{it.stop.key==end.key}
+ val target=group?.books?.firstOrNull()?.first
+ val moved=items.toMutableList()
+ val at=items.indexOf(end)
+ moved.removeAt(at)
+ val index=if(target==null)at else items.indexOfFirst{it.key==target}
+ moved.add(index,end.copy(leftSide=!end.leftSide))
+ commit(moved)
+ }
  Action("Decor"){tray=true}
  val bust=picked.singleOrNull()?.takeIf{it.decor=="studio:bust"}
  if(bust!=null)Action(if(bust.support)"Decor only" else "Use as bookend"){
@@ -368,10 +388,11 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  }
  DisposableEffect(owner){onDispose{if(lifted.value?.owner===owner)lifted.value=null}}
+ var addLeft by remember{mutableStateOf(false)}
  fun insertDecor(code:String,edge:Int){
- val slot=Slot(uid(),decor=code,size=edge)
+ val slot=Slot(uid(),decor=code,size=edge,leftSide=addLeft&&code.startsWith("studio:bookend"))
  val after=items.indexOfLast{it.key in selected}
- val index=if(slot.isStop&&after<0){
+ val index=if(slot.leftSide)items.indexOfFirst{it.key in selected}.coerceAtLeast(0) else if(slot.isStop&&after<0){
  val first=items.indexOfFirst{it.isBinding}
  if(first<0)0 else first+items.drop(first).take(4).takeWhile{it.isBinding}.size
  }else after+1
@@ -384,7 +405,11 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){Title("Studio",24,Modifier.weight(1f));CloseButton{tray=false}}
- Hint("Place a stop after a book. Tap Done, then drag its top to tilt or its base to slide.")
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ FilterChip(addLeft,{addLeft=true},{Text("Left end")})
+ FilterChip(!addLeft,{addLeft=false},{Text("Right end")})
+ }
+ Hint("Tap Done, then drag the top to tilt or the base to slide.")
  Spacer(Modifier.height(12.dp))
  StudioGrid(decor){insertDecor(it.code,it.size)}
  }

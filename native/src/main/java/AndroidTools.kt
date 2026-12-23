@@ -63,13 +63,18 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  val layout=db.optJSONObject("layouts")?.optJSONObject(chosen.ifBlank{"All books"})
  layout?.optJSONArray("hidden")?.strings()?.forEach{books.remove(it)}
  var x=36;var y=155
- fun place(images:List<Bitmap>,w:Int,h:Int,stack:Boolean=false){
+ fun place(images:List<Bitmap>,w:Int,h:Int,stack:Boolean=false,mirror:Boolean=false){
  if(x+w>648){x=36;y+=172}
  if(y>340)return
  images.forEachIndexed{i,img->
  if(stack){
  c.save();c.translate(x.toFloat(),(y-i*20).toFloat());c.rotate(-90f);c.drawBitmap(img,null,Rect(0,0,19,w),paint);c.restore()
- }else c.drawBitmap(img,null,Rect(x,y-h,x+w,y),paint)
+ }else{
+ c.save()
+ if(mirror)c.scale(-1f,1f,x+w*.5f,y.toFloat())
+ c.drawBitmap(img,null,Rect(x,y-h,x+w,y),paint)
+ c.restore()
+ }
  }
  x+=w+4
  }
@@ -81,7 +86,7 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  }
 
  for(slot in layout?.optJSONArray("items")?.objects().orEmpty()){
- if(slot.str("d").isNotEmpty()){val size=slot.optInt("size",54);val item=studioByCode[slot.str("d")];place(listOf(decor.image(slot.str("d"))),item?.width(size)?.toInt()?:size,item?.height(size)?.toInt()?:size)}
+ if(slot.str("d").isNotEmpty()){val size=slot.optInt("size",54);val item=studioByCode[slot.str("d")];place(listOf(decor.image(slot.str("d"))),item?.width(size)?.toInt()?:size,item?.height(size)?.toInt()?:size,mirror=slot.optBoolean("leftSide"))}
  else draw(slot.optJSONArray("ids")?.strings()?.mapNotNull{books.remove(it)}.orEmpty(),slot.optBoolean("face"))
  }
  books.values.take(45).forEach{draw(listOf(it),it.optBoolean("face"))}

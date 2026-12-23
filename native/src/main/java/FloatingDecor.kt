@@ -27,7 +27,7 @@ internal fun dropDecor(distance:Float,speed:Float,height:Float):Boolean{
 }
 
 internal class DecorAnchor { var rect by mutableStateOf(Rect.Zero) }
-internal class DecorLift(val owner:Any,val anchor:DecorAnchor,val item:Ornament,val picture:android.graphics.Bitmap,val hinge:Float=0f)
+internal class DecorLift(val owner:Any,val anchor:DecorAnchor,val item:Ornament,val picture:android.graphics.Bitmap,val hinge:Float=0f,val leftSide:Boolean=false)
 internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutableStateOf(null)}
 
 @Composable internal fun FloatingDecor(lib:Library,flight:DecorLift,ms:Int,finish:()->Unit){
@@ -131,7 +131,7 @@ internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutabl
  val radius=size.height*.83f
  drawCircle(Brush.radialGradient(listOf(Color(0x99ffcf79),Color.Transparent),point,radius),radius,point,alpha=light)
  }
- ObjectView(item,flight.picture,Modifier.fillMaxSize(),true,{flight.hinge}){travel.value}
+ ObjectView(item,flight.picture,Modifier.fillMaxSize().then(if(flight.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),true,{flight.hinge}){travel.value}
  }
  }
  if(timer)ShelfDialog(onDismissRequest={timer=false},title={Title("Reading timer",22)},text={

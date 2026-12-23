@@ -64,16 +64,27 @@ private fun Rect.scaleTo(w:Int,h:Int){
 // its actual height. Taller pages can extend over its tip, never through it.
 internal class BookendRail(val stop:Slot,val books:List<Pair<String,Place>>,val post:Place){
  val keys=books.map{it.first}+stop.key
- val start=books.first().second.x
+ val direction=if(stop.leftSide)-1f else 1f
+ private fun project(x:Float,width:Float)=if(stop.leftSide)-x-width else x
+ val start=books.first().second.let{project(it.x,it.width)}
  val tight=start+books.sumOf{it.second.width.toDouble()}.toFloat()
- val travel=(post.x-tight).coerceAtLeast(0f)
+ val travel=(project(post.x,post.width)-tight).coerceAtLeast(0f)
  var amount by mutableFloatStateOf(stop.opening)
  val hinged=stop.decor.startsWith("studio:bookend")
- var hinge by mutableFloatStateOf(if(hinged)stop.hinge else 0f)
+ // Tilting widens the footprint by the projected thickness of the
+ // inner bindings. Reserve that space even at the tight end of the slide.
+ private val inner=(tight-start-books.first().second.width).coerceAtLeast(0f)
+ val limit=minOf(.38f,acos((inner/(inner+max(.0001f,travel))).coerceIn(0f,1f)),
+  asin(((post.width-2f)/books.maxOf{it.second.height}).coerceIn(0f,1f)))
+ var hinge by mutableFloatStateOf(if(hinged)min(limit,stop.hinge) else 0f)
+ private fun wall(f:Float):Float{
+  val room=inner*(1f/cos(hinge)-1f)
+  return tight+room+(travel-room)*f.coerceIn(0f,1f)
+ }
  val contacts=derivedStateOf{solve(amount)}
- fun position(key:String)=if(key==stop.key)tight+travel*amount else contacts.value.getValue(key).left
+ fun position(key:String)=if(key==stop.key)project(wall(amount),post.width) else contacts.value.getValue(key).left
  fun solve(fraction:Float):Map<String,ShelfContact>{
-  val wall=tight+travel*fraction.coerceIn(0f,1f)
+  val wall=wall(fraction)
   val first=start+books.first().second.width
   val slope=tan(hinge)
   val height=post.height*cos(hinge)
@@ -92,7 +103,7 @@ internal class BookendRail(val stop:Slot,val books:List<Pair<String,Place>>,val 
    }
    return edge
   }
-  var lo=0f
+  var lo=hinge
   // Leave enough horizontal clearance above short stops for the next item.
   var hi=.5235988f
   if(fraction>0f||hinge>0f)repeat(15){
@@ -106,7 +117,7 @@ internal class BookendRail(val stop:Slot,val books:List<Pair<String,Place>>,val 
   for(i in books.indices){
    val (key,b)=books[i]
    if(i>0)pivot+=b.width/c
-   result[key]=ShelfContact(pivot-b.width*(1+c)*.5f,lo*57.29578f)
+   result[key]=ShelfContact(project(pivot-b.width*(1+c)*.5f,b.width),direction*lo*57.29578f)
   }
   return result
  }
@@ -114,16 +125,23 @@ internal class BookendRail(val stop:Slot,val books:List<Pair<String,Place>>,val 
 
 internal fun bookendRails(items:List<Slot>,places:Map<String,Place>):List<BookendRail>{
  val result=mutableListOf<BookendRail>()
- val row=mutableListOf<Pair<String,Place>>()
- var floor=Float.NaN
- for(slot in items){
-  val p=places.getValue(slot.key)
-  if(abs(floor-p.y-p.height)>2f)row.clear()
-  floor=p.y+p.height
-  if(slot.isBinding)row.add(slot.key to p) else{
-   if(slot.isStop&&row.isNotEmpty())result.add(BookendRail(slot,row.toList(),p))
-   row.clear()
+ var i=0
+ fun sameRow(a:Slot,b:Slot):Boolean{
+  val p=places.getValue(a.key);val q=places.getValue(b.key)
+  return abs(p.y+p.height-q.y-q.height)<2f
+ }
+ while(i<items.size){
+  if(!items[i].isBinding){i++;continue}
+  val first=i++
+  while(i<items.size&&items[i].isBinding&&sameRow(items[first],items[i]))i++
+  val left=items.getOrNull(first-1)?.takeIf{it.isStop&&it.leftSide&&sameRow(it,items[first])}
+  val right=items.getOrNull(i)?.takeIf{it.isStop&&!it.leftSide&&sameRow(it,items[first])}
+  val split=when{left==null->first;right==null->i;else->first+(i-first)/2}
+  fun attach(stop:Slot,group:List<Slot>){
+   if(group.isNotEmpty())result.add(BookendRail(stop,group.map{it.key to places.getValue(it.key)},places.getValue(stop.key)))
   }
+  if(left!=null)attach(left,items.subList(first,split).asReversed())
+  if(right!=null)attach(right,items.subList(split,i))
  }
  return result
 }
@@ -144,7 +162,7 @@ internal fun Modifier.slideStop(rail:BookendRail,density:Float,save:(Float,Float
   settling?.cancel()
   settling=scope.launch{
    val motion=Animatable(if(tilt)rail.hinge else rail.amount)
-   motion.updateBounds(0f,if(tilt).38f else 1f)
+   motion.updateBounds(0f,if(tilt)rail.limit else 1f)
    motion.animateTo(target,spring(.86f,380f,.001f),initialVelocity=speed){
     if(tilt)rail.hinge=value else rail.amount=value
    }
@@ -156,7 +174,7 @@ internal fun Modifier.slideStop(rail:BookendRail,density:Float,save:(Float,Float
   customActions=listOf(CustomAccessibilityAction("Straighten books"){settle(0f,0f);true},
    CustomAccessibilityAction("Lean books"){settle(1f,0f);true})+
    if(rail.hinged)listOf(CustomAccessibilityAction("Set plate upright"){settle(0f,0f,true);true},
-    CustomAccessibilityAction("Tilt plate"){settle(.32f,0f,true);true}) else emptyList()
+    CustomAccessibilityAction("Tilt plate"){settle(min(.32f,rail.limit),0f,true);true}) else emptyList()
  }.onPlaced{node.coordinates=it}.pointerInput(rail,span){
   // The knob moves under the pointer. Use a fixed screen-space origin so a
   // frame of movement cannot feed back into the next drag sample.
@@ -180,21 +198,21 @@ internal fun Modifier.slideStop(rail:BookendRail,density:Float,save:(Float,Float
     val x=current.localToRoot(change.position).x
     tracker.addPosition(change.uptimeMillis,Offset(x,0f))
     if(tilt){
-     val a=asin((sin(initialAngle)+(x-start)/lever).coerceIn(0f,sin(.38f)))
+     val a=asin((sin(initialAngle)+rail.direction*(x-start)/lever).coerceIn(0f,sin(rail.limit)))
      if(a==0f&&rail.hinge>0f)haptic.performHapticFeedback(HapticFeedbackType.LongPress)
      rail.hinge=a
-    }else move((initial+(x-start)/span).coerceIn(0f,1f))
+    }else move((initial+rail.direction*(x-start)/span).coerceIn(0f,1f))
     change.consume()
    }
    sample(grab)
    val released=horizontalDrag(grab.id){sample(it)}
    if(tilt){
-    val speed=if(released)(tracker.calculateVelocity().x/lever).coerceIn(-1.2f,1.2f) else 0f
-    val target=(rail.hinge+speed*.035f).coerceIn(0f,.38f)
+    val speed=if(released)(rail.direction*tracker.calculateVelocity().x/lever).coerceIn(-1.2f,1.2f) else 0f
+    val target=(rail.hinge+speed*.035f).coerceIn(0f,rail.limit)
     settle(if(target<.035f)0f else target,speed,true)
     return@awaitEachGesture
    }
-   val v=if(released)(tracker.calculateVelocity().x/span).coerceIn(-4f,4f) else 0f
+   val v=if(released)(rail.direction*tracker.calculateVelocity().x/span).coerceIn(-4f,4f) else 0f
    val end=(rail.amount+v*.055f).coerceIn(0f,1f)
    settle(if(end<.05f)0f else if(end>.95f)1f else end,v)
   }
