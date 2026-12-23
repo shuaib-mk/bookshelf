@@ -37,7 +37,9 @@ val serif=FontFamily(Font(R.font.serif))
 val bg=Color(0xff151515)
 val card=Color(0xff232323)
 val muted=Color(0xffb3b3b3)
-class PickPose(var angle:Float=0f)
+class PickPose(var angle:Float=0f,var shelfKey:String?=null)
+val shelfSlot=compositionLocalOf<String?>{null}
+val shelfFlight=compositionLocalOf<Pair<String?,androidx.compose.runtime.State<Float>>?>{null}
 val poseLocal=staticCompositionLocalOf{PickPose()}
 val tabClearance=compositionLocalOf{0.dp}
 
@@ -101,10 +103,12 @@ private class CoverPosition {
  val moving=movingCover.current
  val angle=sourceLean.current
  val pose=poseLocal.current
+ val slotKey=shelfSlot.current
  val handling=handlingLocal.current
  val launchBook=rememberUpdatedState {
  val rect=position.bounds()
- if(rect!=null){pose.angle=angle.value;open(rect);pose.angle=0f}
+ if(rect!=null){pose.angle=angle.value;pose.shelfKey=slotKey
+ try{open(rect)}finally{pose.angle=0f;pose.shelfKey=null}}
  rect!=null
  }
  val grip=if(pullable)Modifier.bookGrip(handling,b,false){launchBook.value()} else Modifier
@@ -155,6 +159,7 @@ private class CoverPosition {
  }
  var origin by remember{mutableStateOf(Rect.Zero)}
  val picked=remember{PickPose()}
+ var flightKey by remember{mutableStateOf<String?>(null)}
  var startLean by remember{mutableFloatStateOf(0f)}
  var spine by remember{mutableStateOf(false)}
  var opening by remember{mutableStateOf(false)}
@@ -187,7 +192,7 @@ private class CoverPosition {
  fun show(b:JSONObject,rect:Rect,side:Boolean){
  if(active)return
  handling.dropped=false
- startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
+ flightKey=picked.shelfKey;startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
  }
  val bridge=readingMotion.current
  val art=artLocal.current
@@ -270,6 +275,7 @@ private class CoverPosition {
  androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{lamp.value}
  })
  val shelfLight=remember(lamp){derivedStateOf{if(active)frozenLight.value else lamp.value}}
+ val flight=remember(flightKey){flightKey to motion.asState()}
  val movingOrigin=remember{derivedStateOf{if(active&&prepared!=null)origin else null}}
  // Keep the shelf mounted for the return flight, but cull the entire layer when covered.
  val covered=remember{derivedStateOf{(active&&prepared!=null&&motion.value>=1f/1.8f)||bridge.open>=1f}}
@@ -277,7 +283,7 @@ private class CoverPosition {
  alpha=if(covered.value)0f else 1f
  compositingStrategy=if(!covered.value&&(lifted.value!=null||overlay.isNotEmpty()))CompositingStrategy.Offscreen else CompositingStrategy.Auto
  }){
- CompositionLocalProvider(LocalDock provides glassDock,liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,movingCover provides movingOrigin){
+ CompositionLocalProvider(LocalDock provides glassDock,liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,shelfFlight provides flight,movingCover provides movingOrigin){
  val duration=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val density=LocalDensity.current
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}

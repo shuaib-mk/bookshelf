@@ -133,7 +133,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val positions=items.associate{slot->
  val book=byId[slot.ids.firstOrNull()]
  val w=slot.widthOf(book)
- val h=when{book==null->studioByCode[slot.decor]?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*23f;slot.face->141f;else->book.shelfHeight()}
+ val h=when{book==null->studioByCode[slot.decor]?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*22f;slot.face->141f;else->book.shelfHeight()}
  if(x+w>max&&x>22){x=22f;row++}
  val place=Place(x,213f*row+194-h,w,h);x+=w+if(book==null)5f else .8f
  slot.key to place
@@ -204,7 +204,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  if(!layered)for(n in visible)key(n){ShelfPanel(finish,Modifier.offset(y=(213*n).dp).fillMaxWidth().height(213.dp))}
  val lit by animateFloatAsState(if(scene.optBoolean("deskLamp"))1f else 0f,tween(460),label="Lamp")
- val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current.value!=null)items.firstOrNull{lib.selected in it.ids}?.key else null
+ val flight=shelfFlight.current
+ val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current.value!=null)flight?.first else null
  val gap=places[source]
  val physics=scene.optBoolean("leanBooks",true)
  val contacts=remember(items,places,max,physics,editing){
@@ -231,23 +232,26 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
 
  val weight=(r.width/31f).coerceIn(.68f,1.55f)
  val normalTilt=contact?.degrees?:0f
- val tilt=when{
- !physics||slot.ids.size!=1||slot.face||held->0f
- !sameLevel||source==slot.key->normalTilt
- else->{
- val leftOfGap=r.x<gap.x
- val distance=if(leftOfGap)gap.x-r.x-r.width else r.x-gap.x-gap.width
- val free=(gap.width*.42f+1f).coerceAtMost(21f)
- val offset=free*exp(-max(0f,distance-5f)/55f)
- (if(leftOfGap)1 else -1)*atan2(offset,r.height)*57.29578f
- }
- }
- val lean=animateFloatAsState(tilt,spring(.54f,166f/weight),label="Shelf contact")
+ val upright=!physics||slot.ids.size!=1||slot.face||held
+ val rest=animateFloatAsState(if(upright)0f else normalTilt,spring(.54f,166f/weight),label="Shelf contact")
+ // Read progress in the two neighbouring graphics layers, never in the row layout.
+ val lean=if(!upright&&sameLevel&&source!=slot.key&&flight!=null&&grabbed.isBlank()){
+ val delta=gapResponse(r,gap)
+ if(delta==0f)rest else remember(rest,delta,flight){derivedStateOf{
+  flightLean(rest.value,delta,flight.second.value)
+ }}
+ }else rest
  val bounce=remember{Animatable(0f)}
  val kick=remember{Animatable(0f)}
+ // A recycled row must not replay an old impact. A second drop may also
+ // interrupt the first spring before this binding returns to rest.
+ val mountedAt=remember{dropCount}
  LaunchedEffect(dropCount){
+ if(dropCount==mountedAt)return@LaunchedEffect
+ bounce.snapTo(0f)
+ kick.snapTo(0f)
  val impact=places[dropped]?:return@LaunchedEffect
- if(dropCount==0||abs(impact.y+impact.height-r.y-r.height)>3f)return@LaunchedEffect
+ if(abs(impact.y+impact.height-r.y-r.height)>3f)return@LaunchedEffect
  val distance=r.x+r.width/2-impact.x-impact.width/2
  if(abs(distance)>195f)return@LaunchedEffect
  val strength=impulse*exp(-abs(distance)/78f)/weight
@@ -260,7 +264,6 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  if(physics&&slot.ids.isNotEmpty()){
  val speed=(if(distance<0f)-1 else 1)*min(60f,42f*strength)
- kick.snapTo(0f)
  kick.animateTo(0f,spring(.28f,240f/weight),initialVelocity=speed)
  }
  }
@@ -307,7 +310,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }.value}
  Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
- else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(sourceLean provides lean){Pic(b,!slot.face,tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
+ else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
  }
@@ -419,6 +422,20 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
 }
 
 
+// A gap only affects the binding immediately touching it. Keep the existing
+// direction of support and clear the slot before the returning spine arrives.
+internal fun gapResponse(book:Place,gap:Place):Float{
+ val before=book.x<gap.x
+ val distance=if(before)gap.x-book.x-book.width else book.x-gap.x-gap.width
+ if(distance !in -0.1f..1.1f)return 0f
+ return (if(before)1 else -1)*atan2(min(5f,gap.width*.18f),book.height)*57.29578f
+}
+internal fun flightLean(rest:Float,delta:Float,progress:Float):Float{
+ val u=((progress-.08f)/.39f).coerceIn(0f,1f)
+ val shift=if(rest*delta<0f)delta.coerceIn(-abs(rest)*.45f,abs(rest)*.45f) else delta
+ return rest+shift*u*u*(3f-2f*u)
+}
+
 internal data class ShelfContact(val left:Float,val degrees:Float)
 
 // The lower right corner of each binding rests on the board. For parallel
@@ -433,25 +450,28 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  val books=ordered.map{places.getValue(it.key)}
  val wall=to
  val start=from+books.first().width
- fun fits(angle:Float):Boolean{
+ fun extent(angle:Float):Float{
+ var right=start
  val sine=sin(angle)
  val cosine=cos(angle).coerceAtLeast(.00001f)
  var pivot=start
  for(i in books.indices){
  val book=books[i]
  if(i>0)pivot+=book.width/cosine
- if(pivot+book.height*sine>wall)return false
+ right=max(right,pivot+book.height*sine)
  }
- return true
+ return right
  }
  var low=0f
- var high=(PI/2).toFloat()
+ // Slide sparse groups closer to their support instead of balancing on a tip.
+ val limit=30f*.017453293f
+ var high=limit
  repeat(22){
  val mid=(low+high)*.5f
- if(fits(mid))low=mid else high=mid
+ if(extent(mid)<=wall)low=mid else high=mid
  }
  val cosine=cos(low).coerceAtLeast(.00001f)
- var pivot=start
+ var pivot=start+max(0f,wall-extent(low))
  for(i in books.indices){
  val book=books[i]
  if(i>0)pivot+=book.width/cosine

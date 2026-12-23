@@ -5,6 +5,62 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun reversibleShelfFlight(){
+ val gap=Place(42.8f,44f,24f,150f)
+ val a=gapResponse(Place(22f,44f,20f,150f),gap)
+ val b=gapResponse(Place(67.6f,44f,20f,150f),gap)
+ assertTrue(a>0&&b<0)
+ assertEquals(0f,gapResponse(Place(90f,44f,20f,150f),gap),0f)
+ for(rest in listOf(-22f,-.4f,0f,.4f,22f))for(delta in listOf(a,b)){
+  for(i in 100 downTo 0){
+   val t=i/100f
+   val lean=flightLean(rest,delta,t)
+   if(rest!=0f)assertTrue(rest*lean>0f)
+   if(i<=8)assertEquals(rest,lean,0f)
+  }
+ }
+ }
+ @Test fun loneBookSlidesToItsSupport(){
+ for(row in 0..1){
+ val book=Place(22f,44f+213f*row,24f,150f)
+ val c=restingContacts(listOf(Slot("x",listOf("x"))),mapOf("x" to book),340f).getValue("x")
+ val angle=kotlin.math.abs(c.degrees)*.017453293f
+ assertTrue(angle in .1f.. .524f)
+ val reach=12*kotlin.math.cos(angle)+150*kotlin.math.sin(angle)
+ assertEquals(if(row==0)337f else 22f,c.left+12+(if(row==0)reach else -reach),.002f)
+ }
+ }
+ @Test fun variedBindingsReachSupportOnPhoneAndTablet(){
+ for(row in 0..2)for(count in 1..14)for(extra in listOf(5f,27f,96f,740f)){
+  val slots=(0 until count).map{Slot("s$it",listOf("b$it"))}
+  var x=22f
+  val places=slots.mapIndexed{i,b->
+   val w=14f+(i*11)%29
+   val h=115f+(i*17)%54
+   val place=Place(x,194f+row*213-h,w,h)
+   x+=w+.8f
+   b.key to place
+  }.toMap()
+  val contacts=restingContacts(slots,places,x+extra)
+  var left=Float.MAX_VALUE
+  var right=0f
+  for(slot in slots){
+   val book=places.getValue(slot.key)
+   val pose=contacts.getValue(slot.key)
+   val a=pose.degrees*.017453293f
+   val reach=book.height*kotlin.math.sin(a)
+   val half=book.width*.5f
+   val span=half*kotlin.math.cos(a)
+   left=minOf(left,pose.left+half-span+minOf(0f,reach))
+   right=maxOf(right,pose.left+half+span+maxOf(0f,reach))
+   assertTrue(kotlin.math.abs(pose.degrees)<=30.001f)
+  }
+  assertTrue(left>=21.998f&&right<=x+extra-2.998f)
+  if(row==1||row==2&&count>=6)assertEquals(22f,left,.002f)
+  if(row!=1)assertEquals(x+extra-3f,right,.002f)
+ }
+ }
+
  @Test fun openingIncludesResumeAndCompleteParagraphs(){
  val body="A sentence.\n".repeat(25000)
  for(pos in listOf(0,10000,140000)){
