@@ -112,7 +112,7 @@ private class CoverPosition {
  rect!=null
  }
  val grip=if(pullable)Modifier.bookGrip(handling,b,false){launchBook.value()} else Modifier
- Image(bitmap,b.str("title"),mod.then(grip).onPlaced{position.node=it}.graphicsLayer{alpha=if(moving.value!=null&&moving.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(moving.value!=null&&moving.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(grip).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)

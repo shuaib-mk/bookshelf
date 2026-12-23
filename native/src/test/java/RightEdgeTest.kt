@@ -27,4 +27,12 @@ class RightEdgeTest {
  assertEquals(31f,out.getValue("c").x-out.getValue("b").x,.001f)
  assertEquals(22f,out.getValue("a").x,.001f)
  }
+ @Test fun interiorPlacementMovesNeighborsWithoutOverlap(){
+ val order=reorderAt(books,places,"c",171f,194f,300f)
+ val out=alignRightEdges(order,places,300f)
+ assertEquals(171f,out.getValue("c").x,.01f)
+ assertEquals(22f,out.getValue("a").x,.01f)
+ val swapped=reorderAt(order,out,"a",110f,194f,300f)
+ assertEquals(listOf("b","a","c"),swapped.map{it.key})
+ }
 }

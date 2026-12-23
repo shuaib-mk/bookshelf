@@ -31,8 +31,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.window.Dialog
 
-data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f,val leftSide:Boolean=false,val atRight:Boolean=false){
- fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge,"leftSide" to leftSide,"atRight" to atRight)
+data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f,val leftSide:Boolean=false,val atRight:Boolean=false,val placement:Float=-1f){
+ fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge,"leftSide" to leftSide,"atRight" to atRight,"placement" to placement)
 }
 fun JSONArray.strings()=List(length()){optString(it)}
 fun JSONObject.belongs(name:String):Boolean{
@@ -51,7 +51,7 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
  }
  raw?.objects()?.forEach{o->
  val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
- if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f),o.optBoolean("leftSide"),o.optBoolean("atRight")))
+ if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f),o.optBoolean("leftSide"),o.optBoolean("atRight"),o.optDouble("placement",-1.0).toFloat()))
  }
  remaining.values.forEach{units.add(Slot(it.id(),listOf(it.id()),face=it.optBoolean("face")||data.optBoolean("face")))}
  return units
@@ -87,21 +87,31 @@ class Decor(val art:BookArt){
  private fun UriDecode(uri:String)=android.net.Uri.decode(uri.substringAfter(","))
 }
 data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
-// Persist the edge, never device pixels. Pack only the trailing group into
-// unused space so a new orientation cannot push books through the wall.
+// Distribute the spare space, preserving the minimum gaps of the packed row.
 internal fun alignRightEdges(items:List<Slot>,raw:Map<String,Place>,edge:Float):Map<String,Place>{
- if(items.none{it.atRight})return raw
+ if(items.none{it.atRight||it.placement>=0f})return raw
  val out=raw.toMutableMap()
- var shift=0f
- var floor=-1f
- for(slot in items.asReversed()){
- val place=raw.getValue(slot.key)
- if(abs(place.y+place.height-floor)>2f){
- floor=place.y+place.height
- shift=max(0f,edge-3f-place.x-place.width)
+ var start=0
+ while(start<items.size){
+ val first=raw.getValue(items[start].key)
+ var end=start
+ while(end<items.lastIndex){
+ val next=raw.getValue(items[end+1].key)
+ if(abs(next.y+next.height-first.y-first.height)>2f)break
+ end++
  }
- if(!slot.atRight)shift=0f
+ val last=raw.getValue(items[end].key)
+ val spare=max(0f,edge-3f-last.x-last.width)
+ var shift=0f
+ for(i in start..end){
+ val slot=items[i]
+ val place=raw.getValue(slot.key)
+ val desired=if(slot.atRight)spare else slot.placement*(edge-3f-place.width)
+ shift=max(shift,desired-place.x).coerceAtMost(spare)
+ if(slot.atRight)shift=spare
  if(shift>0f)out[slot.key]=place.copy(x=place.x+shift)
+ }
+ start=end+1
  }
  return out
 }
@@ -111,15 +121,16 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(from<0)return items
  val width=base.getValue(key).width
  val row=base.values.minByOrNull{abs(it.y+it.height-floor)}?:return items
- val end=items.indexOfLast{base.getValue(it.key).let{r->abs(r.y+r.height-row.y-row.height)<2f}}
- val right=items[from].ids.isNotEmpty() && x+width>=edge-18f
- val target=if(right)min(items.lastIndex,if(from>end)end+1 else end) else items.indices.filter{i->
- val r=base.getValue(items[i].key)
- abs(r.y+r.height-row.y-row.height)<2f
- }.minByOrNull{abs(base.getValue(items[it].key).let{r->r.x+r.width*.5f}-x-width*.5f)}?:from
+ val limit=max(1f,edge-3f-width)
+ val right=x>=limit-4f
  val next=items.toMutableList()
- val moving=next.removeAt(from).copy(atRight=right)
- next.add(target,moving)
+ val moving=next.removeAt(from).copy(atRight=right,placement=if(x<=24f)-1f else (x/limit).coerceIn(0f,1f))
+ val target=next.indexOfFirst{
+ val r=base.getValue(it.key)
+ val dy=r.y+r.height-row.y-row.height
+ dy>2f||(abs(dy)<=2f&&!right&&r.x+r.width*.5f>x+width*.5f)
+ }
+ next.add(if(target<0)next.size else target,moving)
  return next
 }
 
@@ -585,7 +596,7 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  val first=places.getValue(run.first().key)
  val last=places.getValue(run.last().key)
  val wall=edge-3f
- if(!run.last().atRight&&last.x+last.width<wall){
+ if(run.none{it.atRight||it.placement>=0f}&&last.x+last.width<wall){
  val row=((first.y+first.height)/213f).toInt()
  if(row%3==2 && run.size>=6){
  // A pair of outward-leaning groups starts at adjacent feet near the centre.
