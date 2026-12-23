@@ -6,7 +6,9 @@ import kotlin.math.*
 
 class OrnamentTest {
  @Test fun everyPieceFitsAndRespondsToLight(){
- assertEquals(16,studioByCode.size)
+ assertEquals(16,studio.count{it !in bookends})
+ assertEquals(4,bookends.size)
+ assertEquals(20,studioByCode.size)
  for(piece in studio){
  val mesh=ObjectMesh(piece)
  val w=piece.width(piece.size)

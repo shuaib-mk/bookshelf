@@ -31,8 +31,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.window.Dialog
 
-data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false){
- fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face)
+data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false){
+ fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support)
 }
 fun JSONArray.strings()=List(length()){optString(it)}
 fun JSONObject.belongs(name:String):Boolean{
@@ -51,7 +51,7 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
  }
  raw?.objects()?.forEach{o->
  val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
- if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face")))
+ if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support")))
  }
  remaining.values.forEach{units.add(Slot(it.id(),listOf(it.id()),face=it.optBoolean("face")||data.optBoolean("face")))}
  return units
@@ -62,6 +62,7 @@ fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layou
  save(data.with("layouts" to layouts.with(name.ifBlank{"All books"} to details)))
 }
 class Decor(val art:BookArt){
+ private val stops by lazy{bookendImages(art.context)}
  val shapes by lazy{JSONArray(art.context.assets.open("ornaments.json").bufferedReader().use{it.readText()})}
  private val cache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){
   override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
@@ -71,7 +72,8 @@ class Decor(val art:BookArt){
  fun image(code:String):Bitmap{
  cache.get(code)?.let{return it}
  studioByCode[code]?.let{item->
- val bitmap=art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it))}
+ val index=bookends.indexOf(item)
+ val bitmap=if(index>=0)stops[index] else art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it))}
  bitmap.prepareToDraw()
  cache.put(code,bitmap)
  return bitmap
@@ -130,14 +132,19 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  var base by remember{mutableStateOf(mapOf<String,Place>())}
  val (places,row)=remember(items,byId,max){
  var x=22f;var row=0
- val positions=items.associate{slot->
+ val positions=items.mapIndexed{index,slot->
  val book=byId[slot.ids.firstOrNull()]
  val w=slot.widthOf(book)
  val h=when{book==null->studioByCode[slot.decor]?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*22f;slot.face->141f;else->book.shelfHeight()}
- if(x+w>max&&x>22){x=22f;row++}
+ // Keep the final binding with its stop even at a row break.
+ val next=items.getOrNull(index+1)
+ val reserve=if(slot.isBinding&&next?.isStop==true)next.widthOf(null)+.8f+stopTravel else 0f
+ if(x+w+reserve>max&&x>22){x=22f;row++}
+ if(slot.isStop&&items.getOrNull(index-1)?.isBinding==true&&x>22)
+ x+=min(stopTravel,(max-x-w).coerceAtLeast(0f))
  val place=Place(x,213f*row+194-h,w,h);x+=w+if(book==null)5f else .8f
  slot.key to place
- }
+ }.toMap()
  positions to row
  }
  val reveal=androidx.compose.animation.core.animateFloatAsState(
@@ -211,6 +218,10 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val contacts=remember(items,places,max,physics,editing){
  if(physics&&!editing)restingContacts(items,places,max) else emptyMap()
  }
+ val rails=remember(items,places,editing,physics){
+ if(editing||!physics||items.none{it.isStop})emptyList() else bookendRails(items,places)
+ }
+ val supports=remember(rails){rails.flatMap{rail->rail.keys.map{it to rail}}.toMap()}
  val groups=if(layered)visible else 0..0
  for(group in groups)key(group){
  val baseY=group*213f
@@ -224,6 +235,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  if(((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
  key(slot.key){
  val held=grabbed==slot.key
+ val rail=supports[slot.key]
  val contact=contacts[slot.key]
  val left by animateFloatAsState(contact?.left?:r.x,spring(.85f,270f),label="Shelf column")
  val top by animateFloatAsState(r.y,spring(.91f,245f),label="Shelf row")
@@ -233,7 +245,8 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val weight=(r.width/31f).coerceIn(.68f,1.55f)
  val normalTilt=contact?.degrees?:0f
  val upright=!physics||slot.ids.size!=1||slot.face||held
- val rest=animateFloatAsState(if(upright)0f else normalTilt,spring(.54f,166f/weight),label="Shelf contact")
+ val resting=animateFloatAsState(if(upright)0f else normalTilt,spring(.54f,166f/weight),label="Shelf contact")
+ val rest=if(rail==null||upright)resting else remember(rail){derivedStateOf{rail.contacts.value.getValue(slot.key).degrees}}
  // Read progress in the two neighbouring graphics layers, never in the row layout.
  val lean=if(!upright&&sameLevel&&source!=slot.key&&flight!=null&&grabbed.isBlank()){
  val delta=gapResponse(r,gap)
@@ -269,7 +282,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
- val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else (left*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
+ val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else ((rail?.position(slot.key)?:left)*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.035f).coerceIn(-6f,6f) else kick.value
  scaleX=1f+.055f*lift
  scaleY=scaleX*pressure
@@ -289,7 +302,12 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  drawCircle(Brush.radialGradient(listOf(Color(0x77ffdd83),Color.Transparent),point,radius),radius,point,alpha=lit,blendMode=BlendMode.Screen)
  }
  }
- Box(tile.onGloballyPositioned{coordinates->
+ val slide=if(rail!=null&&slot.isStop&&!historical&&!sorted)
+ Modifier.slideStop(rail,unit){amount->
+ val updated=lib.data.adjustStop(name,slot.key,amount)
+ if(updated!==lib.data)lib.save(updated)
+ } else Modifier
+ Box(tile.then(slide).onGloballyPositioned{coordinates->
  val offset=coordinates.positionInRoot()
  anchor.rect=Rect(offset,androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(),coordinates.size.height.toFloat()))
  }.graphicsLayer{alpha=if(moving)0f else 1f}.clickable(interactionSource=null,indication=null,enabled=!historical,onClickLabel="Open "+ornament.label){
@@ -321,6 +339,10 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  if(editing)Row(Modifier.padding(bottom=tabClearance.current).horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
  val picked=items.filter{it.key in selected};val ids=picked.flatMap{it.ids}
  Action("Decor"){tray=true}
+ val bust=picked.singleOrNull()?.takeIf{it.decor=="studio:bust"}
+ if(bust!=null)Action(if(bust.support)"Decor only" else "Use as bookend"){
+ commit(items.map{if(it.key==bust.key)it.copy(support=!it.support) else it})
+ }
  Action("Size"){commit(items.map{if(it.key in selected&&it.decor.isNotBlank())it.copy(size=if(it.size>=124)44 else (it.size+20).coerceAtMost(124)) else it})}
  Action("Stack / split"){
  if(ids.size !in 2..6||picked.any{it.ids.isEmpty()})lib.error="Select two to six books, or one stack."
@@ -339,7 +361,11 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  DisposableEffect(owner){onDispose{if(lifted.value?.owner===owner)lifted.value=null}}
  fun insertDecor(code:String,edge:Int){
  val slot=Slot(uid(),decor=code,size=edge)
- val index=items.indexOfLast{it.key in selected}+1
+ val after=items.indexOfLast{it.key in selected}
+ val index=if(slot.isStop&&after<0){
+ val first=items.indexOfFirst{it.isBinding}
+ if(first<0)0 else first+items.drop(first).take(4).takeWhile{it.isBinding}.size
+ }else after+1
  commit(items.toMutableList().apply{add(index,slot)})
  selected=setOf(slot.key)
  if(index==0)scope.launch{scroller.scrollTo(0)}
@@ -349,7 +375,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){Title("Studio",24,Modifier.weight(1f));CloseButton{tray=false}}
- Hint("Tap to add, then drag on the shelf to place.")
+ Hint("Place a stop after a book. Leave edit mode and slide it to adjust the lean.")
  Spacer(Modifier.height(12.dp))
  StudioGrid(decor){insertDecor(it.code,it.size)}
  }

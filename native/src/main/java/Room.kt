@@ -174,7 +174,7 @@ fun Library.flip(b:JSONObject){
  lib.save(lib.data.with("layouts" to layouts,"face" to next));route("")
  }
  HorizontalDivider(color=lineColor)
- OptionRow(Icons.Outlined.LocalFlorist,"Add decor"){arrange(true)}
+ OptionRow(Icons.Outlined.LocalFlorist,"Decor & bookends"){arrange(true)}
  OptionRow(Icons.Outlined.Edit,"Arrange books"){arrange(false)}
  OptionRow(Icons.Outlined.LibraryBooks,"Manage collections"){route("Collections")}
  OptionRow(Icons.Outlined.Palette,"Shelf appearance"){route("Shelf appearance")}

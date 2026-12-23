@@ -21,7 +21,10 @@ internal data class Ornament(val key:String,val label:String,val width:Int,val h
  fun width(edge:Int)=edge*width.toFloat()/max(width,height)
  fun height(edge:Int)=edge*height.toFloat()/max(width,height)
 }
-internal val studio=listOf(
+internal val bookends=listOf("Brass","Marble","Walnut","Cast iron").mapIndexed{i,title->
+ Ornament("bookend$i","$title stop",55,100,102)
+}
+internal val studio=bookends+listOf(
  Ornament("jade","Jade plant",237,282,84),Ornament("fern","Fern",301,279,94),
  Ornament("bonsai","Bonsai",286,269,94),Ornament("echeveria","Succulent",243,262,54),
  Ornament("globe","Globe",195,298,114),Ornament("camera","Camera",286,188,74),
@@ -41,6 +44,13 @@ private fun relief(key:String,x:Float,y:Float):Float{
  }
  fun cylinder(cx:Float,r:Float)=dome(cx,.5f,r,8f)
  return when(key){
+ "bookend0","bookend1","bookend2","bookend3"->{
+ val post=.085f*cylinder(.07f,.10f)
+ val knob=.17f*dome(.16f,.416f,.115f,.078f)
+ val foot=.09f*dome(.50f,.958f,.62f,.054f)
+ val strut=.06f*cylinder(.14f+1.39f*(y-.44f),.10f)
+ max(max(post,knob),max(foot,strut))
+ }
  "globe"->max(.48f*dome(.5f,.326f,.50f,.322f),.21f*dome(.5f,.92f,.41f,.1f))
  "camera"->.085f+.24f*dome(.54f,.63f,.285f,.42f)+.035f*cylinder(.5f,.53f)
  "lamp"->max(.29f*dome(.5f,.15f,.54f,.20f),max(.07f*cylinder(.5f,.09f),.29f*dome(.5f,.94f,.35f,.115f)))

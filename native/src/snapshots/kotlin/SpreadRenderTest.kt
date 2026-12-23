@@ -13,6 +13,48 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SpreadRenderTest {
+ @Test fun bookendProof(){
+  val art=BookArt(org.robolectric.RuntimeEnvironment.getApplication())
+  val shot=Bitmap.createBitmap(960,790,Bitmap.Config.ARGB_8888)
+  val c=Canvas(shot)
+  c.drawColor(0xff36271d.toInt())
+  val paint=Paint(3)
+  for((i,stop) in bookends.withIndex()){
+   val image=art.decor.image(stop.code)
+   check(image.width>120 && image.height>240)
+   check(Color.alpha(image.getPixel(image.width/2,image.height-8))>160)
+   check(Color.alpha(image.getPixel(image.width-10,10))<20)
+   val books=listOf("Northanger Abbey","Dorian Gray","A Christmas Carol","David Copperfield")
+   var x=0f
+   val group=books.mapIndexed{j,title->
+    val w=listOf(25f,23f,14f,36f)[j]
+    val p=Place(x,0f,w,listOf(155f,141f,150f,160f)[j])
+    x+=w
+    title to p
+   }
+   val rail=BookendRail(Slot("end",decor=stop.code),group,Place(x+34,0f,56f,102f))
+   rail.amount=if(i%2==0).86f else 0f
+   c.save()
+   c.translate(20f+480*(i%2),370f+390*(i/2))
+   c.scale(2.2f,2.2f)
+   paint.color=0xffaf8456.toInt()
+   c.drawRect(0f,0f,195f,4f,paint)
+   for((name,p) in group){
+    val pose=rail.contacts.value.getValue(name)
+    val face=art.face(JSONObject().with("title" to name,"id" to name,"color" to "#334c42"),"spine")
+    c.save()
+    c.translate(pose.left+p.width/2,-p.width/2*kotlin.math.sin(pose.degrees*.017453293f))
+    c.rotate(pose.degrees)
+    c.drawBitmap(face,null,RectF(-p.width/2,-p.height,p.width/2,0f),paint)
+    c.restore()
+   }
+   val post=rail.position("end")
+   c.drawBitmap(image,null,RectF(post,-102f,post+56f,0f),paint)
+   c.restore()
+  }
+  File("build/spreads").mkdirs()
+  File("build/spreads/bookends.png").outputStream().use{shot.compress(Bitmap.CompressFormat.PNG,100,it)}
+ }
  @Test fun hourglassAndQueue(){
   check(Bulb.height(0f)==0f && Bulb.height(1f)==1f)
   for(i in 1..1000)check(Bulb.height(i/1000f)>Bulb.height((i-1)/1000f))
