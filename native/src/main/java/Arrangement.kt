@@ -31,8 +31,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.window.Dialog
 
-data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false){
- fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support)
+data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f){
+ fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge)
 }
 fun JSONArray.strings()=List(length()){optString(it)}
 fun JSONObject.belongs(name:String):Boolean{
@@ -51,7 +51,7 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
  }
  raw?.objects()?.forEach{o->
  val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
- if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support")))
+ if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f)))
  }
  remaining.values.forEach{units.add(Slot(it.id(),listOf(it.id()),face=it.optBoolean("face")||data.optBoolean("face")))}
  return units
@@ -282,7 +282,9 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
- val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else ((rail?.position(slot.key)?:left)*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
+ val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else ((if(rail!=null)r.x else left)*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.then(
+ if(rail==null)Modifier else Modifier.graphicsLayer{translationX=(rail.position(slot.key)-r.x)*density}
+ ).size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.035f).coerceIn(-6f,6f) else kick.value
  scaleX=1f+.055f*lift
  scaleY=scaleX*pressure
@@ -294,6 +296,11 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  val picture=rememberDecor(decor,ornament.code)
  if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else {
  val anchor=remember{DecorAnchor()}
+ val placed=remember{object{var node:LayoutCoordinates?=null}}
+ fun locate(coordinates:LayoutCoordinates){
+ val offset=coordinates.positionInRoot()
+ anchor.rect=Rect(offset,androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(),coordinates.size.height.toFloat()))
+ }
  val moving=lifted.value?.anchor===anchor
  if(ornament.key=="lamp"&&!held&&!moving){
  Canvas(Modifier.offset(left.dp,(top-baseY).dp).size(r.width.dp,r.height.dp).zIndex(3f)){
@@ -303,17 +310,19 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  }
  }
  val slide=if(rail!=null&&slot.isStop&&!historical&&!sorted)
- Modifier.slideStop(rail,unit){amount->
- val updated=lib.data.adjustStop(name,slot.key,amount)
+ Modifier.slideStop(rail,unit){amount,angle->
+ val updated=lib.data.adjustStop(name,slot.key,amount,angle)
  if(updated!==lib.data)lib.save(updated)
  } else Modifier
  Box(tile.then(slide).onGloballyPositioned{coordinates->
- val offset=coordinates.positionInRoot()
- anchor.rect=Rect(offset,androidx.compose.ui.geometry.Size(coordinates.size.width.toFloat(),coordinates.size.height.toFloat()))
+ placed.node=coordinates
+ locate(coordinates)
  }.graphicsLayer{alpha=if(moving)0f else 1f}.clickable(interactionSource=null,indication=null,enabled=!historical,onClickLabel="Open "+ornament.label){
- if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture)
+ // Layer translations do not always trigger a new layout callback.
+ placed.node?.takeIf{it.isAttached}?.let{locate(it)}
+ if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture,rail?.hinge?:slot.hinge)
  }){
- ObjectView(ornament,picture,Modifier.fillMaxSize())
+ ObjectView(ornament,picture,Modifier.fillMaxSize(),hinge={rail?.hinge?:slot.hinge})
  }
  }
  }else if(slot.decor.isNotBlank()){
@@ -375,7 +384,7 @@ data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){Title("Studio",24,Modifier.weight(1f));CloseButton{tray=false}}
- Hint("Place a stop after a book. Leave edit mode and slide it to adjust the lean.")
+ Hint("Place a stop after a book. Tap Done, then drag its top to tilt or its base to slide.")
  Spacer(Modifier.height(12.dp))
  StudioGrid(decor){insertDecor(it.code,it.size)}
  }

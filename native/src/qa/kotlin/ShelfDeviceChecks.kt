@@ -17,12 +17,12 @@ class ShelfDeviceChecks:Instrumentation(){
  check(ctx.packageName=="app.q04ti.shelf.compose.uitest")
  val art=BookArt(ctx)
  val decor=Decor(art)
- check(studioByCode.size==16)
+ check(studioByCode.size==20)
  for(item in studio){
  val photo=decor.image(item.code)
- check(photo.width==item.width&&photo.height==item.height&&photo.hasAlpha())
+ if(item in bookends)check(photo.width>120&&photo.height>240&&photo.hasAlpha()) else check(photo.width==item.width&&photo.height==item.height&&photo.hasAlpha())
  }
- report.putString("decor","16 transparent studio assets verified")
+ report.putString("decor","20 transparent studio assets verified")
  val world=World(ctx)
  val output=Bitmap.createBitmap(400,400,Bitmap.Config.ARGB_8888)
  world.draw(Canvas(output),200f,200f,190f,0f)

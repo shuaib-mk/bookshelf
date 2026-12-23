@@ -80,6 +80,25 @@ internal class ObjectMesh(val item:Ornament){
  val row=i/(N+1)
  (depths[if(row==0)i else i-N-1]-depths[if(row==N)i else i+N+1])*N*.5f
  }
+ // Rotate the upright around the toe. The brace shortens toward its
+ // fixed foot and the bottom two mesh rows stay on the shelf.
+ fun hingePlate(w:Float,h:Float,angle:Float){
+  if(angle==0f||!item.key.startsWith("bookend"))return
+  val s=sin(angle);val c=cos(angle)
+  for(row in 0..N-2){
+   val y=row.toFloat()/N
+   val rise=h*(1-y)
+   val brace=((1-y)*2.6f).coerceIn(0f,1f)
+   for(col in 0..N){
+    val x=col.toFloat()/N
+    val k=(row*(N+1)+col)*2
+    val weight=if(x<.26f)1f else brace
+    val across=w*min(x,.22f)
+    vertices[k]+=(rise*s+across*(c-1))*weight
+    vertices[k+1]+=(rise*(1-c)+across*s)*weight
+   }
+  }
+ }
  val paint by lazy{Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)}
  val gloss=when(item.key){"lamp","globe","camera","vase","cat","candle","mug"->.20f;else->.065f}
  fun update(w:Float,h:Float,yaw:Float,pitch:Float,lamp:Lamp){
@@ -103,7 +122,7 @@ internal class ObjectMesh(val item:Ornament){
  }
  }
 }
-@Composable internal fun ObjectView(item:Ornament,bitmap:Bitmap,modifier:Modifier,interactive:Boolean=false,lift:()->Float={1f}){
+@Composable internal fun ObjectView(item:Ornament,bitmap:Bitmap,modifier:Modifier,interactive:Boolean=false,hinge:()->Float={0f},lift:()->Float={1f}){
  val lamp=lampLocal.current
  val mesh=remember(item){ObjectMesh(item)}
  var drag by remember(item){mutableStateOf(Offset.Zero)}
@@ -129,6 +148,7 @@ internal class ObjectMesh(val item:Ornament){
  val shadow=Offset(w*(.5f-.08f*light.tilt),h)
  withTransformScaleShadow(shadow,w)
  mesh.update(w,h,yaw,pitch,light)
+ mesh.hingePlate(w,h,hinge())
  drawContext.canvas.nativeCanvas.drawBitmapMesh(bitmap,N,N,mesh.vertices,0,mesh.colors,0,mesh.paint)
  if(time!=null){
  val pivot=Offset(w*137f/271f,h*109f/249f)
