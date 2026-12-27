@@ -56,7 +56,7 @@ fun Library.collections()=((data.optJSONArray("collections")?.strings()?:emptyLi
  Row(Modifier.horizontalScroll(rememberScrollState())){
  for((v,label) in listOf(0 to "Off",210 to "Quick",310 to "Standard",440 to "Slow"))TextButton({lib.save(lib.data.with("motionMs" to v))}){Text(label,color=if(lib.data.optInt("motionMs",310)==v)Color.White else muted)}
  }
- Hint("Applies to tabs, dialogs, sheets and book transitions.")
+ Hint("Off reduces motion in tabs, dialogs, sheets, books and page settling. Drag gestures still follow your fingers.")
  Row(verticalAlignment=Alignment.CenterVertically){
  Text("Tilt & ambient light",Modifier.weight(1f))
  Switch(lib.data.optBoolean("dynamicLight",true),{lib.save(lib.data.with("dynamicLight" to it))})

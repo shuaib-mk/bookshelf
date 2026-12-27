@@ -2,6 +2,8 @@ package app.q04ti.shelf.compose
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,7 @@ internal val bookends=listOf("Brass","Marble","Walnut","Cast iron").mapIndexed{i
  Ornament("bookend$i","$title stop",55,100,102)
 }
 internal val studio=bookends+listOf(
+ Ornament("pothos","Trailing pothos",396,432,93),
  Ornament("jade","Jade plant",237,282,84),Ornament("fern","Fern",301,279,94),
  Ornament("bonsai","Bonsai",286,269,94),Ornament("echeveria","Succulent",243,262,54),
  Ornament("globe","Globe",195,298,114),Ornament("camera","Camera",286,188,74),
@@ -51,6 +54,7 @@ private fun relief(key:String,x:Float,y:Float):Float{
  val strut=.06f*cylinder(.14f+1.39f*(y-.44f),.10f)
  max(max(post,knob),max(foot,strut))
  }
+ "pothos"->max(.24f*dome(.49f,.35f,.49f,.40f),.27f*dome(.5f,.74f,.29f,.36f))
  "globe"->max(.48f*dome(.5f,.326f,.50f,.322f),.21f*dome(.5f,.92f,.41f,.1f))
  "camera"->.085f+.24f*dome(.54f,.63f,.285f,.42f)+.035f*cylinder(.5f,.53f)
  "lamp"->max(.29f*dome(.5f,.15f,.54f,.20f),max(.07f*cylinder(.5f,.09f),.29f*dome(.5f,.94f,.35f,.115f)))
@@ -99,6 +103,17 @@ internal class ObjectMesh(val item:Ornament){
    }
   }
  }
+ fun foliage(w:Float,h:Float,growth:Float,dry:Float){
+ val rim=when(item.key){"pothos"->.52f;"bonsai"->.74f;"echeveria"->.44f;else->.56f}
+ for(i in colors.indices){
+ val u=(i%(N+1))/N.toFloat()-.5f
+ val y=(i/(N+1))/N.toFloat()
+ val v=(1-y/rim).coerceIn(0f,1f)
+ if(v==0f)break
+ vertices[i*2]+=w*u*v*.24f*growth
+ vertices[i*2+1]+=h*v*(.22f*dry*abs(u)-growth*.16f)
+ }
+ }
  val paint by lazy{Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)}
  val gloss=when(item.key){"lamp","globe","camera","vase","cat","candle","mug"->.20f;else->.065f}
  fun update(w:Float,h:Float,yaw:Float,pitch:Float,lamp:Lamp){
@@ -122,7 +137,7 @@ internal class ObjectMesh(val item:Ornament){
  }
  }
 }
-@Composable internal fun ObjectView(item:Ornament,bitmap:Bitmap,modifier:Modifier,interactive:Boolean=false,hinge:()->Float={0f},lift:()->Float={1f}){
+@Composable internal fun ObjectView(item:Ornament,bitmap:Bitmap,modifier:Modifier,interactive:Boolean=false,plant:Plant?=null,hinge:()->Float={0f},lift:()->Float={1f}){
  val lamp=lampLocal.current
  val mesh=remember(item){ObjectMesh(item)}
  var drag by remember(item){mutableStateOf(Offset.Zero)}
@@ -139,6 +154,7 @@ internal class ObjectMesh(val item:Ornament){
  }
  return
  }
+ val growth=if(plant!=null)animateFloatAsState((plant.length-10f)/28f,tween(if(motionDuration.current==0)0 else 460),label="Foliage") else null
  val time=if(item.key=="clock")minuteClock() else null
  Canvas(modifier.graphicsLayer().then(gestures)){
  val light=lamp.value
@@ -149,6 +165,7 @@ internal class ObjectMesh(val item:Ornament){
  withTransformScaleShadow(shadow,w)
  mesh.update(w,h,yaw,pitch,light)
  mesh.hingePlate(w,h,hinge())
+ if(plant!=null)mesh.foliage(w,h,growth!!.value,1f-plant.moisture)
  drawContext.canvas.nativeCanvas.drawBitmapMesh(bitmap,N,N,mesh.vertices,0,mesh.colors,0,mesh.paint)
  if(time!=null){
  val pivot=Offset(w*137f/271f,h*109f/249f)

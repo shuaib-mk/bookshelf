@@ -8,6 +8,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.gestures.*
@@ -60,12 +61,21 @@ val movingCover=compositionLocalOf<androidx.compose.runtime.State<Rect?>>{mutabl
 val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
 class MainActivity:ComponentActivity(){
  private val lib by viewModels<Library>()
- private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.showGuide=false;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
+ private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.showGuide=false;lib.introduction=false;lib.afterOpening=null;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
  override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);navigate(intent)}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(0),navigationBarStyle=SystemBarStyle.dark(0))
  window.isNavigationBarContrastEnforced=false
- if(state==null){lib.tab=lib.data.optInt("launchTab",1).coerceIn(0,4);navigate(intent)}
+ if(state==null){
+  val destination=lib.data.optInt("launchTab",1).coerceIn(0,4)
+  lib.tab=destination
+  if(playOpening(lib.showGuide,lib.everyOpening,intent.hasExtra("tab"),lib.data.optInt("motionMs",310))){
+   lib.afterOpening=destination.takeIf{!lib.showGuide && it!=1}
+   lib.tab=1
+   lib.introduction=true
+  }
+  navigate(intent)
+ }
  val art=BookArt(this)
  val firstShelf=FirstShelf(window.decorView,lifecycleScope,art)
  firstShelf.begin(lib)
@@ -113,8 +123,8 @@ private class CoverPosition {
  try{open(rect)}finally{pose.angle=0f;pose.shelfKey=null}}
  rect!=null
  }
- val grip=if(pullable)Modifier.bookGrip(handling,b,false){launchBook.value()} else Modifier
- Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(moving.value!=null&&moving.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(grip).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false){launchBook.value()} else Modifier
+ Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(moving.value!=null&&moving.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -138,13 +148,13 @@ private class CoverPosition {
  c.drawRect(0f,0f,size.width,size.height,paint)
  }
  }
- }.clickable{launchBook.value()},contentScale=ContentScale.FillBounds)
+ }.clickable(interactionSource=null,indication=null){launchBook.value()},contentScale=ContentScale.FillBounds)
 }
 @Composable fun ShelfApp(lib:Library){
  var explore by remember{mutableStateOf("")}
  var overlay by remember{mutableStateOf("")}
  var parent by remember{mutableStateOf("")}
- val tour=remember(lib.showGuide){if(lib.showGuide)TourTargets() else null}
+ val tour=remember(lib.showGuide,lib.introduction){if(lib.showGuide&&!lib.introduction)TourTargets() else null}
  val panelScroll=remember{mutableMapOf<String,ScrollState>()}
  fun leavePanel(){
  overlay=parent
@@ -178,6 +188,11 @@ private class CoverPosition {
  var list by remember{mutableStateOf(false)}
  var showDecor by remember{mutableStateOf(false)}
  var editing by remember{mutableStateOf(false)}
+ LaunchedEffect(lib.introduction){
+ if(lib.introduction){
+ lib.tab=1;list=false;editing=false;overlay="";parent="";explore="";query=""
+ }
+ }
  val scroll=key(query,shelf,sort){rememberLazyListState()}
  val snack=remember{SnackbarHostState()}
  val scope=rememberCoroutineScope()
@@ -262,23 +277,35 @@ private class CoverPosition {
  val index=remember(lib.books,shelf){BookIndex(lib.books.filter{it.belongs(shelf)})}
  val matches=remember(index,query){index.find(query)}
  val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
- BackHandler(overlay!=""||active||lib.tab!=1||editing||query.isNotEmpty()){
+ val outsideLibrary by remember(lib){derivedStateOf{lib.tab!=1}}
+ BackHandler(overlay!=""||active||outsideLibrary||editing||query.isNotEmpty()){
  when{overlay!=""->leavePanel();active->opening=false;editing->editing=false;query.isNotEmpty()->query="";else->lib.tab=1}
  }
  val wall=when(lib.data.str("theme")){"slate"->Color(0xff222327);"ink"->Color.Black;"automatic"->if(java.time.LocalTime.now().hour in 7..17)Color(0xff292929)else bg;else->bg}
  Surface(color=wall,modifier=Modifier.fillMaxSize()){
  CompositionLocalProvider(localTour provides tour){
+ LibraryOpening(lib){
  Box{
  var barHeight by remember{mutableStateOf(86.dp)}
- val lamp=rememberLamp(lib.data.optBoolean("dynamicLight",true)&&overlay.isBlank()&&(active||(explore.isBlank()&&lib.tab<=1)))
+ val dynamic=lib.data.optBoolean("dynamicLight",true)
+ val onShelf by remember(lib){derivedStateOf{lib.tab<=1}}
+ val needsLamp=overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
+ // Avoid sensor teardown and binder work during rapid navigation.
+ var keepLamp by remember{mutableStateOf(needsLamp)}
+ LaunchedEffect(needsLamp){
+  if(!needsLamp)kotlinx.coroutines.delay(1200)
+  keepLamp=needsLamp
+ }
+ val lamp=rememberLamp(dynamic&&(needsLamp||keepLamp),preserve=dynamic)
  val glassDock=remember{GlassDock()}
  val lifted=remember{mutableStateOf<DecorLift?>(null)}
  // Keep the providers stable during pickup and landing. Only the draw layers
  // observe lamp samples and the one slot that leaves the shelf.
+ val shelfTouch=remember{ShelfTouch()}
  val frozenLight=rememberUpdatedState(remember(lamp,active){
- androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{lamp.value}
+ androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{shelfTouch.light(lamp)}
  })
- val shelfLight=remember(lamp){derivedStateOf{if(active)frozenLight.value else lamp.value}}
+ val shelfLight=remember(lamp){derivedStateOf{if(active)frozenLight.value else shelfTouch.light(lamp)}}
  val flight=remember(flightKey){flightKey to motion.asState()}
  val movingOrigin=remember{derivedStateOf{if(active&&prepared!=null)origin else null}}
  // Keep the shelf mounted for the return flight, but cull the entire layer when covered.
@@ -293,10 +320,11 @@ private class CoverPosition {
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
  CompositionLocalProvider(tabClearance provides (bottom+barHeight)){
  Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
- ShelfTabs(lib.tab,duration,glassDock,Modifier.weight(1f).fillMaxWidth()){tab->
+ ShelfTabs(lib.tab,duration,glassDock,wall,shelfTouch.observe(Modifier.weight(1f).fillMaxWidth(),lamp)){tab->
  when(tab){
  1->Column(Modifier.padding(horizontal=18.dp).libraryGestures({explore="Rooms"},{explore="Rewind"})){
- Row(verticalAlignment=Alignment.CenterVertically){
+ val revealClock=openingClock.current
+ Row(if(revealClock==null)Modifier else Modifier.graphicsLayer{alpha=openingStep(revealClock.value,.83f,.985f)},verticalAlignment=Alignment.CenterVertically){
  Column(Modifier.weight(1f).clickable{overlay="Collections"}.padding(vertical=9.dp)){
  Text("Library",fontFamily=serif,fontSize=30.sp,lineHeight=36.sp,maxLines=1)
  Row(verticalAlignment=Alignment.CenterVertically){
@@ -355,7 +383,11 @@ private class CoverPosition {
          }
      }
  }
- Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
+ val barClock=openingClock.current
+ Box(Modifier.align(Alignment.BottomCenter).then(if(barClock==null)Modifier else Modifier.graphicsLayer{
+ alpha=openingStep(barClock.value,.82f,.985f)
+ translationY=(1f-alpha)*size.height
+ }).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
  .onSizeChanged{barHeight=with(density){it.height.toDp()}}
  .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
  .shadow(9.dp,capsule,clip=false).clip(capsule)
@@ -382,12 +414,15 @@ private class CoverPosition {
  tabs.forEachIndexed{i,label->
  val chosen=lib.tab==i
  val t=remember{Animatable(1f)}
- LaunchedEffect(chosen){if(chosen){t.snapTo(0f);t.animateTo(1f,tween(lib.data.optInt("motionMs",310).coerceIn(0,600)))}}
- Column(Modifier.weight(1f).guide(label).clip(capsule).selectable(selected=chosen,role=Role.Tab){lib.tab=i}
+ LaunchedEffect(chosen,duration){
+ if(chosen&&duration>0){t.snapTo(0f);t.animateTo(1f,tween(duration))}
+ else t.snapTo(1f)
+ }
+ Column(Modifier.weight(1f).guide(label).clip(capsule).selectable(selected=chosen,role=Role.Tab,interactionSource=null,indication=null){lib.tab=i}
  .heightIn(min=50.dp).padding(vertical=5.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
  val color=if(preview==i)Color.White else Color(0xffc9c9c9)
  Icon(icons[i],null,Modifier.graphicsLayer{
- val a=1-t.value
+ val a=if(chosen)1-t.value else 0f
  if(i==4)scaleY=1-.6f*a else if(i==2)scaleX=1-.45f*a else if(i==1)rotationZ=-14*a else if(i==3)translationX=8*a else translationY=7*a
  },tint=color)
  Text(label,color=color,fontSize=11.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -404,7 +439,7 @@ private class CoverPosition {
  }
  }
  CompositionLocalProvider(lampLocal provides lamp){
- if(active&&b!=null&&b.readable())PrepareReader(b,lib.data,bridge)
+ if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge)
  val underReader=remember{derivedStateOf{bridge.open>=1f}}
  if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
  Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
@@ -415,14 +450,14 @@ private class CoverPosition {
  val sheetMs=ms
  AnimatedContent(targetState=overlay,modifier=Modifier.fillMaxSize(),transitionSpec={
  val reader=(targetState=="Read"||initialState=="Read")&&lib.book?.readable()==true
- if(reader||isSheet(targetState)||isSheet(initialState))EnterTransition.None togetherWith ExitTransition.None
+ if(reader||targetState=="Library options"||initialState=="Library options"||isSheet(targetState)||isSheet(initialState))EnterTransition.None togetherWith ExitTransition.None
  else (fadeIn(tween(ms))+slideInVertically(tween(ms)){it/22}) togetherWith (fadeOut(tween(ms*3/4))+slideOutVertically(tween(ms)){it/30})
  },label="Library panel"){panel->
- if(panel=="Library options")LibraryOptions(lib,shelf,books,list,sort,{list=!list;overlay=""},{sort=it;overlay=""},{if(it=="Explore"){overlay="";explore="Rooms"}else overlay=it},{decor->showDecor=decor;editing=true;list=false;query="";sort="Custom";overlay=""})
- else if(panel!=""){
+ if(panel=="Library options"&&overlay==panel)LibraryOptions(lib,shelf,books,list,sort,{list=!list;overlay=""},{sort=it;overlay=""},{if(it=="Explore"){overlay="";explore="Rooms"}else overlay=it},{decor->showDecor=decor;editing=true;list=false;query="";sort="Custom";overlay=""})
+ else if(panel!=""&&panel!="Library options"){
  val amount=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)sheetMs*5/4 else sheetMs, easing=FastOutSlowInEasing)},label="Sheet travel"){state->if(state==EnterExitState.Visible)1f else 0f}
  Box(Modifier.fillMaxSize()){
- Panels(lib,{book,bounds->show(book,bounds,false)},panel,amount,panelScroll.getOrPut(panel){ScrollState(0)},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
+ Panels(lib,{book,bounds->show(book,bounds,false)},panel,amount,remember(panel){panelScroll.getOrPut(panel){ScrollState(0)}},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
  }
  }else Spacer(Modifier.fillMaxSize())
  }
@@ -434,7 +469,7 @@ private class CoverPosition {
  if(tour!=null){
  val previousTab=remember{lib.tab}
  val previousPanel=remember{overlay}
- Walkthrough(tour,lib.books.isNotEmpty(),{step->
+ Walkthrough(tour,lib.books.isNotEmpty(),barHeight,{step->
  lib.tab=step.tab
  overlay=step.panel
  },{
@@ -442,6 +477,7 @@ private class CoverPosition {
  overlay=previousPanel
  lib.showGuide=false
  })
+ }
  }
  }
  if(lib.error.isNotBlank())ShelfDialog(onDismissRequest={lib.error=""},confirmButton={DialogAction({lib.error=""}){Text("OK")}},text={Text(lib.error)})
@@ -482,29 +518,49 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
 
 // Keep the two artwork-heavy destinations after their first visit. Park hidden
 // layers offscreen so returning does not rebuild the entire shelf. Release other screens after their exit.
-@Composable private fun ShelfTabs(selected:Int,ms:Int,dock:GlassDock,mod:Modifier,content:@Composable (Int)->Unit){
+@Composable private fun ShelfTabs(selected:Int,ms:Int,dock:GlassDock,wall:Color,mod:Modifier,content:@Composable (Int)->Unit){
  val transition=updateTransition(selected,label="Tabs")
+ val keepWarm=!artLocal.current.constrained
+ val focus=androidx.compose.ui.platform.LocalFocusManager.current
+ LaunchedEffect(selected){if(transition.currentState!=selected)focus.clearFocus()}
  Box(mod){
  for(tab in 0..4)key(tab){
  val on=selected==tab
- var visited by remember{mutableStateOf(on)}
- if(on&&!visited)SideEffect{visited=true}
- val opacity=transition.animateFloat(transitionSpec={tween(if(targetState==tab)ms else ms*3/4)},label="Tab opacity"){if(it==tab)1f else 0f}
- val offset=transition.animateFloat(transitionSpec={tween(ms)},label="Tab slide"){
+ val visited=remember{booleanArrayOf(on)}
+ if(on&&!visited[0])SideEffect{visited[0]=true}
+ val opacity=transition.animateFloat(transitionSpec={tween(ms)},label="Tab opacity"){if(it==tab)1f else 0f}
+ val offset=transition.animateFloat(transitionSpec={
+  // Tabs skipped en route have no visible movement to interpolate.
+  if(initialState==tab || targetState==tab)tween(ms) else snap()
+ },label="Tab slide"){
  when{it<tab->1f/22;it>tab->-1f/24;else->0f}
  }
- if(on||transition.currentState==tab||tab<2&&visited){
+ // Reuse the two lazy lists when memory permits. Hidden clocks stop
+ // ticking and the GL view parks after the exit animation.
+ if(on||(tab<2||tab==4||keepWarm)&&visited[0]||transition.currentState==tab){
  if(tab==2)SideEffect{dock.opacity=opacity}
  Box(Modifier.fillMaxSize().zIndex(if(on)1f else 0f).semantics{if(!on)hideFromAccessibility()}.layout{measurable,constraints->
  val child=measurable.measure(constraints)
  layout(child.width,child.height){
  child.placeWithLayer(0,0){
- alpha=opacity.value
+ // Composite one opaque incoming scene over the previous scene.
+ // Fading both layers independently exposes the dark surface in between.
+ alpha=if(!on && transition.currentState==tab)1f else opacity.value
+ // Cache the sliding outgoing scene while the incoming layer blends over it.
+ if(!on && alpha>0f)compositingStrategy=CompositingStrategy.Offscreen
  translationX=if(alpha==0f)size.width*2f else offset.value*size.width
  }
  }
- }){
- content(tab)
+ }.background(wall)){
+ // Park sensor subscriptions after the outgoing frame has finished.
+ val light=lampLocal.current
+ val activeLight=remember(light,transition,tab){derivedStateOf{
+ if(transition.targetState==tab)light.value
+ else androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{light.value}
+ }}
+ // Stretch overscroll resamples fine foil patterns even when scroll offset is zero.
+ val overscroll=androidx.compose.foundation.LocalOverscrollFactory
+ CompositionLocalProvider(overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){content(tab)}
  }
  }
  }

@@ -19,13 +19,15 @@ internal fun JSONObject.material():String = when(val selected=str("spineMaterial
 internal fun JSONObject.textureLevel()=optInt("spineTexture",if(str("spine").isBlank())68 else 25).coerceIn(0,100)
 
 class BookArt(val context: Context) {
+ val leafTexture=lazy{context.assets.open("decor/vine_leaf.png").use{checkNotNull(BitmapFactory.decodeStream(it))}.also{it.prepareToDraw()}}
  val decor by lazy{Decor(this)}
  val font=context.resources.getFont(R.font.serif)
  val classics by lazy{BitmapFactory.decodeResource(context.resources,R.drawable.classics)}
- private val cache=object:android.util.LruCache<String,Bitmap>(24000){
+ internal val constrained=context.getSystemService(android.app.ActivityManager::class.java).let{it.isLowRamDevice||it.memoryClass<=192}
+ private val cache=object:android.util.LruCache<String,Bitmap>(if(constrained)12000 else 24000){
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
- private val thumbs=android.util.LruCache<String,Bitmap>(96)
+ private val thumbs=android.util.LruCache<String,Bitmap>(if(constrained)40 else 96)
  fun thumbnail(b:JSONObject):Bitmap{
  val id=b.id()+":"+b.str("image").hashCode()+":"+b.str("title")+":"+b.str("color")+":"+b.str("bands")+":"+b.optInt("archiveId")
  thumbs.get(id)?.let{return it}

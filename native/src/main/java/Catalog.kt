@@ -31,13 +31,15 @@ private var catalog=java.lang.ref.SoftReference<String>(null)
 internal suspend fun gutenberg(text:String,q:String,page:Int):JSONObject {
  val terms=q.trim().split(Regex("\\s+"))
  val matches=List(3){mutableListOf<String>()}
+ var total=0
  val context=currentCoroutineContext()
  text.lineSequence().forEachIndexed{i,row->
  if(i%512==0)context.ensureActive()
  if(terms.all{row.contains(it,true)}){
  val title=row.substringAfter('\t').substringBefore('\t')
  val rank=when{title.equals(q,true)->0;title.startsWith(q,true)->1;else->2}
- matches[rank].add(row)
+ total++
+ if(matches[rank].size<page*batch)matches[rank].add(row)
  }
  }
  val docs=matches.asSequence().flatten().drop((page-1)*batch).take(batch).map{
@@ -45,7 +47,7 @@ internal suspend fun gutenberg(text:String,q:String,page:Int):JSONObject {
  JSONObject().with("provider" to 2,"identifier" to "pg-$id","number" to id,"title" to title,
  "creator" to author,"language" to language,"cover" to "https://www.gutenberg.org/cache/epub/$id/pg$id.cover.medium.jpg")
  }.toList()
- return rows(matches.sumOf{it.size},docs)
+ return rows(total,docs)
 }
 
 internal suspend fun catalogResults(assets:AssetManager,p:Int,q:String,page:Int):JSONObject {

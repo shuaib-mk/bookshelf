@@ -1,4 +1,4 @@
-param([switch]$CreateKey)
+param([switch]$CreateKey, [switch]$Candidate)
 $ErrorActionPreference = 'Stop'
 if (!$env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk" }
 $tools = "$env:ANDROID_HOME/build-tools/36.0.0"
@@ -7,6 +7,7 @@ $key = "$dir/signing.p12"
 $secret = "$dir/signing.secret"
 $aliasName = 'q04ti-shelf'
 $apk = "$PSScriptRoot/../Readify-release.apk"
+if ($Candidate) { $apk = "$PSScriptRoot/build/Readify-candidate.apk" }
 $unsigned = "$PSScriptRoot/build/outputs/apk/release/ShelfNative-release-unsigned.apk"
 & "$PSScriptRoot/../android/gradlew.bat" -p $PSScriptRoot assembleRelease testDebugUnitTest
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }

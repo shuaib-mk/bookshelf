@@ -166,7 +166,7 @@ internal object Bulb {
 @Composable internal fun FlatGlass(lib:Library,start:Long,limit:Long,mod:Modifier){
  val context=LocalContext.current
  val frame by produceState<ImageBitmap?>(null){
- value=withContext(Dispatchers.IO){context.assets.open("decor/hourglass.png").use{
+ value=withContext(Dispatchers.IO){context.assets.open("decor/hourglass.webp").use{
  android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply{inSampleSize=2})!!.asImageBitmap()
  }}
  }

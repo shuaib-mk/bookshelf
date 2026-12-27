@@ -1,0 +1,75 @@
+package app.q04ti.shelf.compose
+import org.junit.Assert.*
+import org.junit.Test
+import org.json.JSONObject
+class GrowthTest{
+ @Test fun offlineGrowth(){
+ val pot=Plant(stamp=1L)
+ assertEquals(pot,pot.at(300*dayMs))
+ val live=pot.copy(growing=true)
+ val dry=live.at(8*dayMs+1)
+ assertTrue(dry.length>live.length)
+ assertEquals(0f,dry.moisture,.001f)
+ assertEquals(dry.length,dry.at(50*dayMs).length,.001f)
+ val stepped=live.at(2*dayMs+1).at(8*dayMs+1)
+ assertEquals(dry.length,stepped.length,.001f)
+ val watered=dry.copy(moisture=1f)
+ assertTrue(watered.at(12*dayMs).length>dry.length)
+ val root=JSONObject().put("plants",JSONObject().put("jar",watered.json()))
+ assertEquals(watered,root.plant("jar"))
+ assertFalse(root.plant("new").growing)
+ }
+ @Test fun curvedTip(){
+ val pot=Place(55f,100f,80f,90f)
+ val book=Place(120f,230f,28f,120f)
+ assertTrue(vinePush(pot,book,10f)<0f)
+ assertEquals(0f,vinePush(pot,book,5f),.001f)
+ }
+ @Test fun runnersSpillOverShelf(){
+ for(side in listOf(-1,1)){
+ val runner=Runner(side,2f)
+ assertEquals(0f,runner.nodes(10f),0f)
+ assertTrue(runner.nodes(38f)>runner.supported)
+ assertTrue(runner.angles[6]*side>1.2f)
+ assertTrue(kotlin.math.abs(runner.angles[17])<.5f)
+ assertTrue(Runner(side,.4f).supported<runner.supported)
+ }
+ }
+ @Test fun localBendAndInertia(){
+ for(rate in listOf(30,60,120)){
+ val vine=Tendril()
+ val load=VineLoad(.28f,18)
+ repeat(rate*2){vine.step(load,1f/rate)}
+ assertTrue(vine.bend[14]>.3f)
+ assertEquals(0f,vine.bend[0],.002f)
+ assertEquals(0f,vine.bend[22],.002f)
+ val drag=VineLoad(anchor=.3f)
+ repeat(rate/10){vine.step(drag,1f/rate)}
+ assertTrue(vine.bend.first()<0f)
+ assertTrue(vine.flutter.any{kotlin.math.abs(it)>.01f})
+ repeat(rate*5){vine.step(drag,1f/rate)}
+ assertFalse(vine.step(drag,1f/rate))
+ }
+ }
+ @Test fun catchesSecondShelf(){
+ val supported=Runner(0,-1.8f,2.39f)
+ val free=Runner(0,0f)
+ assertTrue(supported.angles.take(12)==free.angles.take(12))
+ assertTrue(supported.angles.count{it< -1.2f}>=4)
+ assertEquals(free.angles.last(),supported.angles.last(),.001f)
+ }
+ @Test fun contactAndReturn(){
+ val pot=Place(55f,100f,80f,90f)
+ assertEquals(0f,vinePush(pot,Place(200f,240f,36f,140f)),0f)
+ assertTrue(vinePush(pot,Place(90f,240f,36f,140f))<0f)
+ assertTrue(vinePush(pot,Place(60f,240f,36f,140f))>0f)
+ assertEquals(0f,vinePush(pot,Place(90f,430f,36f,140f)),0f)
+ assertTrue(vinePush(pot,Place(90f,430f,36f,140f),34f)<0f)
+ val vine=Tendril()
+ repeat(30){vine.step(.75f,.016f)}
+ assertTrue(vine.bend[2]>.5f)
+ repeat(300){vine.step(0f,.016f)}
+ assertFalse(vine.step(0f,.016f))
+ assertTrue(vine.bend.all{it==0f})
+ }
+}

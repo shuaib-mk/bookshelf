@@ -43,25 +43,27 @@ private val closeDialog=compositionLocalOf<(() -> Unit) -> Unit>{{action->action
     confirmButton:@Composable ()->Unit,
     dismissButton:(@Composable ()->Unit)?=null,
     title:(@Composable ()->Unit)?=null,
+    dismissible:Boolean=true,
     text:@Composable ()->Unit
 ){
     val ms=motionDuration.current
     val progress=remember{Animatable(0f)}
     val scope=rememberCoroutineScope()
     var closing by remember{mutableStateOf(false)}
+    var dismissed by remember{mutableStateOf(false)}
     fun finish(action:()->Unit){
-        if(closing)return
+        if(closing||!dismissible)return
         closing=true
         scope.launch{
             progress.animateTo(0f,tween(ms*4/5,easing=FastOutLinearInEasing))
+            // A parent AnimatedContent can retain this composition during
+            // its exit. Never restart a dialog after its dismissal has fired.
+            dismissed=true
             action()
-            withFrameNanos{}
-            closing=false
-            // Some actions, such as sharing, leave the dialog open.
-            progress.animateTo(1f,tween(ms,easing=LinearOutSlowInEasing))
         }
     }
-    LaunchedEffect(Unit){progress.animateTo(1f,tween(ms,easing=LinearOutSlowInEasing))}
+    if(dismissed)return
+    LaunchedEffect(Unit){if(!closing)progress.animateTo(1f,tween(ms,easing=LinearOutSlowInEasing))}
     Dialog(onDismissRequest={finish(onDismissRequest)},properties=DialogProperties(usePlatformDefaultWidth=false)){
         val view=LocalView.current
         DisposableEffect(view){
@@ -125,7 +127,7 @@ private val closeDialog=compositionLocalOf<(() -> Unit) -> Unit>{{action->action
  }
  fun release(speed:Float){
  if(settling||y==0f)return
- if(dismissPull(y/density,speed/density)){close();return}
+ if(dismissPull(y/density,speed/density)){settling=true;close();return}
  settling=true
  scope.launch{animate(y,0f,animationSpec=tween(170)){v,_->y=v};settling=false}
  }

@@ -157,7 +157,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  }
  Title("Milestones",21)
  listOf("First session" to lib.data.readingActivity().any{!it.optBoolean("readerDay")},"Seven days" to (best>=7),"Archivist" to (lib.notes.size>=10),"1,000 pages" to (lib.logs.sumOf{it.optInt("pages")}>=1000),"Book club" to lib.books.any{it.str("borrower").isNotBlank()}).forEach{(s,done)->Text((if(done)"✦  " else "○  ")+s,color=if(done)Color.White else muted)}
- if(detail.isNotEmpty())ShelfDialog(onDismissRequest={detail=""},text={Text(detail)},confirmButton={DialogAction({detail=""}){Text("Close")}},dismissButton={DialogAction({shareText(ctx,detail)}){Text("Share")}})
+ if(detail.isNotEmpty())ShelfDialog(onDismissRequest={detail=""},text={Text(detail)},confirmButton={DialogAction({detail=""}){Text("Close")}},dismissButton={TextButton({shareText(ctx,detail)}){Text("Share")}})
 }
 @Composable fun MoreDetails(lib:Library,b:JSONObject){
  var confirm by remember{mutableStateOf(false)}
@@ -225,7 +225,9 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  var floating by remember{mutableStateOf<JSONObject?>(null)}
  val popup=remember{Animatable(0f)}
  fun closeCard(){scope.launch{popup.animateTo(0f,spring(.89f,310f));floating=null}}
- BackHandler(floating!=null){closeCard()}
+ val shown by remember(lib){derivedStateOf{lib.tab==3}}
+ LaunchedEffect(shown){if(!shown)floating=null}
+ BackHandler(shown && floating!=null){closeCard()}
  fun move(n:JSONObject,dy:Float=0f){
  if(flying!=null)return
  val pin=n.optLong("pinnedAt")==0L

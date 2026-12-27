@@ -37,6 +37,15 @@ fun demo():JSONObject{
 class Library(app:Application):AndroidViewModel(app){
  // Check before opening SQLite so upgrades leave existing readers alone.
  var showGuide by mutableStateOf(!app.getDatabasePath("shelf.db").exists())
+ var introduction by mutableStateOf(showGuide)
+ private val startup=app.getSharedPreferences("readify_startup",0)
+ var everyOpening by mutableStateOf(startup.getBoolean("everyOpening",false))
+  private set
+ fun chooseOpening(enabled:Boolean){
+  everyOpening=enabled
+  startup.edit().putBoolean("everyOpening",enabled).apply()
+ }
+ var afterOpening:Int?=null
  private val store=app.openOrCreateDatabase("shelf.db",0,null).apply{execSQL("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,data TEXT)")}
  private val writer=Mutex()
  private val timelineFile=android.util.AtomicFile(java.io.File(app.filesDir,"shelf-history.json"))
@@ -59,7 +68,9 @@ class Library(app:Application):AndroidViewModel(app){
  catch(e:Exception){timelineFile.failWrite(out);throw e}
  }
  private val stateWriter=StateWriter()
- var data by mutableStateOf(loadState(store))
+ private val checkpoint=app.getSharedPreferences("last-page",0)
+ private var loaded:JSONObject?=loadState(store,writer=stateWriter)
+ var data by mutableStateOf(recoverProgress(loaded!!,checkpoint.getString("progress",null)))
  private set
  // Library writes replace arrays. Reuse their projections across settings and timer changes.
  private fun rows(key:String):State<List<JSONObject>>{
@@ -94,19 +105,36 @@ class Library(app:Application):AndroidViewModel(app){
  var syncMessage by mutableStateOf("")
  private var cloudJob:Job?=null
  private var pendingSync:Job?=null
+ private var retry=0
+ private var backupJob:Job?=null
+ var backupStatus by mutableStateOf("")
+ fun scheduleBackup(snapshot:JSONObject){
+ val ctx=getApplication<Application>()
+ if(backupPrefs(ctx).getString("folder",null)==null)return
+ backupPrefs(ctx).edit().putBoolean("pending",true).apply()
+ backupJob?.cancel()
+ backupJob=viewModelScope.launch{
+ // Batch rapid changes, and avoid recompressing a whole library on each page.
+ val since=System.currentTimeMillis()-backupPrefs(ctx).getLong("last",0L)
+ delay(if(since in 0..60000)maxOf(4000L,60000L-since) else 4000L)
+ runCatching{withContext(Dispatchers.IO){writeBackup(ctx,snapshot)}}.onSuccess{backupPrefs(ctx).edit().putBoolean("pending",false).apply();backupStatus="Backup saved"}.onFailure{if(it !is CancellationException)backupStatus="Backup failed. Check folder access and free space."}
+ }
+ }
  fun sync(){
  val connection=account?:return
  if(cloudJob?.isActive==true)return
  val previous=data
  cloudJob=viewModelScope.launch{
  syncMessage="Syncing…"
- runCatching{withContext(Dispatchers.IO){connection.sync(previous)}}.onSuccess{
- if(account===connection&&data===previous){save(it,true);syncMessage="Synced"}
+ runCatching{withContext(Dispatchers.IO){connection.sync(previous){snapshot->saveRollback(getApplication(),snapshot)}}}.onSuccess{
+ if(account===connection&&data===previous){retry=0;save(it,true);syncMessage="Synced"}
  else if(account===connection)queueSync()
- }.onFailure{syncMessage=it.message?:"Sync failed"}
+ }.onFailure{syncMessage=it.message?:"Sync failed";if(account===connection&&it is java.io.IOException&&retry<3){retry++;pendingSync?.cancel();pendingSync=viewModelScope.launch{delay(5000L*retry);sync()}}}
  }
  }
  init{
+ if(data!==loaded)save(data,true) else if(backupPrefs(app).contains("folder")&&backupPrefs(app).getBoolean("pending",false))scheduleBackup(data)
+ loaded=null
  if(!data.optBoolean("archive50Added")){
  val catalogue=JSONArray(app.assets.open("archive.json").bufferedReader().use{it.readText()}).objects()
  if(catalogue.size==50){
@@ -125,14 +153,22 @@ class Library(app:Application):AndroidViewModel(app){
  widgetJob?.cancel();widgetJob=viewModelScope.launch(Dispatchers.IO){delay(650);runCatching{refreshWidgets(getApplication(),value)}}
  viewModelScope.launch{
  writer.withLock{withContext(Dispatchers.IO){
- runCatching{stateWriter.write(store,value);runCatching{capture(last,value)};Unit}.onFailure{error="Storage unavailable. Export a backup."}
+ runCatching{stateWriter.write(store,value);scheduleBackup(value);runCatching{capture(last,value)};Unit}.onFailure{error="Storage unavailable. Export a backup."}
  }}
  }
  }
  fun update(b:JSONObject){
  val list=books.toMutableList()
  val i=list.indexOfFirst{it.id()==b.id()}
- if(i>=0)preserveWear(list[i],b)
+ if(i>=0){
+ val old=list[i]
+ preserveWear(old,b)
+ if(old.optInt("paperOffset",-1)!=b.optInt("paperOffset",-1)||b.linked()&&old.optInt("page")!=b.optInt("page")){
+ val id=uid()
+ b.put("resumeId",id)
+ checkpoint.edit().putString("progress",progressPoint(b,old).toString()).apply()
+ }
+ }
  if(i<0)list.add(0,b) else list[i]=b
  save(data.with("books" to JSONArray(list)))
  }
@@ -145,16 +181,21 @@ class Library(app:Application):AndroidViewModel(app){
  save(if(stopTimer&&(data.str("timerId").isBlank()||data.str("timerId")==b.id()))changed.with("timerStart" to 0L,"elapsed" to 0L,"timerId" to "") else changed)
  }
  fun remove(b:JSONObject){
+ if(b.linked()){
+ val ctx=getApplication<Application>()
+ linkFile(ctx,b.id(),null)
+ ctx.getSharedPreferences("epub-location",0).edit().remove(b.id()+"/index").remove(b.id()+"/y").apply()
+ }
  fun other(items:List<JSONObject>)=JSONArray(items.filter{it.id()!=b.id()})
  val remaining=data.with("books" to other(books),"logs" to other(logs),"notes" to other(notes))
  save(if(data.str("timerId")==b.id())remaining.with("timerId" to "","timerStart" to 0L,"elapsed" to 0L) else remaining)
  selected=""
  }
- fun restore(t:String){
- val root=JSONObject(t)
+ fun restore(root:JSONObject){
  for(k in listOf("books","notes","logs"))root.getJSONArray(k).objects()
  val list=root.getJSONArray("books").objects()
  require(list.all{it.id().isNotBlank()&&it.str("title").isNotBlank()}&&list.distinctBy{it.id()}.size==list.size)
+ checkpoint.edit().clear().apply()
  save(root,true);selected=""
  }
 }
@@ -195,7 +236,8 @@ fun preserveWear(old:JSONObject,next:JSONObject){
 fun commitTurn(fraction:Float,speedDp:Float):Boolean =
     (fraction>=.27f && speedDp> -450f) || (fraction>=.14f && speedDp>=720f)
 
-fun JSONObject.readable()=str("paperText").isNotBlank()||optInt("archiveId")>0
+fun JSONObject.linked()=str("documentType") in listOf("PDF","EPUB")
+fun JSONObject.readable()=linked()||str("paperText").isNotBlank()||optInt("archiveId")>0
 fun mergeClassics(original:JSONObject,editions:List<JSONObject>):JSONObject{
  if(original.optBoolean("archive50Added"))return original
  val list=original.getJSONArray("books").objects().toMutableList()

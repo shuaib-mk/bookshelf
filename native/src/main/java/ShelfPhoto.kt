@@ -86,7 +86,7 @@ internal data class ShelfCrop(val zoom:Float=1f,val x:Float=0f,val y:Float=0f){
  val original=source?:return
  val aspect=original.width.toFloat()/original.height
  var crop by remember(original,ratio){mutableStateOf(ShelfCrop())}
- ShelfDialog(onDismissRequest={if(!busy)source=null},title={Title("Fit shelf photo",22)},text={
+ ShelfDialog(dismissible=!busy,onDismissRequest={if(!busy)source=null},title={Title("Fit shelf photo",22)},text={
  Column{
  Canvas(Modifier.fillMaxWidth().aspectRatio(ratio).clipToBounds().pointerInput(original,ratio){
  detectTransformGestures{center,pan,zoom,_->
@@ -106,7 +106,7 @@ internal data class ShelfCrop(val zoom:Float=1f,val x:Float=0f,val y:Float=0f){
  TextButton({crop=ShelfCrop()}){Text("Reset crop")}
  }
  },dismissButton={DialogAction({source=null},!busy){Text("Cancel")}},confirmButton={
- DialogAction({
+ androidx.compose.material3.TextButton({
  busy=true
  val frame=crop
  scope.launch{
@@ -120,6 +120,6 @@ internal data class ShelfCrop(val zoom:Float=1f,val x:Float=0f,val y:Float=0f){
  source=null
  }catch(e:Exception){ensureActive();lib.error="Couldn’t save the crop."}finally{busy=false}
  }
- },!busy){Text("Use photo")}
+ },enabled=!busy){Text("Use photo")}
  })
 }

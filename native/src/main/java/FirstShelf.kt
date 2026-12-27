@@ -56,7 +56,8 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  }
  if(lib.tab !in 0..1){first=false;shown.complete(Unit);return}
  ready=false
- val home=lib.tab==0
+ val cinematic=lib.introduction
+ val home=lib.tab==0 && !cinematic
  val name=if(home)lib.data.str("chosen") else ""
  val books=lib.books
  val screen=art.context.resources.configuration
@@ -85,8 +86,9 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  override fun onPreDraw():Boolean{
  val now=SystemClock.uptimeMillis()
  if(deadline==0L){
- deadline=now+2200
- if(waiting.isNotEmpty())root.postInvalidateDelayed(2200)
+ val budget=if(cinematic)5000L else 2200L
+ deadline=now+budget
+ if(waiting.isNotEmpty())root.postInvalidateDelayed(budget)
  }
  if(waiting.isNotEmpty()&&now<deadline)return true
  ready=true
@@ -123,7 +125,8 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  folder.mkdirs()
  val tmp=File.createTempFile("new",null,folder)
  try{
- if(tmp.outputStream().buffered().use{face.compress(Bitmap.CompressFormat.PNG,100,it)})tmp.renameTo(file)
+ val lossless=if(android.os.Build.VERSION.SDK_INT>=30)Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.PNG
+ if(tmp.outputStream().buffered().use{face.compress(lossless,25,it)})tmp.renameTo(file)
  }finally{tmp.delete()}
  }
  pendingWrites--
@@ -135,7 +138,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  var bytes=0L
  folder.listFiles()?.sortedByDescending{it.lastModified()}?.forEach{
  bytes+=it.length()
- if(bytes>40L*1024*1024)it.delete()
+ if(bytes>(if(art.constrained)6L else 9L)*1024*1024)it.delete()
  }
  }
 }

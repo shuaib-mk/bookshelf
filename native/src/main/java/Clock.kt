@@ -70,7 +70,8 @@ internal fun Library.toggle(){
  val start=lib.data.optLong("timerStart")
  val limit=lib.data.optLong("limit")
  var now by remember(start){mutableLongStateOf(System.currentTimeMillis())}
- LaunchedEffect(start){if(start>0)while(isActive){now=System.currentTimeMillis();delay(1000)}}
+ val showing by remember(lib){derivedStateOf{lib.tab==2}}
+ LaunchedEffect(start,showing){if(showing&&start>0)while(isActive){now=System.currentTimeMillis();delay(1000)}}
  val elapsed=lib.elapsed(now)
 
  var discard by remember{mutableStateOf(false)}
@@ -131,7 +132,7 @@ internal fun Library.toggle(){
  }
  }
  if(discard)ShelfDialog(onDismissRequest={discard=false},text={Text("Discard this session?")},confirmButton={DialogAction({lib.save(lib.data.with("timerId" to "","elapsed" to 0L,"timerStart" to 0L));discard=false}){Text("Discard")}},dismissButton={DialogAction({discard=false}){Text("Cancel")}})
- AtmosphereControls()
+ AtmosphereControls(showing)
 }
 private fun track(scene:Int):AudioTrack{
  val rate=22050;val data=ShortArray(rate*8);val rng=java.util.Random(84)
@@ -144,12 +145,13 @@ private fun track(scene:Int):AudioTrack{
  }
  return AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(data.size*2).setTransferMode(AudioTrack.MODE_STATIC).build().apply{write(data,0,data.size);setLoopPoints(0,data.size,-1)}
 }
-@Composable fun AtmosphereControls(){
+@Composable fun AtmosphereControls(showing:Boolean){
  var expanded by remember{mutableStateOf(false)}
  var scene by remember{mutableIntStateOf(0)}
  var playing by remember{mutableStateOf(false)}
  var volume by remember{mutableFloatStateOf(.24f)}
  var player by remember{mutableStateOf<AudioTrack?>(null)}
+ LaunchedEffect(showing){if(!showing)playing=false}
  LaunchedEffect(scene,playing){
  if(playing){
  var active:AudioTrack?=null

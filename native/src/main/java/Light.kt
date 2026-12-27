@@ -23,17 +23,21 @@ import java.time.LocalDate
 import kotlin.math.*
 
 import android.hardware.*
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import android.content.Context
 import androidx.lifecycle.*
 import androidx.activity.compose.LocalActivity
 
 internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevation:Float=0f,val lux:Float=-1f,val ready:Boolean=false)
 
-@Composable internal fun rememberLamp(active:Boolean,reportLux:Boolean=false):State<Lamp>{
+@Composable internal fun rememberLamp(active:Boolean,reportLux:Boolean=false,preserve:Boolean=false):State<Lamp>{
  val ctx=LocalContext.current
  val state=remember{mutableStateOf(Lamp())}
  val lifecycle=(LocalActivity.current as androidx.activity.ComponentActivity).lifecycle
- DisposableEffect(active,lifecycle,reportLux){
+ DisposableEffect(active,lifecycle,reportLux,preserve){
  val sensors=ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
  val listener=object:SensorEventListener{
  override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int){}
@@ -45,7 +49,7 @@ internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevatio
  old.orient(event.values[0],event.values[2])
  }
  // Keep lux readouts current without redrawing the shelf for sub-pixel changes.
- if(next.ready!=old.ready||(reportLux&&next.lux!=old.lux)||(old.lux<0f&&next.lux>=0f)||abs(next.brightness-old.brightness)>.002f||abs(next.tilt-old.tilt)>.004f||abs(next.elevation-old.elevation)>.006f)state.value=next
+ if(next.ready!=old.ready||(reportLux&&next.lux!=old.lux)||(old.lux<0f&&next.lux>=0f)||abs(next.brightness-old.brightness)>.009f||abs(next.tilt-old.tilt)>.012f||abs(next.elevation-old.elevation)>.014f)state.value=next
  }
  }
  val observer=LifecycleEventObserver{_,e->
@@ -55,7 +59,7 @@ internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevatio
  }else if(e==Lifecycle.Event.ON_PAUSE)sensors.unregisterListener(listener)
  }
  lifecycle.addObserver(observer)
- if(!active)state.value=Lamp()
+ if(!active&&!preserve)state.value=Lamp()
  onDispose{lifecycle.removeObserver(observer);sensors.unregisterListener(listener)}
  }
  return state
@@ -78,3 +82,47 @@ internal fun Lamp.orient(x:Float,z:Float)=copy(
  elevation=elevation*.62f+(z/9.81f).coerceIn(-1f,1f)*.38f,
  ready=true
 )
+
+
+// Observe even consumed presses without taking ownership of the gesture.
+// Keep sensor sampling alive so tilting works normally after release.
+internal class ShelfTouch : NestedScrollConnection {
+ private var locked by mutableStateOf<Lamp?>(null)
+ private var lastScroll=0L
+ private var recovery:Job?=null
+ fun light(live:State<Lamp>)=locked?:live.value
+ override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource):Offset{
+  if(consumed.y!=0f)lastScroll=android.os.SystemClock.uptimeMillis()
+  return Offset.Zero
+ }
+ fun observe(mod:Modifier,live:State<Lamp>)=mod.nestedScroll(this).pointerInput(this,live){
+  coroutineScope{
+   val scope=this
+   try{
+    awaitEachGesture{
+     awaitFirstDown(false,PointerEventPass.Initial)
+     recovery?.cancel()
+     val start=light(live)
+     locked=start
+     do{
+      val e=awaitPointerEvent(PointerEventPass.Initial)
+     }while(e.changes.any{it.pressed})
+     recovery=scope.launch{
+      delay(200)
+      while(android.os.SystemClock.uptimeMillis()-lastScroll<160L)delay(80)
+      if(start.ready && start!=live.value){
+       animate(0f,1f,animationSpec=tween(360)){t,_ ->
+        val now=live.value
+        fun blend(a:Float,b:Float)=a+(b-a)*t
+        locked=now.copy(tilt=blend(start.tilt,now.tilt),
+         brightness=blend(start.brightness,now.brightness),
+         elevation=blend(start.elevation,now.elevation))
+       }
+      }
+      locked=null
+     }
+    }
+   }finally{recovery?.cancel();locked=null}
+  }
+ }
+}

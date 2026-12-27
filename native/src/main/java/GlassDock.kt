@@ -28,7 +28,15 @@ internal val LocalDock=staticCompositionLocalOf{GlassDock()}
 
 // One GPU surface for the entire flight, preserving orientation and simulation.
 @Composable internal fun GlassStage(lib:Library,dock:GlassDock,duration:Int){
- if(dock.rect.isEmpty)return
+ // Reusing the texture briefly avoids rebuilding shaders and a render
+ // thread on rapid round trips. Park the view outside touch bounds.
+ val visible by remember(dock){derivedStateOf{!dock.rect.isEmpty && (dock.opacity?.value?:1f)>0f}}
+ var keep by remember{mutableStateOf(false)}
+ LaunchedEffect(visible){
+ if(!visible)kotlinx.coroutines.delay(8000)
+ keep=visible
+ }
+ if(!visible&&!keep)return
  var large by remember{mutableStateOf(false)}
  var drag by remember{mutableFloatStateOf(0f)}
  val y by animateFloatAsState(drag,if(drag==0f)spring(.8f,240f) else snap(),label="Drop")
@@ -46,11 +54,11 @@ internal val LocalDock=staticCompositionLocalOf{GlassDock()}
   ReadingGlass(lib,lib.data.optLong("timerStart"),lib.data.optLong("limit"),Modifier.align(Alignment.Center).size(span,span*1.5f).graphicsLayer{
    val r=dock.rect
    val k=1f-t
-   val zoom=t+k*r.width/size.width
+   val zoom=if(!visible)1f else t+k*r.width/size.width
    scaleX=zoom;scaleY=zoom
-   translationX=k*(r.center.x-w/2)
+   translationX=if(!visible)w*2f else k*(r.center.x-w/2)
    translationY=k*(r.center.y-h/2)+y
-   alpha=if(t<=0f&&(r.bottom<=0||r.top>=h))0f else dock.opacity?.value?:1f
-  }){large=!large}
+   alpha=if(!visible)0f else if(t<=0f&&(r.bottom<=0||r.top>=h))0f else dock.opacity?.value?:1f
+  },enabled=visible){large=!large}
  }
 }

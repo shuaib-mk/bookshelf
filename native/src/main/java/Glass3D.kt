@@ -263,20 +263,21 @@ private class GlassView(context:Context,val fail:()->Unit):TextureView(context),
  fun dispose(){active(false);thread.post{gpu?.close();gpu=null};worker.quitSafely()}
 }
 
-@Composable internal fun ReadingGlass(lib:Library,start:Long,limit:Long,mod:Modifier,tap:()->Unit={}){
+@Composable internal fun ReadingGlass(lib:Library,start:Long,limit:Long,mod:Modifier,enabled:Boolean=true,tap:()->Unit={}){
  val life=(LocalActivity.current as androidx.activity.ComponentActivity).lifecycle
  var fallback by remember{mutableStateOf(false)}
- if(fallback){FlatGlass(lib,start,limit,mod);return}
+ if(fallback){if(enabled)FlatGlass(lib,start,limit,mod);return}
  val saved=lib.data.optLong("elapsed")
  val context=androidx.compose.ui.platform.LocalContext.current
  val view=remember{GlassView(context){fallback=true}}
- DisposableEffect(view,life){
+ DisposableEffect(view){onDispose{view.dispose()}}
+ DisposableEffect(view,life,enabled){
   val observer=LifecycleEventObserver{_,event->
-   if(event==Lifecycle.Event.ON_RESUME)view.active(true)
+   if(event==Lifecycle.Event.ON_RESUME)view.active(enabled)
    if(event==Lifecycle.Event.ON_PAUSE)view.active(false)
   }
   life.addObserver(observer)
-  onDispose{life.removeObserver(observer);view.dispose()}
+  onDispose{life.removeObserver(observer);view.active(false)}
  }
  AndroidView(factory={view},modifier=mod,update={it.tap=tap;it.session(start,saved,limit)})
 }

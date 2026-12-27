@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
@@ -89,7 +91,7 @@ import androidx.core.content.FileProvider
  val ctx=LocalContext.current
  val scope=rememberCoroutineScope()
  var confirm by remember(name){mutableStateOf("")}
- var pending by remember{mutableStateOf("")}
+ var pending by remember{mutableStateOf<JSONObject?>(null)}
  var busy by remember{mutableStateOf(false)}
  var manuscript by remember{mutableStateOf<String?>(null)}
  fun replacePaper(text:String,approved:Boolean=false){
@@ -103,9 +105,13 @@ import androidx.core.content.FileProvider
  if(uri!=null)scope.launch{
  busy=true
  runCatching{
- val text=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()}}
- if(name=="Settings"){pending=text;confirm="Replace this native library with the backup?"}
- else {require(text.isNotBlank()&&text.length<=maxText);replacePaper(text)}
+ if(name=="Settings"){
+ pending=withContext(Dispatchers.IO){JSONObject(readBackup(ctx.contentResolver.openInputStream(uri)!!))}
+ confirm="Replace your library with ${pending!!.getJSONArray("books").length()} books from this backup? Sync will disconnect."
+ }else{
+ val text=withContext(Dispatchers.IO){readBackup(ctx.contentResolver.openInputStream(uri)!!)}
+ require(text.isNotBlank()&&text.length<=maxText);replacePaper(text)
+ }
  }.onFailure{lib.error="Could not read this file."}
  busy=false
  }
@@ -113,6 +119,9 @@ import androidx.core.content.FileProvider
  val export=rememberLauncherForActivityResult(CreateDocument("application/json")){uri->if(uri!=null)scope.launch(Dispatchers.IO){
  runCatching{ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use{it.write(lib.data.toString())}}.onFailure{lib.error="Backup failed."}
  }}
+ if(name=="Read"&&b.linked()){
+ key(b.id()){DocumentReader(lib,b){route("")}};return
+ }
  if(name=="Read"&&b.readable()){
  Reader(lib,b){route("")};return
  }
@@ -134,7 +143,7 @@ import androidx.core.content.FileProvider
  }
  if(name=="Archive edition"){ArchiveEdition(lib,JSONObject().put("identifier",b.str("archiveKey")),{route("")},route)}else if(name=="Search"){SearchBooks(lib,choose,query,route)}else if(name=="Choose book"){
  var filterText by remember{mutableStateOf("")}
- val results=remember(lib.data,filterText){lib.books.filter{it.str("title").contains(filterText.trim(),true)||it.str("author").contains(filterText.trim(),true)}}
+ val results=remember(lib.data,filterText){lib.books.filter{searchKey(it.str("title")+" "+it.str("author")).contains(searchKey(filterText))}}
  Field("Title or author",filterText){filterText=it}
  if(results.isEmpty())Hint("No matching books")
  val pickerScroll=rememberLazyListState()
@@ -155,6 +164,15 @@ import androidx.core.content.FileProvider
  if(busy)LinearProgressIndicator()
  when(name){
  "Settings"->{
+ PrivacyPanel(lib)
+ TextButton({lib.tab=1;lib.introduction=true;route("")}){Text("Replay opening")}
+ Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+  Column(Modifier.weight(1f).padding(end=12.dp)){
+   Text("Play opening on every cold start")
+   Hint("When you fully close and reopen Readify. Resuming skips it.")
+  }
+  Switch(lib.everyOpening,lib::chooseOpening,Modifier.semantics{contentDescription="Play opening on every cold start"})
+ }
  TextButton({lib.showGuide=true}){Text("Replay walkthrough")}
  var goal by remember{mutableStateOf(lib.data.optInt("daily",30).toString())}
  val thisYear=LocalDate.now().year.toString()
@@ -169,11 +187,12 @@ import androidx.core.content.FileProvider
  Action("Reading room"){route("Reading room")}
  }
  Box(Modifier.guide("imports")){Disclosure("Backups & imports"){
+ RecoveryPanel(lib)
  Transfers(lib)
  Action("Export library"){export.launch("Readify.json")}
- Action("Import library"){file.launch(arrayOf("application/json","text/*"))}
+ Action("Import library"){file.launch(arrayOf("application/json","text/*","application/gzip","application/x-gzip","application/octet-stream"))}
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
- Hint("Import a JSON backup from Readify. The native library stays separate.")
+ Hint("Choose a Readify JSON or compressed backup. Restoring replaces this library.")
  }}
  if(lib.showGuide)Spacer(Modifier.height(84.dp))
  }
@@ -239,7 +258,7 @@ import androidx.core.content.FileProvider
  Action("Edit reading text"){editingText=true}
  if(editingText)BookTextEditor(lib,b){editingText=false}
  }
- if(b.readable())Action("Replace reading text"){route("Replace text")}
+ if(b.readable()&&!b.linked())Action("Replace reading text"){route("Replace text")}
  TextButton({confirm="Delete this book, notes and logs?"}){Text("Delete book")}
  }
  ArtworkExport(b)
@@ -284,11 +303,12 @@ import androidx.core.content.FileProvider
  }
  }
  if(confirm.isNotBlank())ShelfDialog(onDismissRequest={confirm=""},text={Text(confirm)},dismissButton={DialogAction({confirm=""}){Text("Cancel")}},confirmButton={DialogAction({
- if(confirm=="Remove unchanged sample books?"){val samples=lib.books.filter{it.optBoolean("demo")&&it.str("paperText").isEmpty()&&lib.notes.none{n->n.id()==it.id()}&&lib.logs.none{n->n.id()==it.id()}};lib.save(lib.data.with("books" to JSONArray(lib.books-samples.toSet())))}else if(name=="Settings")runCatching{lib.restore(pending)}.onFailure{lib.error="Invalid backup."} else lib.remove(b)
+ if(confirm=="Remove unchanged sample books?"){val samples=lib.books.filter{it.optBoolean("demo")&&it.str("paperText").isEmpty()&&lib.notes.none{n->n.id()==it.id()}&&lib.logs.none{n->n.id()==it.id()}};lib.save(lib.data.with("books" to JSONArray(lib.books-samples.toSet())))}else if(name=="Settings")runCatching{lib.restore(checkNotNull(pending));lib.account=null}.onFailure{lib.error="Invalid backup."} else lib.remove(b)
  confirm="";exit()
  }){Text("Continue")}})
 }
 @Composable fun EditBook(lib:Library,b:JSONObject,route:(String)->Unit,scan:Boolean=false){
+ if(b.id().isBlank())DocumentPicker(lib,null){route("")}
  var duplicate by remember{mutableStateOf<JSONObject?>(null)}
  val fields=remember{mutableStateMapOf<String,String>()}
  var status by remember{mutableStateOf(b.str("status").ifEmpty{states[0]})}

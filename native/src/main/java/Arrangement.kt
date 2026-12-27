@@ -64,7 +64,7 @@ fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layou
 class Decor(val art:BookArt){
  private val stops by lazy{bookendImages(art.context)}
  val shapes by lazy{JSONArray(art.context.assets.open("ornaments.json").bufferedReader().use{it.readText()})}
- private val cache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){
+ private val cache=object:android.util.LruCache<String,Bitmap>((if(art.constrained)12 else 24)*1024*1024){
   override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
  }
  fun cached(code:String)=cache.get(code)
@@ -73,7 +73,9 @@ class Decor(val art:BookArt){
  cache.get(code)?.let{return it}
  studioByCode[code]?.let{item->
  val index=bookends.indexOf(item)
- val bitmap=if(index>=0)stops[index] else art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it))}
+ val source=if(index>=0)stops[index] else art.context.assets.open("decor/"+item.key+".png").use{checkNotNull(android.graphics.BitmapFactory.decodeStream(it))}
+ // The pothos cutout includes a transparent strip below its ceramic base.
+ val bitmap=if(item.key=="pothos"&&source.height==450)Bitmap.createBitmap(source,0,0,source.width,432) else source
  bitmap.prepareToDraw()
  cache.put(code,bitmap)
  return bitmap
@@ -282,14 +284,17 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }
  val supports=remember(rails){rails.flatMap{rail->rail.keys.map{it to rail}}.toMap()}
  val example=if(localTour.current!=null&&!expand&&!historical)items.firstOrNull{it.ids.size==1}?.key else null
+ val intro=openingClock.current
  val groups=if(layered)visible else 0..0
  for(group in groups)key(group){
  val baseY=group*213f
  val rowModifier=if(layered)Modifier.offset(y=baseY.dp).fillMaxWidth().height(213.dp)
- .graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}
+ .graphicsLayer{
+ compositingStrategy=CompositingStrategy.Offscreen
+ }
  else Modifier.matchParentSize()
  Box(rowModifier){
- if(layered)ShelfPanel(finish,Modifier.matchParentSize())
+ if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD))
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
  if(((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
@@ -302,7 +307,14 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val initial=base[slot.key]?:r
  val sameLevel=gap!=null&&rail===supports[source]&&abs(gap.y+gap.height-r.y-r.height)<3f
 
- val weight=(r.width/31f).coerceIn(.68f,1.55f)
+ val binding=byId[slot.ids.singleOrNull()]
+ val weight=remember(binding,r.width,slot.decor,slot.ids.size){
+ when{
+ binding!=null->binding.weightProfile().mass
+ slot.ids.size>1->1.9f
+ else->studioByCode[slot.decor]?.inertia?:1f
+ }
+ }
  val normalTilt=contact?.degrees?:0f
  val upright=!physics||slot.ids.size!=1||slot.face||held
  val resting=animateFloatAsState(if(upright)0f else normalTilt,spring(.54f,166f/weight),label="Shelf contact")
@@ -327,7 +339,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(abs(impact.y+impact.height-r.y-r.height)>3f)return@LaunchedEffect
  val distance=r.x+r.width/2-impact.x-impact.width/2
  if(abs(distance)>195f)return@LaunchedEffect
- val strength=impulse*exp(-abs(distance)/78f)/weight
+ val strength=impulse*exp(-abs(distance)/78f)/sqrt(weight)
  delay((abs(distance)*.62f).toLong())
  if(dropped==slot.key){
  launch{
@@ -349,7 +361,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  scaleX=1f+.055f*lift
  scaleY=scaleX*pressure
  shadowElevation=lift*10*density
- }.then(if(slot.key in selected||slot.key==pileTarget)Modifier.border(2.dp,Color.White,RoundedCornerShape(4.dp)) else Modifier)
+ }.then(if(slot.ids.size==1)Modifier else Modifier.roomPart(if(slot.ids.isEmpty())Part.OBJECT else Part.BOOK)).then(if(slot.key in selected||slot.key==pileTarget)Modifier.border(2.dp,Color.White,RoundedCornerShape(4.dp)) else Modifier)
  fun choose(){if(editing)selected=if(slot.key in selected)selected-slot.key else selected+slot.key else if(slot.ids.size>1)stack=slot.key}
  val ornament=studioByCode[slot.decor]
  if(ornament!=null){
@@ -380,16 +392,16 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }.graphicsLayer{alpha=if(moving)0f else 1f}.clickable(interactionSource=null,indication=null,enabled=!historical,onClickLabel="Open "+ornament.label){
  // Layer translations do not always trigger a new layout callback.
  placed.node?.takeIf{it.isAttached}?.let{locate(it)}
- if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture,rail?.hinge?:slot.hinge,slot.leftSide)
+ if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture,rail?.hinge?:slot.hinge,slot.leftSide,slot.key,(r.x+r.width*.49f-15f)/r.height,(max-r.x-r.width*.49f)/r.height,213f/r.height)
  }){
- ObjectView(ornament,picture,Modifier.fillMaxSize().then(if(slot.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),hinge={rail?.hinge?:slot.hinge})
+ ObjectView(ornament,picture,Modifier.fillMaxSize().then(if(slot.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),plant=if(ornament.plantDecor)plantNow(scene,slot.key) else null,hinge={rail?.hinge?:slot.hinge})
  }
  }
  }else if(slot.decor.isNotBlank()){
  val picture=rememberDecor(decor,slot.decor)
- if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else Image(picture.asImageBitmap(),"Decoration",tile.clickable{choose()})
+ if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else Image(picture.asImageBitmap(),"Decoration",tile.clickable(interactionSource=null,indication=null){choose()})
  }
- else if(slot.ids.size>1)Column(tile.clickable{choose()}){slot.ids.forEach{id->
+ else if(slot.ids.size>1)Column(tile.clickable(interactionSource=null,indication=null){choose()}){slot.ids.forEach{id->
  val b=byId.getValue(id)
  val loader=shelfLaunch.current
  val bitmap=key(b){produceState(remember(b){art.cachedFace(b,"spine")?.asImageBitmap()}){
@@ -399,6 +411,29 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }}
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
+ }
+ // Cross the shelf lip without changing the book hit boxes.
+ for(slot in items)if(slot.decor=="studio:pothos")key("vine",slot.key){
+ val pot=places.getValue(slot.key)
+ val rowIndex=((pot.y+pot.height)/213f).toInt()
+ val popup=lifted.value
+ if(rowIndex in (visible.first-4)..visible.last&&!(popup?.owner===owner&&popup?.slotKey==slot.key)){
+ val held=grabbed==slot.key
+ val plant=plantNow(scene,slot.key)
+ val initial=base[slot.key]?:pot
+ Pothos(Modifier.offset{
+ if(held)IntOffset((initial.x*unit+drag.x).roundToInt(),(initial.y*unit+drag.y).roundToInt())
+ else IntOffset((pot.x*unit).roundToInt(),(pot.y*unit).roundToInt())
+ }.size(pot.width.dp,pot.height.dp).zIndex(5f).then(if(intro==null)Modifier else Modifier.graphicsLayer{
+ alpha=openingStep(intro.value,.54f,.60f)
+ }),plant,(pot.x+pot.width*.49f-15f)/pot.height,(max-pot.x-pot.width*.49f)/pot.height,213f/pot.height,slot.key.hashCode()){runner->
+ when{
+ held->VineLoad(anchor=drag.x/(unit*pot.height))
+ grabbed.isNotBlank()->vineContact(pot,base[grabbed]?.let{it.copy(x=it.x+drag.x/unit,y=it.y+drag.y/unit)},runner.nodes(plant.length),runner=runner)
+ else->vineContact(pot,gap,runner.nodes(plant.length),((flight?.second?.value?:0f)*4f).coerceIn(0f,1f),runner)
+ }
+ }
+ }
  }
  }
  }

@@ -21,7 +21,7 @@ internal fun starterLibrary(data:JSONObject):JSONObject{
  }
  val display=books.sortedBy{order.indexOf(it.optInt("archiveId")).let{i->if(i<0)Int.MAX_VALUE else i}}
  val items=JSONArray()
- val accents=mapOf(3 to ("jade" to 61),11 to ("globe" to 90),19 to ("clock" to 83),
+ val accents=mapOf(3 to ("pothos" to 89),11 to ("globe" to 90),19 to ("clock" to 83),
  27 to ("bust" to 97),36 to ("camera" to 73),44 to ("cat" to 83))
  display.forEachIndexed{i,b->
  accents[i]?.let{(kind,size)->items.put(Slot("studio-$kind",decor="studio:$kind",size=size).json())}

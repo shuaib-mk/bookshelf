@@ -23,27 +23,28 @@ internal fun easeBook(value:Float):Float {
 
 // Draw both sides around one hinge. The projected free edge crosses the hinge
 // at ninety degrees, so a face change only happens when its area is zero.
-private class LeafPainter(val rtl:Boolean) {
+internal class LeafPainter(val rtl:Boolean) {
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val matrix=Matrix()
     val source=FloatArray(8)
     val target=FloatArray(8)
     val outline=Path()
     fun draw(canvas:Canvas, bitmap:Bitmap?, width:Float,height:Float,
-             paper:Int,progress:Float,board:Boolean) {
+             paper:Int,progress:Float,board:Boolean, rim:Float?=null, top:Float?=null, bottom:Float?=null) {
         // Keep the inside cover under the turning leaves after it lands.
         val angle=PI.toFloat()*progress
         val lift=sin(angle).coerceAtLeast(0f)
         val perspective=1f/(1f-.13f*lift)
-        val x=width*cos(angle)*perspective
+        val x=rim ?: (width*cos(angle)*perspective)
+        outline.rewind()
         if(abs(x)<.25f)return
         val dy=height*(perspective-1f)*.5f
-        target[2]=x;target[3]=-dy
-        target[4]=x;target[5]=height+dy
+        target[2]=x;target[3]=top ?: -dy
+        target[4]=x;target[5]=bottom ?: (height+dy)
         target[7]=height
         outline.rewind()
-        outline.moveTo(0f,0f);outline.lineTo(x,-dy)
-        outline.lineTo(x,height+dy);outline.lineTo(0f,height);outline.close()
+        outline.moveTo(0f,0f);outline.lineTo(x,target[3])
+        outline.lineTo(x,target[5]);outline.lineTo(0f,height);outline.close()
         paint.shader=null
         paint.color=paper
         canvas.drawPath(outline,paint)
@@ -61,7 +62,7 @@ private class LeafPainter(val rtl:Boolean) {
             paint.color=Color.BLACK
             paint.alpha=(255*depth*lift).roundToInt()
             canvas.drawPath(outline,paint)
-            if(x>0f){
+            if(x>0f && rim==null){
                 val length=width*.13f*lift
                 paint.color=Color.BLACK
                 paint.alpha=(72*lift).roundToInt()
@@ -187,23 +188,86 @@ internal object OpeningLeaves{
 
 // Integrate the tangent of a bending sheet from the sewn edge. Each segment
 // retains its length in 3D, even when it appears edge-on to the reader.
+// Angular spring chain for a bound sheet. Integrate the mean bend and
+// corner twist separately so all five leaves can share the same lookup.
+// Time is normalized to a turn. Each link keeps its original arc length
+// when SheetMesh integrates its angle into the projected surface.
+internal object PaperFlex {
+    const val columns=32
+    private const val frames=120
+    private const val stride=columns+1
+    private val bend=FloatArray((frames+1)*stride)
+    private val twist=FloatArray(bend.size)
+    init {
+        val dt=1f/(frames*3)
+        for(mode in 0..1){
+            val table=if(mode==0)bend else twist
+            val q=FloatArray(stride)
+            val v=FloatArray(stride)
+            for(tick in 1..frames*3){
+                val t=tick*dt
+                val lift=sin(PI.toFloat()*t)
+                val gravity=cos(PI.toFloat()*t)
+                for(j in 0..columns){
+                    val u=(j-.5f).coerceAtLeast(0f)/columns
+                    val neighbors=q[max(0,j-1)]+q[min(columns,j+1)]-2*q[j]
+                    // Tension near the binding leads the bend at crossover.
+                    // The free corner lifts first, then trails the falling leaf.
+                    val moment=if(mode==0)
+                        lift*((.5f-u)*(1.56f-1.15f*gravity)+(u*u-.33f)*gravity*.86f)
+                    else lift*(.18f+1.32f*u*u)
+                    val stiffness=560f-155f*u
+                    v[j]+=dt*(stiffness*(moment-q[j])+neighbors*3800f-(28f-9f*u)*v[j])
+                }
+                for(j in 0..columns){
+                    q[j]+=dt*v[j]
+                    if(tick%3==0)table[tick/3*stride+j]=q[j]*(1f-easeBook((t-.76f)/.24f))
+                }
+            }
+        }
+    }
+    fun prepare()=Unit // Trigger shared initialization on the scene worker.
+    fun sample(t:Float,angles:FloatArray,torsion:FloatArray){
+        val frame=t.coerceIn(0f,1f)*frames
+        val index=min(frame.toInt(),frames-1)
+        val f=frame-index
+        for(j in 0..columns){
+            val k=index*stride+j
+            angles[j]=bend[k]+f*(bend[k+stride]-bend[k])
+            torsion[j]=twist[k]+f*(twist[k+stride]-twist[k])
+        }
+    }
+}
+
 internal class SheetMesh {
-    val columns=32
+    val columns=PaperFlex.columns
     val rows=16
     val vertices=FloatArray(2*(columns+1)*(rows+1))
     val light=IntArray(vertices.size/2)
     val verso=IntArray(light.size)
     val edgeHeight=FloatArray(rows+1)
-    private val wave=FloatArray(columns+1){sin(PI.toFloat()*(it-.5f)/columns)}
-    private val ripple=FloatArray(columns+1){sin(2*PI.toFloat()*(it-.5f)/columns)}
+    private val angles=FloatArray(columns+1)
+    private val torsion=FloatArray(columns+1)
     fun update(w:Float,h:Float,t:Float,paper:Int,corner:Float=1f){
+        // At either stop the sheet is planar before the gutter curve.
+        // Avoid evaluating two trig functions per vertex for stationary pages.
+        if(t==0f||t==1f){
+            val stride=(if(t==0f)w else -w)/columns
+            for(row in 0..rows){
+                val y=h*row/rows
+                for(col in 0..columns){
+                    val k=2*(row*(columns+1)+col)
+                    vertices[k]=col*stride
+                    vertices[k+1]=y
+                }
+            }
+            edgeHeight.fill(0f)
+            light.fill(-1)
+            verso.fill(if(t==0f)paper and 0x00ffffff else paper)
+            return
+        }
         val lift=sin(PI.toFloat()*t).coerceAtLeast(0f)
-        val recoil=sin(t*2*PI.toFloat())*lift
-        // A lifted corner leads first. The inner paper catches up at the
-        // crossover, then the tip trails as the sheet settles under gravity.
-        val arch=.19f+1.24f*lift*lift
-        val lag=.22f*recoil*(1f+.18f*abs(corner))
-        val roll=.125f*lift*sin(PI.toFloat()*(3f*t-.25f))
+        PaperFlex.sample(t,angles,torsion)
         val step=w/columns
         var i=0
         for(row in 0..rows){
@@ -214,9 +278,7 @@ internal class SheetMesh {
             var z=0f
             for(col in 0..columns){
                 val u=(col-.5f)/columns
-                val bias=u*u*(.92f+.34f*(1f-lift))
-                val flex=arch*(.5f-u)+twist*bias
-                val angle=(PI.toFloat()*t+lift*flex+lag*wave[col]+roll*ripple[col]).coerceIn(0f,PI.toFloat())
+                val angle=(PI.toFloat()*t+angles[col]+twist*torsion[col]).coerceIn(0f,PI.toFloat())
                 val dx=cos(angle)
                 if(col>0){
                     x+=step*dx
@@ -242,7 +304,7 @@ internal class SheetMesh {
     }
 }
 
-private class TurningSheets(val rtl:Boolean) {
+internal class TurningSheets(val rtl:Boolean,private val reverse:Bitmap?=null) {
     private val mesh=SheetMesh()
     private val bounds=RectF()
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -282,8 +344,8 @@ private class TurningSheets(val rtl:Boolean) {
         }
         image
     }
-    fun draw(c:Canvas,image:Bitmap,w:Float,h:Float,paper:Int,t:Float,corner:Float=1f){
-        if(t==0f){
+    fun draw(c:Canvas,image:Bitmap,w:Float,h:Float,paper:Int,t:Float,corner:Float=1f,curve:Float=0f){
+        if(t==0f&&curve==0f){
             bounds.set(0f,0f,w,h)
             c.save()
             if(rtl)c.scale(-1f,1f,w*.5f,0f)
@@ -291,13 +353,33 @@ private class TurningSheets(val rtl:Boolean) {
             c.restore()
             return
         }
-        if(t>=1f){
+        if(t>=1f&&curve==0f){
             paint.color=paper
             c.drawRect(-w,0f,0f,h,paint)
             paint.color=Color.WHITE
             return
         }
         mesh.update(w,h,t,paper,corner)
+        if(curve>0f){
+            // The same spine and paper crown support the leaf before lift and after landing.
+            val contact=curve*(1f-.91f*sin(PI.toFloat()*t))
+            for(col in 0..mesh.columns){
+                val u=col.toFloat()/mesh.columns
+                val arch=sin(PI.toFloat()*u)
+                val gutter=(1f-u)*(1f-u)*(1f-u)
+                val dy=w*contact*(.026f*gutter-.067f*arch)
+                val light=(1f+contact*(.055f*arch-.31f*gutter-.085f*u)).coerceAtMost(1f)
+                for(row in 0..mesh.rows){
+                    val k=row*(mesh.columns+1)+col
+                    mesh.vertices[k*2+1]+=dy
+                    val shade=((mesh.light[k] and 255)*light).toInt()
+                    mesh.light[k]=0xff000000.toInt() or (shade*0x010101)
+                    val back=mesh.verso[k]
+                    mesh.verso[k]=(back and -0x1000000) or ((((back shr 16) and 255)*light).toInt() shl 16) or
+                        ((((back shr 8) and 255)*light).toInt() shl 8) or ((back and 255)*light).toInt()
+                }
+            }
+        }
         val lift=sin(PI.toFloat()*t)
         if(lift>.01f){
             // Follow the bent edge in each row so the shadow moves with the tip.
@@ -335,7 +417,7 @@ private class TurningSheets(val rtl:Boolean) {
             }
         }
         c.drawBitmapMesh(image,mesh.columns,mesh.rows,mesh.vertices,0,mesh.light,0,paint)
-        if(t>.24f)c.drawBitmapMesh(white,mesh.columns,mesh.rows,mesh.vertices,0,mesh.verso,0,paint)
+        if(t>.24f)c.drawBitmapMesh(reverse?:white,mesh.columns,mesh.rows,mesh.vertices,0,mesh.verso,0,paint)
         if(lift>.01f){
             edgeInk.strokeWidth=max(1f,w*.00125f)
             edgeInk.color=if(Color.red(paper)>110)Color.WHITE else 0xff827e77.toInt()

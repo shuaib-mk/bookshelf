@@ -241,8 +241,10 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val opened by remember(bridge){derivedStateOf{bridge.open>=1f}}
 
  val dismissSettings by rememberUpdatedState<()->Unit>({
+ if(tools){
  lib.save(lib.data.with("fontSize" to size,"lineSpacing" to spacing,"margins" to margins,"nightPaper" to dark,"paperStock" to stock,"paperStrength" to strength))
  tools=false
+ }
  })
  val sample=remember(b.id()){mutableFloatStateOf(-1f)}
  val previous=remember(b.id()){b.str("lastOpened")}
@@ -473,7 +475,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  (base*(.47f+.53f*sqrt(remaining))/(stockRate*(1f+.14f*velocity.coerceIn(0f,2f)))).roundToInt().coerceIn(155,535)
  }else if(commit)470 else 280
  val slope=velocity*duration*.001f/max(.001f,remaining)
- animate(0f,1f,animationSpec=tween(duration,easing=if(spreadTurn)LinearEasing else FastOutSlowInEasing)){time,_->
+ if(ms>0)animate(0f,1f,animationSpec=tween(duration,easing=if(spreadTurn)LinearEasing else FastOutSlowInEasing)){time,_->
  val u=if(spreadTurn)spreadSettle(time,slope) else time
  progress=start+((if(commit)1f else 0f)-start)*u
  angle=tilt*(1-u)

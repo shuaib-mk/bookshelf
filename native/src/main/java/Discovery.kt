@@ -51,6 +51,6 @@ internal fun readingFlow(text:String,language:String=""):Int{
   }
   if(text.length<=1024)break
  }
- val hint=language.lowercase().substringBefore('-').substringBefore(',').trim()
- return if(rtl>ltr||hint in setOf("ar","ara","arabic","العربية","fa","fas","ur","urd","he","heb"))-1 else 1
+ val hint=language.lowercase().replace('_','-').substringBefore('-').substringBefore(',').trim()
+ return if(rtl>ltr||language.split('-','_').any{it.lowercase() in setOf("arab","hebr","thaa","syrc")}||hint in setOf("ar","ara","arabic","العربية","fa","fas","ur","urd","he","heb","iw","per","fas-ir","persian","فارسی","urdu","اردو","hebrew","עברית","ps","pus","sd","snd","ug","uig","yi","yid","ckb","dv","div"))-1 else 1
 }

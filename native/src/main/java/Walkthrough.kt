@@ -43,7 +43,7 @@ private val tips=listOf(
  Tip("imports",0,"Import from another app","Open Backups & imports for CSV book lists, Kindle clippings or a Readify backup.","Settings")
 )
 
-@Composable internal fun Walkthrough(tour:TourTargets,hasBooks:Boolean,show:(Tip)->Unit,close:()->Unit){
+@Composable internal fun Walkthrough(tour:TourTargets,hasBooks:Boolean,barHeight:Dp,show:(Tip)->Unit,close:()->Unit){
  val steps=remember(hasBooks){tips.filter{hasBooks||it.id !in listOf("book","resume","timer","pencil")}}
  var index by rememberSaveable{mutableIntStateOf(0)}
  val step=steps[index.coerceIn(steps.indices)]
@@ -54,6 +54,7 @@ private val tips=listOf(
  val h=constraints.maxHeight.toFloat()
  val density=LocalDensity.current
  var target by remember(index,w,h){mutableStateOf<Rect?>(null)}
+ var fallback by remember(index,w,h){mutableStateOf(false)}
  LaunchedEffect(index,w,h){
  show(step)
  // Follow layout and graphics-layer motion while the destination settles.
@@ -65,9 +66,13 @@ private val tips=listOf(
  if(frame==23&&target==null)target=tour.nodes[listOf("Home","Library","Reading","Notes","Stats")[step.tab]]?.takeIf{it.isAttached}?.boundsInRoot()
  delay(35)
  }
+ fallback=true
  }
+ if(target==null&&!fallback)return@BoxWithConstraints
  val r=target
- val above=r!=null && r.top>h-r.bottom-with(density){72.dp.toPx()}
+ val safeTop=with(density){WindowInsets.safeDrawing.getTop(this).toDp()}+6.dp
+ val safeBottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}+barHeight
+ val above=r!=null && r.top-with(density){safeTop.toPx()}>h-r.bottom-with(density){safeBottom.toPx()}
  val offset=with(density){(if(above)h-(r?.top?:h) else r?.bottom?:0f).toDp()}
  Canvas(Modifier.matchParentSize()){
  val hole=r?.inflate(3.dp.toPx())?.let{RoundRect(it,CornerRadius(minOf(it.width,it.height)*.32f))}
@@ -82,18 +87,22 @@ private val tips=listOf(
  drawCircle(Color.White,3.dp.toPx(),tip)
  }
  }
- Row(Modifier.align(if(above)Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().padding(top=if(above)32.dp else offset+30.dp,bottom=if(above)offset+30.dp else 90.dp),horizontalArrangement=Arrangement.Center){
- if(r!=null)Column(Modifier.widthIn(max=440.dp).padding(horizontal=14.dp).background(Color(0xfa080808),androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).verticalScroll(rememberScrollState()).padding(14.dp)){
+ val top=if(above)safeTop else maxOf(safeTop,offset+30.dp)
+ val bottom=if(above)maxOf(safeBottom,offset+30.dp) else safeBottom
+ Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(top=top,bottom=bottom),contentAlignment=if(above)Alignment.BottomCenter else Alignment.TopCenter){
+ Column(Modifier.widthIn(max=440.dp).fillMaxWidth().padding(horizontal=14.dp).background(Color(0xfa080808),androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(horizontal=12.dp,vertical=6.dp)){
+ Column(Modifier.weight(1f,false).verticalScroll(key(index){rememberScrollState()}).padding(4.dp)){
  Title(step.title,21)
  Spacer(Modifier.height(6.dp))
  Text(step.body,fontSize=14.sp,lineHeight=19.sp,color=Color.White)
  }
- }
- Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom)).padding(10.dp).widthIn(max=390.dp).fillMaxWidth().background(Color(0xfa080808),androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
+ Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
  TextButton(close){Text("Skip")}
- Text("${index+1} / ${steps.size}",Modifier.weight(1f),fontSize=12.sp)
+ Text("${index+1} / ${steps.size}",Modifier.weight(1f),fontSize=12.sp,maxLines=1)
  if(index>0)TextButton({index--}){Text("Back")}
  Button({if(index==steps.lastIndex)close() else index++}){Text(if(index==steps.lastIndex)"Done" else "Next")}
+ }
+ }
  }
  }
 }
