@@ -3,6 +3,22 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.json.JSONObject
 class GrowthTest{
+ @Test fun independentPotsRemainStable(){
+ val seeds=(0..31).map{"pot-$it".hashCode()}
+ val vines=seeds.map{Runner(0,-2f,2.4f,it)}
+ assertEquals(32,vines.map{it.angles.take(10)}.distinct().size)
+ assertTrue(vines.map{it.fork}.distinct().size>=4)
+ assertTrue(seeds.map{Runner(-1,2f,seed=it).nodes(22f)}.distinct().size>25)
+ val pots=seeds.map{Plant(true,stamp=1,variant=it).at(4*dayMs+1)}
+ assertTrue(pots.map{it.length}.distinct().size>25)
+ for((i,seed) in seeds.withIndex()){
+  assertArrayEquals(vines[i].angles,Runner(0,-2f,2.4f,seed).angles,0f)
+  val saved=JSONObject().put("plants",JSONObject().put("pot-$i",pots[i].json()))
+  val restored=saved.plant("pot-$i").copy(variant=seed)
+  assertEquals(pots[i],restored)
+  assertEquals(Plant(true,stamp=1,variant=seed).at(8*dayMs+1).length,restored.at(8*dayMs+1).length,.001f)
+ }
+ }
  @Test fun offlineGrowth(){
  val pot=Plant(stamp=1L)
  assertEquals(pot,pot.at(300*dayMs))

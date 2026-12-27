@@ -103,15 +103,19 @@ internal class ObjectMesh(val item:Ornament){
    }
   }
  }
- fun foliage(w:Float,h:Float,growth:Float,dry:Float){
+ fun foliage(w:Float,h:Float,growth:Float,dry:Float,seed:Int=0){
+ val lean=.115f*trait(seed,21)
+ val spread=.21f*trait(seed,22)
+ val height=.09f*trait(seed,23)
+ val slope=.16f*trait(seed,24)
  val rim=when(item.key){"pothos"->.52f;"bonsai"->.74f;"echeveria"->.44f;else->.56f}
  for(i in colors.indices){
  val u=(i%(N+1))/N.toFloat()-.5f
  val y=(i/(N+1))/N.toFloat()
  val v=(1-y/rim).coerceIn(0f,1f)
  if(v==0f)break
- vertices[i*2]+=w*u*v*.24f*growth
- vertices[i*2+1]+=h*v*(.22f*dry*abs(u)-growth*.16f)
+ vertices[i*2]+=w*v*(lean+u*(spread+.24f*growth))
+ vertices[i*2+1]+=h*v*(.22f*dry*abs(u)-growth*.16f+height+slope*u)
  }
  }
  val paint by lazy{Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)}
@@ -165,7 +169,7 @@ internal class ObjectMesh(val item:Ornament){
  withTransformScaleShadow(shadow,w)
  mesh.update(w,h,yaw,pitch,light)
  mesh.hingePlate(w,h,hinge())
- if(plant!=null)mesh.foliage(w,h,growth!!.value,1f-plant.moisture)
+ if(plant!=null)mesh.foliage(w,h,growth!!.value,1f-plant.moisture,plant.variant)
  drawContext.canvas.nativeCanvas.drawBitmapMesh(bitmap,N,N,mesh.vertices,0,mesh.colors,0,mesh.paint)
  if(time!=null){
  val pivot=Offset(w*137f/271f,h*109f/249f)

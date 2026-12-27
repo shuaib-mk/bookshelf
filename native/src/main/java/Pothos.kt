@@ -12,18 +12,28 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.*
 import kotlin.math.*
 
-private val curl=FloatArray(38){.27f*sin(it*1.34f)+.47f*sin(it*.52f)}
+
 // Distances are in units of pot height. Each node keeps its position as
 // the tip grows. Shorten the supported part when it reaches a side wall.
 internal class Runner(val side:Int,room:Float,drop:Float=10f,val seed:Int=0){
- val run=((room-.41f)/.153f).coerceIn(0f,(if(side<0)10.3f else 6.35f)+.55f*sin(seed.toFloat()))
+ private val phase=trait(seed,2+side)*3.14f
+ private val wave=trait(seed,5+side)
+ val handed=if(trait(seed,8+side)<0f)-1f else 1f
+ val fork=(if(side==0)12 else if(side<0)7 else 5)+(trait(seed,11+side)*3).roundToInt()
+ private val startNode=if(side==0)0f else (12f+side*(if(seed==0)2f else 3.8f*trait(seed,15))+trait(seed,16+side)*1.8f)
+ private val rate=(if(side<0).94f else .85f)*(1f+.16f*wave)
+ val run=((room-.41f)/.153f).coerceIn(0f,(if(side<0)10.3f else 6.35f)+2.9f*wave)
+ val airborneAngles=FloatArray(38){i->
+  if(side==0).27f*sin(i*1.34f+phase)+(.47f+.16f*wave)*sin(i*(.52f+.11f*wave)+phase)
+  else side*(.94f*exp(-i*.23f)+.32f*sin(i*.76f+phase))
+ }
  val supported=if(side==0)0 else (run+3).toInt()
- val angles=if(side==0)curl.copyOf() else FloatArray(38){i->
+ val angles=if(side==0)airborneAngles.copyOf() else FloatArray(38){i->
  val start=if(side<0).62f else .48f
- val horizontal=1.48f+.22f*sin(i*1.41f+side)
+ val horizontal=1.48f+.22f*sin(i*1.41f+side+phase)
  val along=start+(horizontal-start)*openingStep(i.toFloat(),2f,4f)
  val fall=openingStep(i.toFloat(),2f+run,4f+run)
- side*(along*(1f-fall)+fall*(.24f*sin(i*.85f)+.16f*sin(i*.42f)))
+ side*(along*(1f-fall)+fall*(.24f*sin(i*.85f+phase)+.16f*sin(i*.42f+wave)))
  }
  init{
  // Find the next shelf from the accumulated vertical arc, not the node
@@ -37,22 +47,18 @@ internal class Runner(val side:Int,room:Float,drop:Float=10f,val seed:Int=0){
  for(i in angles.indices){
  if(!caught&&y>=1f+drop-.03f){
  caught=true
- remaining=min(1.08f,(abs(room)-direction*x-.26f).coerceAtLeast(0f))
+ remaining=min(1.08f+.38f*wave,(abs(room)-direction*x-.26f).coerceAtLeast(0f))
  }
  if(remaining>0f){
  val blend=(remaining/.22f).coerceAtMost(1f)
- angles[i]=angles[i]*(1-blend)+direction*(1.49f+.16f*sin(i*1.3f))*blend
+ angles[i]=angles[i]*(1-blend)+direction*(1.49f+.16f*sin(i*1.3f+phase))*blend
  remaining-=.153f
  }
  x+=.153f*sin(angles[i]);y+=.153f*cos(angles[i])
  }
  }
  }
- fun nodes(total:Float)=when(side){
- -1->((total-10f)*.94f).coerceAtLeast(0f)
- 1->((total-14f)*.85f).coerceAtLeast(0f)
- else->total
- }
+ fun nodes(total:Float)=if(side==0)total else ((total-startNode)*rate).coerceAtLeast(0f)
 }
 private val leader=Runner(0,0f)
 // Sample the undisturbed centreline so deflection cannot switch its own
@@ -70,7 +76,7 @@ internal fun vineContact(pot:Place,book:Place?,length:Float,pressure:Float=1f,ru
  var y=start
  var push=0f;var joint=0
  var direction=1f
- for(i in curl.indices){
+ for(i in runner.angles.indices){
  val part=(length-i).coerceIn(0f,1f)
  if(part==0f||y>book.y+book.height)break
  val reach=h*(.31f-.010f*min(i,10))*part
@@ -165,7 +171,7 @@ internal class Tendril{
  val desired by rememberUpdatedState(contact)
  val reduced=motionDuration.current==0
  var frame by remember{mutableIntStateOf(0)}
- LaunchedEffect(reduced){
+ LaunchedEffect(reduced,runner){
  while(true){
  var target=desired(runner)
  if(reduced){stem.snap(target);frame++}
@@ -196,7 +202,7 @@ internal class Tendril{
  // Peel off the shelf from the pot outward and reverse on landing.
  val delay=.38f*i/38f
  val free=openingStep(airborne,delay,.62f+delay)
- val hanging=if(runner.side==0)curl[i] else runner.side*(.94f*exp(-i*.23f)+.32f*sin(i*.76f))
+ val hanging=runner.airborneAngles[i]
  val angle=stem.bend[i]*(support+(1-support)*free)+runner.angles[i]*(1-free)+hanging*free
  val nextX=x+h*.153f*portion*sin(angle)
  val nextY=y+h*.153f*portion*cos(angle)
@@ -204,7 +210,7 @@ internal class Tendril{
  c.drawLine(x,y,nextX,nextY,paint)
  paint.color=0xff899346.toInt();paint.strokeWidth=h*.006f
  c.drawLine(x,y,nextX,nextY,paint)
- val side=if(i%2==0)-1f else 1f
+ val side=if(i%2==0)-runner.handed else runner.handed
  val age=runner.nodes(length.value)-i
  val phase=i*2.37f+runner.side*1.7f+runner.seed%29
  val mature=openingStep(age,1f,4f)
@@ -218,11 +224,11 @@ internal class Tendril{
  paint.color=0xffad8752.toInt();paint.strokeWidth=h*.003f;c.drawPath(root,paint)
  }
  // Lateral buds follow their parent node through bending and pruning.
- val fork=when(runner.side){-1->7;1->5;else->12}
+ val fork=runner.fork
  if(i==fork&&age>3f){
  val count=min(if(runner.side==0)8f else 6f,(age-3f)*.68f)
  var bx=x;var by=y
- val sign=if(runner.side==0)-1f else runner.side.toFloat()
+ val sign=if(runner.side==0)-runner.handed else runner.side.toFloat()
  for(j in 0 until ceil(count).toInt()){
  val part=(count-j).coerceIn(0f,1f)
  val arc=sign*(.93f*exp(-j*.54f)+.34f*sin(phase+j*.99f))+stem.bend[i+j]*.65f
