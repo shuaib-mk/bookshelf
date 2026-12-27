@@ -11,8 +11,8 @@ android {
    if (project.hasProperty('shelfQa')) applicationIdSuffix '.uitest'
    minSdk 29
    targetSdk 36
-   versionCode 43
-   versionName '0.4.6'
+   versionCode 44
+   versionName '0.4.7'
  }
  if (project.hasProperty('shelfQa')) {
    sourceSets.debug.manifest.srcFile 'src/qa/AndroidManifest.xml'

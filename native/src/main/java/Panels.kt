@@ -41,9 +41,11 @@ import androidx.core.content.FileProvider
 @Composable fun Journal(lib:Library,tab:Int,panel:(String)->Unit){
  val b=lib.books.find{it.id()==lib.data.str("timerId")}?:lib.book
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=18.dp),contentPadding=PaddingValues(bottom=tabClearance.current),verticalArrangement=Arrangement.spacedBy(14.dp)){
+ if(tab==2 || tab==4)item{
+ Title(if(tab==2)"Reading" else "Stats",32,Modifier.padding(top=14.dp))
+ }
  when(tab){
  2->{
- item{Spacer(Modifier.height(8.dp));RoomBanner()}
  if(b!=null)item{
  PanelCard{
  PickerButton(b.str("title")){panel("Choose book")}
@@ -68,7 +70,6 @@ import androidx.core.content.FileProvider
  }
  }
  else->{
- item{Title("Stats",32,Modifier.padding(top=14.dp))}
  item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Insights(lib)}}
 
  val entries=lib.logs

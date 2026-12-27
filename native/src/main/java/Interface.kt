@@ -127,16 +127,6 @@ val panelColor=Color(0xff1e1e1e)
  if(lib.data.optBoolean("showJournal",true))lib.notes.getOrNull((today.toEpochDay()%max(1,lib.notes.size)).toInt())?.let{Title("From your journal",20);Text(it.str("text"))}
  }
 }
-@Composable fun RoomBanner(){
- Box(Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(16.dp)).border(1.dp,lineColor,RoundedCornerShape(16.dp))){
- val banner=shelfAsset(R.drawable.reading)
- if(banner!=null)Image(banner,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(0f)}))
- Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xcc101010),Color.Transparent))))
- Title("Reading\nroom",33,Modifier.align(Alignment.CenterStart).padding(19.dp))
- }
-}
-
-
 @Composable fun Disclosure(label:String,initial:Boolean=false,content:@Composable ColumnScope.()->Unit){
  var expanded by remember{mutableStateOf(initial)}
  Column{

@@ -50,7 +50,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  scope.launch{
   if(lib.tab in 0..1)getImage(R.drawable.walnut)
   shown.await()
-  for(id in listOf(R.drawable.reading,R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
+  for(id in listOf(R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
    if(id !in readyImages){yield();getImage(id)}
   }
  }
