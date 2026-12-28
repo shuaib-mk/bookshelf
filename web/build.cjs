@@ -10,7 +10,7 @@ for(const [name,source] of Object.entries({"barcode.js":"dist/iife/reader/index.
  emit(name,fs.readFileSync("node_modules/zxing-wasm/"+source));
 emit("decor/land.geojson",fs.readFileSync(assets+"decor/land.geojson"));
 const drawables="native/src/main/res/drawable-nodpi/";
-for(const name of ["shelf_collection","support_forest","bookends","bound_readify","week_bindings","note_paper","note_clip"])emit(name+".webp",fs.readFileSync(drawables+name+".webp"));
+for(const name of ["shelf_collection","support_forest","bookends","week_bindings","note_paper","note_clip"])emit(name+".webp",fs.readFileSync(drawables+name+".webp"));
 emit("decor/hourglass.webp",fs.readFileSync(assets+"decor/hourglass.webp"));
 emit("gutenberg.tsv.gz",fs.readFileSync(assets+"gutenberg.tsv.gz"));
 emit("fflate.js",fs.readFileSync("web/node_modules/fflate/umd/index.js"));
@@ -96,7 +96,7 @@ patch('  trackChanges();','  shelfHistory.record(); if(readingOnly===true&&curre
 patch('}, reader.</h1>', '}, ${esc(db.readerName||"reader")}.</h1>');
 patch("][tab]();","][tab](); syncHome();");
 patch('<form onsubmit="event.preventDefault();(db.goals', '<button onclick="personalize()">Personalize</button><form onsubmit="event.preventDefault();(db.goals');
-patch('duration: toDetails ? 395 : 380','duration: motionTime((toDetails ? 395 : 380)*bookMass(b))');
+patch('duration: toDetails ? 395 : 380','duration: motionTime(310*1.56*bookMass(b))');
 patch('duration: 390,','duration: motionTime(390),');
 patch('const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;', 'const reduced = !motionTime(310);');
 patch('preview ? (commit?470:280)', 'preview ? motionTime(commit?470:280)');

@@ -1,4 +1,10 @@
 module.exports=(patch,read)=>{
+ patch(/function animateTab\(i\) \{[\s\S]*?\n\}/,read("motion.js").trim());
+ patch("const changed = tab !== i;","const changed = tab !== i;const completeSwitch=changed&&leaveTab(i);");
+ patch("if (changed) animateTab(i);","if (changed){if(completeSwitch)completeSwitch();animateTab(i)}");
+ patch('duration: 160, easing: "ease-out"', 'duration: motionTime(180), easing: "cubic-bezier(.4,0,.2,1)"');
+ patch('duration: 270, delay: 55','duration: motionTime(270), delay: motionTime(55)');
+ patch('duration: 330, easing: "ease-out"','duration: motionTime(330), easing: "cubic-bezier(.4,0,.2,1)"');
  patch("function render() {","function render() { if(tab===0&&editing)return paintHome();");
  patch("function choose(key, source) {","function choose(key, source) { if(tab===0&&editing){selected=selected.includes(key)?[]:[key];return paintHome()}");
  patch("const items = layout().items;", "const items = tab===0?homeDraft:layout().items;");

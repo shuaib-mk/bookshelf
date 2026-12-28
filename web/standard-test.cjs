@@ -19,6 +19,8 @@ const {webkit,chromium}=require("playwright"),assert=require("node:assert/strict
    });
    await p.goto("http://localhost:9431/");
    await p.waitForSelector(".tour");
+   assert.equal(await p.locator(".film").count(),0);
+   assert.equal(await p.evaluate(()=>typeof playIntro),"undefined");
    await p.click(".tour button");
    await p.waitForTimeout(400);
    await p.screenshot({path:"test-results/current-"+engine.name()+".png"});

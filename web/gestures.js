@@ -112,18 +112,24 @@ function spread(){
 
  function leave(){
   if(!wide)return;
-  wide=false;stopLighting();modal.removeEventListener("close",stopLighting);obs.disconnect();view.remove();exit.remove();jump(index);
+  wide=false;stopLighting();modal.removeEventListener("close",stopLighting);obs.disconnect();cancelAnimationFrame(spreadFrame);
+  exit.remove();jump(index);
+  if(reduced){view.remove();return}
+  view.removeAttribute("id");view.className="spreadLeaving";view.inert=true;
+  const pose=getComputedStyle(view).transform;
+  const animation=view.animate([{opacity:1,transform:pose},{opacity:0,transform:"scale(1.22)"}],{duration:motionTime(310),easing:"cubic-bezier(.4,0,.2,1)"});
+  animation.finished.then(()=>view.remove(),()=>view.remove());
  }
  view.occupied=()=>turning||touches.size>0;view.reflow=()=>{if(turning||touches.size)return false;base=null;cache.clear();paint();return true};
  const obs=new ResizeObserver(resize);obs.observe(view);resize();
- if(!reduced)view.animate([{opacity:0,transform:"scale(1.22)"},{opacity:1,transform:"none"}],{duration:300});
+ if(!reduced)view.animate([{opacity:0,transform:"scale(1.22)"},{opacity:1,transform:"none"}],{duration:motionTime(310),easing:"cubic-bezier(.4,0,.2,1)"});
  exit.onclick=leave;
  modal.addEventListener("close",()=>obs.disconnect(),{once:true});
  view.onpointerdown=e=>{
   if(turning||touches.size>=2)return;
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});view.setPointerCapture(e.pointerId);
   if(touches.size===2){zoom=fingers();grip=null;paint();return}
-  grip={x:e.offsetX,y:e.offsetY,last:e.timeStamp,speed:0,anchor:Math.max(0,Math.min(1,.5+(e.offsetY/view.clientHeight-.5)*view.height/h)),t:0,dir:e.offsetX>view.clientWidth/2?1:-1,tilt:0};
+  grip={position:0,velocity:0,stamp:performance.now(),lag:0,x:e.offsetX,y:e.offsetY,last:e.timeStamp,speed:0,anchor:Math.max(0,Math.min(1,.5+(e.offsetY/view.clientHeight-.5)*view.height/h)),t:0,dir:e.offsetX>view.clientWidth/2?1:-1,tilt:0};
  };
  view.onpointermove=e=>{
   if(!touches.has(e.pointerId))return;
@@ -143,28 +149,37 @@ function spread(){
  function drawDrag(now){
   spreadFrame=0;
   if(!grip||turning||!view.isConnected)return;
-  const lag=Math.max(-.11,Math.min(.11,-grip.speed*.043))*Math.exp(-Math.max(0,now-grip.last)/45);
+  // Closed-form damped spring from SpreadMesh.LeafInertia.
+  const dt=Math.min(.1,Math.max(0,(now-grip.stamp)/1000));
+  const d=grip.position-grip.t,v=grip.velocity;
+  const decay=Math.exp(-30*dt),c=Math.cos(22*dt),s=Math.sin(22*dt)/22;
+  grip.stamp=now;
+  grip.position=grip.t+decay*(d*c+(v+30*d)*s);
+  grip.velocity=decay*(v*c-(30*v+1384*d)*s);
+  const lag=grip.lag=Math.max(-.11,Math.min(.11,grip.position-grip.t));
   paint(grip.t,grip.dir,grip.tilt,grip.anchor,lag);
-  if(Math.abs(lag)>.0005)spreadFrame=requestAnimationFrame(drawDrag);
+  if(Math.abs(lag)>.0005||Math.abs(grip.velocity)>.01)spreadFrame=requestAnimationFrame(drawDrag);
  };
  view.onpointercancel=view.onpointerup=e=>{
   touches.delete(e.pointerId);if(!grip)return;
-  const {t,dir,tilt,x,anchor,speed,last}=grip;grip=null;
+  const {t,dir,tilt,x,anchor,speed,last,lag}=grip;grip=null;
   const tap=Math.abs(e.offsetX-x)<6;
   if(tap&&Math.abs(x/view.clientWidth-.5)<.18)return paint();
   if(index+2*flow*dir<0||index+2*flow*dir>=count)return;
   const velocity=e.timeStamp-last<90?speed:0;
   const ok=e.type==="pointerup"&&(tap||t>.27||t>.055&&velocity>1.1);
   const remaining=ok?1-t:t,along=ok?velocity:-velocity;
-  const duration=Math.max(1,motionTime(Math.max(155,(ok?470:305)*(.47+.53*Math.sqrt(remaining))/(1+.14*Math.min(2,Math.max(0,along))))));
+  const stockRate=({Recycled:.88,Fine:1.13,Linen:.94})[opts.stock]||1;
+  const ms=(ok?470:305)*(.47+.53*Math.sqrt(remaining))/(stockRate*(1+.14*Math.min(2,Math.max(0,along))));
+  const duration=Math.max(1,motionTime(Math.max(155,Math.min(535,ms))));
   const slope=Math.max(0,Math.min(2.65,along*duration*.001/Math.max(.001,remaining)));
   turning=true;const start=performance.now();
   if(ok)playStock("paper");
   function frame(now){
-   if(!view.isConnected)return;
+   if(!wide||!view.isConnected)return;
    const v=reduced?1:Math.max(0,Math.min(1,(now-start)/duration));
    const u=v*v*(3-2*v)+slope*v*(1-v)*(1-v);
-   if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u),anchor,Math.max(-.11,Math.min(.11,-velocity*.043))*(1-u));requestAnimationFrame(frame)}
+   if(u<1){paint(t+(Number(ok)-t)*u,dir,tilt*(1-u),anchor,lag*(1-u));requestAnimationFrame(frame)}
    else{if(ok)jump(index+2*flow*dir);paint();turning=false}
   }
   requestAnimationFrame(frame);
@@ -173,44 +188,84 @@ function spread(){
 const spreadButton=document.createElement("button");
 spreadButton.textContent="Two pages";spreadButton.onclick=spread;settings.prepend(spreadButton);
 
-// Keep the final raster unchanged. The same cylindrical fold as a drag runs
-// on the actual preceding pages and is interruptible before the first swipe.
+// Android OpeningLeaves cadence, with one common clock for the camera and hinge.
 leaf.beginOpening=()=>{
- if(reduced)return;
- const sequence=[];
- for(let n=Math.max(0,index-5);n<index;n++)sequence.push(pageAt(n));
- while(sequence.length<5){
-  const blank=document.createElement("canvas");
-  blank.width=W;blank.height=H;
-  webStock(blank.getContext("2d"),opts,b.id,0,W/leaf.clientWidth);
-  const pen=blank.getContext("2d");pen.fillStyle=opts.night?"#eee":"#28241e";pen.textAlign="center";pen.font="32px Georgia";pen.fillText(b.title,W/2,H*.38,W*.8);pen.font="22px Georgia";pen.fillText(b.author||"Readify",W/2,H*.47,W*.8);sequence.unshift(blank);
+ const starts=[.12,.265,.398,.526,.663],spans=[.324,.296,.272,.283,.302],corners=[-.64,.84,-.38,-.76,1];
+ const last=current,images=[],phases=new Float32Array(5);
+ const paper=paperTones[opts.stock][+opts.night];
+ const hinge=ctx.createLinearGradient(flow<0?W:0,0,flow<0?W*.91:W*.09,0);
+ hinge.addColorStop(0,"#0006");hinge.addColorStop(1,"#0000");
+ function source(i){
+  if(images[i])return images[i];
+  const n=index-5+i;
+  if(n>=0)return images[i]=pageAt(n);
+  const c=document.createElement("canvas");
+  c.width=W;c.height=H;
+  const p=c.getContext("2d");
+  webStock(p,opts,b.id,n,W/leaf.clientWidth);
+  p.fillStyle=opts.night?"#eee":"#28241e";p.textAlign="center";
+  p.font=Math.round(W*.055)+"px Georgia";
+  p.fillText([b.title,b.author,"Readify",b.title,b.author][i]||b.title,W/2,H*(.32+i*.04),W*.78);
+  return images[i]=c;
  }
- const last=current;
- sequence.push(last);
- const sheets=sequence.slice(0,-1).map((top,i)=>{
-  const reverse=document.createElement("canvas");
-  reverse.width=W;reverse.height=H;
-  const brush=reverse.getContext("2d");
-  webStock(brush,opts,b.id,index-sequence.length+1+i,W/leaf.clientWidth);
-  brush.globalAlpha=.106;brush.drawImage(top,0,0);
-  return {top,under:sequence[i+1],reverse,dir:flow,y:H};
- });
- const startTime=performance.now()+motionTime(220);
- let interrupted=false;
- function stop(){
-  interrupted=true;
-  leaf.removeEventListener("pointerdown",stop,true);
-  if(current===last)ctx.drawImage(last,0,0);
+ // Project connected strips from the fixed binding. The tip trails the root.
+ function turn(i){
+  const u=phases[i],img=source(i),lift=Math.sin(Math.PI*u);
+  const strips=32,dx=W/strips,theta=Math.PI*u;
+  let x=0,z=0,top=0,bottom=H;
+  const shade=lift*.24;
+  ctx.save();
+  if(flow<0){ctx.translate(W,0);ctx.scale(-1,1)}
+  // The cast shadow widens with the tip height and follows the moving edge.
+  if(shade>.001){
+   const center=theta+.09*lift+.12*corners[i]*lift;
+   const arc=.59*lift;
+   const edge=W*Math.cos(center)*Math.sin(arc)/arc;
+   const depth=W*(.02+.13*lift);
+   if(edge+depth>0&&edge<W){
+    const shadow=ctx.createLinearGradient(edge,0,edge+depth,0);
+    shadow.addColorStop(0,"#130e07");shadow.addColorStop(1,"transparent");
+    ctx.save();ctx.transform(1,0,-corners[i]*lift*.038,1,0,0);
+    ctx.globalAlpha=shade;ctx.fillStyle=shadow;ctx.fillRect(edge,0,depth,H);ctx.restore();
+   }
+  }
+  for(let k=0;k<strips;k++){
+   const f=(k+.5)/strips;
+   const a=theta+lift*(.68-1.18*f+.12*corners[i]);
+   const nx=x+dx*Math.cos(a),nz=z+dx*Math.sin(a);
+   if(nx<=0&&x<=0&&a>Math.PI*.5)break;
+   const bend=corners[i]*lift*f*f*H*.037;
+   const y=bend-nz*.055,end=H+bend+nz*.055;
+   const width=nx-x;
+   if(Math.abs(width)>.1){
+    ctx.save();
+    ctx.transform(width/dx,(y-top)/dx,0,(bottom-top)/H,x,top);
+    if(flow<0){ctx.translate(dx,0);ctx.scale(-1,1)}
+    const sx=flow<0?W-(k+1)*dx:k*dx;
+    const span=dx+Math.min(2,dx/Math.abs(width)*.65);
+    if(width<0){ctx.fillStyle=paper;ctx.fillRect(0,0,span,H);ctx.globalAlpha=.11}
+    ctx.drawImage(img,sx,0,dx,H,0,0,span,H);
+    ctx.fillStyle="#20170e";ctx.globalAlpha=lift*(.05+.19*Math.abs(Math.sin(a)));
+    ctx.fillRect(0,0,span,H);ctx.restore();
+   }
+   x=nx;z=nz;top=y;bottom=end;
+  }
+  ctx.restore();
  }
- leaf.addEventListener("pointerdown",stop,true);
- function step(now){
-  if(interrupted||!leaf.isConnected||!modal.open||busy||current!==last)return stop();
-  const pos=Math.max(0,(now-startTime)/Math.max(1,motionTime(620)))*sheets.length;
-  if(pos>=sheets.length)return stop();
-  const i=Math.floor(pos),u=turnEase(pos-i);
-  if(u===0)ctx.drawImage(sheets[i].top,0,0);
-  else draw(sheets[i],u,(.25+.09*i)*(1-u));
-  requestAnimationFrame(step);
- }
- step(performance.now());
+ let prepared=0;
+ const drawOpening=t=>{
+  if(t>=1){if(current===last)ctx.drawImage(last,0,0);images.length=0;return}
+  if(prepared<5)source(prepared++);
+  let waiting=5;
+  for(let i=0;i<5;i++){
+   phases[i]=bookEase((t-starts[i])/spans[i]);
+   if(!phases[i]&&waiting===5)waiting=i;
+  }
+  ctx.drawImage(waiting===5?last:source(waiting),0,0);
+  for(let i=waiting-1;i>=0;i--)if(phases[i]<1)turn(i);
+  ctx.save();ctx.globalAlpha=bookEase(t/.29)*(1-bookEase((t-.77)/.23));
+  ctx.fillStyle=hinge;ctx.fillRect(0,0,W,H);ctx.restore();
+ };
+ drawOpening.paper=paper;
+ return drawOpening;
 };

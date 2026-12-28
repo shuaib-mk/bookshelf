@@ -1,4 +1,5 @@
 // PaperStock.kt uses java.util.Random. Split the 48-bit state to avoid precision loss.
+const paperTones={Classic:["#f6f6f5","#181818"],Fine:["#fafafa","#16181b"],Linen:["#f3eddf","#1f1e1a"],Recycled:["#e7dfcf","#201e1b"]};
 const webStock = (() => {
   const tiles = new Map();
   function tile(kind) {
@@ -49,7 +50,7 @@ const webStock = (() => {
     tiles.set(kind,t);
     return t;
   }
-  const tones={Classic:["#f6f6f5","#181818"],Fine:["#fafafa","#16181b"],Linen:["#f3eddf","#1f1e1a"],Recycled:["#e7dfcf","#201e1b"]};
+  const tones=paperTones;
   return (c,opts,id,index,density)=>{
     const {night,stock,strength}=opts;
     const {width,height}=c.canvas;

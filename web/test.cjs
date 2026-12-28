@@ -31,7 +31,7 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.waitForSelector("#leaf");
  };
  await read();
- await page.waitForTimeout(920);
+ await page.waitForSelector(".readerBoard",{state:"detached"});
  assert.equal(await page.inputValue("#stock"),"Recycled");
  assert.equal(await page.inputValue("#strength"),"70");
  await page.evaluate(()=>{for(const kind of ["Classic","Fine","Linen"]){
@@ -50,7 +50,7 @@ server.listen(0,"127.0.0.1",async()=>{
  const next=await page.locator("#folioNumber").textContent();
  await page.reload();
  await read();
- await page.waitForTimeout(920);
+ await page.waitForSelector(".readerBoard",{state:"detached"});
  assert.equal(await page.locator("#folioNumber").textContent(),next);
  assert.equal(await page.inputValue("#stock"),"Linen");
  const bounds=await page.locator("#leaf").boundingBox();

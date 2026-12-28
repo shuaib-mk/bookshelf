@@ -19,7 +19,7 @@ dialog.objectView[open]{display:grid;place-items:center;position:fixed;inset:0;m
 .objectView .lit img{filter:drop-shadow(0 0 50px #ffcb70)}
 .objectView button,.spreadExit{position:absolute;left:18px;top:max(24px,env(safe-area-inset-top));z-index:8}
 .objectView output{position:absolute;top:104%;width:100%;left:0;text-align:center;color:white;font:18px system-ui}
-#spreadView{position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:6;background:#151515}
+#spreadView,.spreadLeaving{position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:6;background:#151515}
 #fanLabel{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);border-radius:30px;background:#151515;color:#eee;padding:10px 16px;pointer-events:none}
 #leaf{touch-action:none}
 dialog:has(#leaf) #readingPrefs{max-height:68dvh;overflow:auto}

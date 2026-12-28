@@ -1,17 +1,8 @@
 .coffee{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:22px 15px;gap:12px;background:linear-gradient(90deg,#031e0ae8,#06291030),url(support_forest.webp) center/cover;border-radius:18px;text-decoration:none;color:white;margin:12px 0}
 .coffee span{color:#181811;background:#ffdf26;padding:10px 14px;border-radius:40px;font-weight:600}
-#placed{max-height:25dvh;overflow:auto}#placed .row{padding:4px 0;text-transform:capitalize}
 #documentPage{height:69dvh;overflow:auto;background:#f4f0ea;color:#171717}
 #documentPage canvas,#documentPage iframe{width:100%;border:0}#documentPage iframe{height:100%}
 .streamRetry{position:absolute;top:8%;left:10%;width:80%;z-index:8}
-.film{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:radial-gradient(ellipse,#413d34,#121212 75%);perspective:1400px;overflow:hidden}
-.film button{position:absolute;bottom:12%}
-.volume{position:relative;width:min(62vw,40vh,360px);aspect-ratio:2/3;transform-origin:top left;transform-style:preserve-3d;box-shadow:0 18px 46px #000b,0 5px 0 #b9aa8c,0 7px 0 #28231b}
-.volume>div{position:absolute;inset:0;transform-origin:left center;background:linear-gradient(90deg,#ae9f87,#ebe1ca 8%,#f5eedc 76%,#e8ddc7);color:#38332d;overflow:hidden;box-shadow:1px 1px 3px #0005;border-radius:2px}
-.volume .chapter{padding:18% 11% 5%;font:clamp(12px,3.4vw,17px)/1.5 Georgia}
-.volume .chapter small{letter-spacing:.25em;color:inherit}
-.volume .chapter h2{font-size:1.25em;color:inherit}
-.volume .board{background:#15291e url(bound_readify.webp) center/100% 100%;border-radius:6px;border-left:7px solid #182a22;box-shadow:inset 10px 0 8px -6px #0009,0 3px 5px #0007}
 .tour{position:fixed;bottom:calc(108px + env(safe-area-inset-bottom));height:max-content;max-height:50dvh;overflow:auto;left:50%;transform:translateX(-50%);width:min(90%,380px);padding:18px;color:#eee;background:#101010;box-shadow:0 6px 28px #0006;border:1px solid #444;border-radius:20px;z-index:9001}
 .tour h3{margin:6px 0}.tour .row{justify-content:space-between}.aim{outline:2px solid #fff;outline-offset:4px;border-radius:12px}
 .weekRack{display:flex;align-items:end;justify-content:space-between;height:165px;border-bottom:5px solid #78614a;gap:4px}
@@ -23,3 +14,15 @@
 .trails i:after{content:"";position:absolute;bottom:-11px;left:-10px;width:21px;height:26px;background:url(decor/vine_leaf.png) center/contain no-repeat;transform:rotate(var(--leaf))}
 .unit:has(.trails){z-index:5}.unit:has([data-stop]){touch-action:pan-y}
 #provider{width:100%}.streamRetry{background:#222;color:white}
+dialog:has(.readerBoard) #showTools{visibility:hidden} .readerBoard.model{max-height:none;max-width:none;transition:none;filter:none;animation:none}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.still) dialog[open]:not(:has(.stage,.flight,.overview,#leaf)):not(.objectView,.notice){
+  animation:readifyPopup var(--motion,310ms) cubic-bezier(0,0,.2,1);
+ }
+ body:not(.still) #readingPrefs:not([hidden]){
+  animation:readifyTools var(--motion,310ms) cubic-bezier(.4,0,.2,1);
+ }
+ body:not(.still) .noteExtras{transition-duration:var(--motion,310ms)}
+}
+@keyframes readifyPopup{from{opacity:0;transform:translateY(16px) scale(.93)}to{opacity:1;transform:none}}
+@keyframes readifyTools{from{transform:translateY(calc(100% + 60px))}to{transform:none}}

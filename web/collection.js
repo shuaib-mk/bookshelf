@@ -113,6 +113,7 @@ function motionTime(ms){
  return matchMedia("(prefers-reduced-motion:reduce)").matches?0:Math.round(ms*(db.motionMs??310)/310);
 }
 function syncHome(){
+ document.body.style.setProperty("--motion",motionTime(310)+"ms");
  document.body.classList.toggle("still",!motionTime(310));
  if(tab!==0)return;
  const goal=main.querySelector(".goal"),shelfTitle=goal?.nextElementSibling;

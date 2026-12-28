@@ -160,7 +160,7 @@ function prepareRow(row,items,size){
  return stops;
 }
 function standardSettings(){
- return '<a class=coffee href="https://buymeacoffee.com/q04ti" target=_blank rel=noopener><strong>Support the dev</strong><span>Buy me a coffee ↗</span></a><button onclick="importDocument()">Import EPUB or PDF</button><details><summary>Opening & walkthrough</summary><label><input type=checkbox '+(db.everyOpening?"checked":"")+' onchange="db.everyOpening=this.checked;save()"> Show opening on every launch</label><button onclick="modal.close();playIntro(false)">Replay opening</button><button onclick="modal.close();tourStart()">Walkthrough</button></details><button onclick="webUpdate()">App updates</button><button onclick="privacyPanel()">Privacy & storage</button>';
+ return '<a class=coffee href="https://buymeacoffee.com/q04ti" target=_blank rel=noopener><strong>Support the dev</strong><span>Buy me a coffee ↗</span></a><button onclick="importDocument()">Import EPUB or PDF</button><button onclick="modal.close();tourStart()">Walkthrough</button><button onclick="webUpdate()">App updates</button><button onclick="privacyPanel()">Privacy & storage</button>';
 }
 function standardTab(){
  if(tab===0){

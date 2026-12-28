@@ -10,6 +10,7 @@ Use the locked Node dependencies, Edge and Playwright WebKit. Run these commands
     npm ci --prefix web --ignore-scripts
     node web/build.cjs
     node web/standard-test.cjs
+    node web/motion-test.cjs
     node web/discovery-test.cjs
     node web/volume-test.cjs
     node web/notes-test.cjs
@@ -32,7 +33,7 @@ The first row of the comparison sheets uses older Android screenshots where avai
 
 | Area and native files | Web implementation | Remaining limitations |
 | --- | --- | --- |
-| MainActivity, Interface, FirstShelf | Five tabs, floating selector, personalized dashboard, compact goal, launch preferences | Startup timing, Android splash behavior and navigation gestures differ |
+| MainActivity, Interface, FirstShelf | Five tabs, floating selector, personalized dashboard, compact goal, launch preferences and first-use walkthrough | The web app opens directly without a cinematic. Browser navigation gestures differ |
 | Arrangement, Room, ShelfPhoto | Size and contact equations, alternating and split leans, straighten, arrange, stack, collections, shelf photo crop, wood tint, brightness | CSS shelf layout rounds differently. Photo crops are saved rasterized |
 | BookArt, Jackets, BindingBench, Inspect | Weighted rotation, pinch to binding, landscape controls, face photos, live thickness, finish controls, material, edge wear and restoration | Different compositing, type and material rendering |
 | Handling, BookEntrance, Overlays | Timed flights, return, weighted pull, sounds, neighboring page opening, motion preferences | Browser frame pacing, vibration and interruption timing need physical testing |
