@@ -174,7 +174,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
  val unit=LocalDensity.current.density
  val max=maxWidth.value-21
- val items=if(expand)remember(name,arrangement,books,max,scene.optJSONArray("homeDecor"),scene.optJSONObject("homeStops")){
+ val items=if(expand)remember(name,arrangement,books,max,scene.optJSONArray("homeDecor"),scene.optJSONObject("homePositions"),scene.optJSONObject("homeStops")){
   scene.homeShelf(name,arrangement,books,max-22f)
  }else arrangement
  var grabbed by remember{mutableStateOf("")}

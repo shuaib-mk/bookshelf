@@ -119,7 +119,7 @@ val panelColor=Color(0xff1e1e1e)
  DropdownMenuItem(text={Text("Scan spine")},onClick={options=false;route("Scan spine")})
  }
  }
- if(decorating)HomeDecor(lib){decorating=false}
+ if(decorating)HomeDecor(lib,chosen,preview){decorating=false}
  }
  if(preview.isEmpty()&&chosen.isBlank())Hint("Mark a book Currently reading or Want to read to see it here.")
  else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,open=open)
@@ -182,8 +182,44 @@ internal fun queueShelf(slots:List<Slot>,books:List<JSONObject>,available:Float,
 internal fun JSONObject.homeShelf(name:String,raw:List<Slot>,books:List<JSONObject>,width:Float):List<Slot>{
  val items=if(name.isBlank())queueShelf(raw,books,width) else raw.filter{it.ids.isNotEmpty()}
  if(items.isEmpty())return emptyList()
- val accents=homeAccents()
- return accents.filter{it.leftSide}.sortedBy{it.isStop}+items+accents.filterNot{it.leftSide}.sortedByDescending{it.isStop}
+ return placeAccents(name,items)
+}
+
+// Positions are Home-only gaps in the visible book sequence. Anchor to a book
+// when possible so adding another title earlier does not move a placed object.
+internal fun JSONObject.placeAccents(name:String,books:List<Slot>):List<Slot>{
+ val saved=optJSONObject("homePositions")?.optJSONArray(name)?.objects().orEmpty()
+ val pending=homeAccents().associateBy{it.key}.toMutableMap()
+ val gaps=List(books.size+1){mutableListOf<Slot>()}
+ val anchors=books.mapIndexed{i,b->b.ids.first() to i}.toMap()
+ for(row in saved){
+ val item=pending.remove(row.str("key"))?:continue
+ val pos=when(row.str("anchor")){
+ "start"->0
+ "end"->books.size
+ else->anchors[row.str("before")]?:row.optInt("index").coerceIn(0,books.size)
+ }
+ gaps[pos].add(item)
+ }
+ for(item in pending.values.sortedByDescending{it.isStop}){
+ val edge=if(item.leftSide)0 else books.size
+ val pos=if(item.isStop||gaps[edge].isEmpty())edge else gaps.indices.minWith(compareBy<Int>{gaps[it].size}.thenByDescending{i->minOf(i,books.size-i)})
+ if(pos==0)gaps[pos].add(0,item) else gaps[pos].add(item)
+ }
+ return buildList{for(i in gaps.indices){addAll(gaps[i]);books.getOrNull(i)?.let{add(it)}}}
+}
+
+internal fun JSONObject.positionHome(name:String,sequence:List<Slot>):JSONObject{
+ val rows=JSONArray()
+ var index=0
+ val count=sequence.count{it.ids.isNotEmpty()}
+ for((i,item) in sequence.withIndex()){
+ if(item.ids.isNotEmpty()){index++;continue}
+ val before=sequence.asSequence().drop(i+1).firstOrNull{it.ids.isNotEmpty()}?.ids?.first().orEmpty()
+ rows.put(JSONObject().with("key" to item.key,"index" to index,"before" to before,
+ "anchor" to when(index){0->"start";count->"end";else->"book"}))
+ }
+ return with("homePositions" to (optJSONObject("homePositions")?:JSONObject()).with(name to rows))
 }
 
 internal fun JSONObject.homeAccents():List<Slot> {
@@ -205,26 +241,59 @@ internal fun JSONObject.changeHome(items:List<Slot>):JSONObject{
  return with("homeDecor" to JSONArray(items.map{JSONObject().with("key" to it.key,"d" to it.decor,"leftSide" to it.leftSide)}),"homeStops" to poses)
 }
 
-@Composable private fun HomeDecor(lib:Library,close:()->Unit){
+@Composable private fun HomeDecor(lib:Library,name:String,books:List<JSONObject>,close:()->Unit){
  var side by remember{mutableIntStateOf(0)}
+ var moving by remember{mutableStateOf("")}
  val current=lib.data.homeAccents()
- fun save(items:List<Slot>)=lib.save(lib.data.changeHome(items))
- androidx.compose.ui.window.Dialog(onDismissRequest={close()}){
+ val titles=remember(books){books.associate{it.id() to it.str("title")}}
+ val sequence=remember(lib.data,books,name){
+ val raw=lib.slots(name,books)
+ lib.data.placeAccents(name,if(name.isBlank())queueShelf(raw,books,0f) else raw.filter{it.ids.isNotEmpty()})
+ }
+ fun label(slot:Slot):String=if(slot.ids.isEmpty())studioByCode[slot.decor]?.label.orEmpty()+" #"+(current.indexOfFirst{it.key==slot.key}+1)
+ else titles[slot.ids.first()].orEmpty()+(if(slot.ids.size>1)" (+${slot.ids.size-1})" else "")
+ fun save(items:List<Slot>){
+ val keys=items.map{it.key}.toSet()
+ val unchanged=sequence.filter{it.ids.isNotEmpty()||it.key in keys}
+ lib.save(lib.data.changeHome(items).positionHome(name,unchanged))
+ }
+ androidx.compose.ui.window.Dialog(onDismissRequest={if(moving.isEmpty())close() else moving=""}){
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
- Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{close()}}
- Hint("Choose a side, then tap to add. Shared across Home shelves.")
- Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
- listOf("Left","Right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}
+ val selected=sequence.firstOrNull{it.key==moving}
+ if(selected!=null){
+ val rest=sequence.filterNot{it.key==moving}
+ Row(verticalAlignment=Alignment.CenterVertically){Title("Move "+label(selected),20,Modifier.weight(1f));CloseButton{moving=""}}
+ Hint("Choose a position on "+name.ifBlank{"Reading & up next"})
+ LazyColumn(Modifier.weight(1f,fill=false)){
+ items(rest.size+1){i->
+ val caption=if(i==rest.size)"At the end" else "Before "+label(rest[i])
+ Text(caption,Modifier.fillMaxWidth().clickable{
+ val next=rest.toMutableList()
+ next.add(i,selected)
+ lib.save(lib.data.positionHome(name,next));moving=""
+ }.padding(vertical=14.dp),maxLines=2,overflow=TextOverflow.Ellipsis)
  }
- if(current.isNotEmpty())LazyColumn(Modifier.heightIn(max=144.dp).weight(1f,fill=false)){
- items(current.reversed(),key={it.key}){item->
+ }
+ }else{
+ Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{close()}}
+ Hint("Move an item between books. Positions are saved for this Home view.")
+ if(current.isNotEmpty())LazyColumn(Modifier.heightIn(max=212.dp).weight(1f,fill=false)){
+ items(sequence.filter{it.ids.isEmpty()},key={it.key}){item->
+ val i=sequence.indexOf(item)
  Row(verticalAlignment=Alignment.CenterVertically){
- Text(studioByCode[item.decor]?.label.orEmpty(),Modifier.weight(1f),fontSize=13.sp)
- TextButton({save(current.map{if(it.key==item.key)it.copy(leftSide=!it.leftSide) else it})}){Text(if(item.leftSide)"Left →" else "← Right")}
+ Column(Modifier.weight(1f)){
+ Text(label(item),fontSize=13.sp)
+ Text(sequence.getOrNull(i+1)?.let{"Before "+label(it)}?:"At the end",fontSize=11.sp,color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+ }
+ TextButton({moving=item.key}){Text("Move")}
  TextButton({save(current.filterNot{it.key==item.key})}){Text("Remove")}
  }
+ if(item.isStop)TextButton({save(current.map{if(it.key==item.key)it.copy(leftSide=!it.leftSide) else it})}){Text("Flip bookend")}
  }
+ }
+ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+ listOf("Prefer left","Prefer right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}
  }
  Box(Modifier.weight(2f,fill=false)){
  StudioGrid(artLocal.current.decor){obj->
@@ -232,6 +301,7 @@ internal fun JSONObject.changeHome(items:List<Slot>):JSONObject{
  }
  }
  TextButton(close,Modifier.align(Alignment.End)){Text("Done")}
+ }
  }
  }
  }

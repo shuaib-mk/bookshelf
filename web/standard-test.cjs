@@ -27,6 +27,10 @@ const {webkit,chromium}=require("playwright"),assert=require("node:assert/strict
    await p.getByText("Edit Home decor",{exact:true}).click();
    for(let i=0;i<2;i++)await p.locator(".studio button").filter({hasText:"jade"}).click();
    assert.equal(await p.locator("#placed .row").count(),3);
+   const firstKey=await p.evaluate(()=>placeHome(accentList())[0].key);
+   await p.locator("#placed .row").first().getByText("Move",{exact:true}).click();
+   await p.locator("#positions button").nth(2).click();
+   assert.equal(await p.evaluate(()=>placeHome(accentList())[2].key),firstKey);
    await p.locator("#placed .row").first().locator("button").last().click();
    assert.equal(await p.locator("#placed .row").count(),2);
    await p.click("#chooseRight");await p.locator(".studio button").first().click();

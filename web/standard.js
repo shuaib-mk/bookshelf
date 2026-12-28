@@ -16,25 +16,73 @@ function decorSize(d){return stopNames.includes(d)?55:d==="pothos"?89:72}
 function accentList(){
  return (db.homeDecor||[]).map((o,i)=>typeof o==="string"?{d:o,key:"home-"+i,leftSide:!i,size:decorSize(o)}:o).filter(o=>o&&studio.includes(o.d));
 }
+let homeBooksOnly=[];
 function homeSlots(list){
- const raw=units(list).filter(x=>!x.d);
- if(!raw.length)return [];
- const accents=accentList(),rank=x=>Number(stopNames.includes(x.d));
- return [...accents.filter(x=>x.leftSide).sort((a,b)=>rank(a)-rank(b)),...raw,...accents.filter(x=>!x.leftSide).sort((a,b)=>rank(b)-rank(a))];
+ homeBooksOnly=units(list).filter(x=>!x.d);
+ return homeBooksOnly.length?placeHome(accentList()):[];
+}
+function placeHome(pieces){
+ const raw=homeBooksOnly,gaps=Array.from({length:raw.length+1},()=>[]);
+ const pending=new Map(pieces.map(x=>[x.key,x])),anchors=new Map(raw.map((x,i)=>[x.ids[0],i]));
+ for(const row of db.homePositions?.[db.chosen||""]||[]){
+  if(!pending.has(row.key))continue;
+  const pos=row.start?0:row.end?raw.length:anchors.get(row.before)??Math.min(row.index,raw.length);
+  gaps[pos].push(pending.get(row.key));pending.delete(row.key);
+ }
+ for(const x of [...pending.values()].sort((a,b)=>Number(stopNames.includes(b.d))-Number(stopNames.includes(a.d)))){
+  const edge=x.leftSide?0:raw.length;
+  let pos=edge;
+  if(!stopNames.includes(x.d)&&gaps[edge].length){
+   for(let i=0;i<gaps.length;i++){
+    if(gaps[i].length<gaps[pos].length||gaps[i].length===gaps[pos].length&&Math.abs(i-raw.length/2)<Math.abs(pos-raw.length/2))pos=i;
+   }
+  }
+  if(pos)gaps[pos].push(x);else gaps[pos].unshift(x);
+ }
+ return gaps.flatMap((g,i)=>raw[i]?[...g,raw[i]]:g);
+}
+function rememberHome(order){
+ let i=0;
+ const positions=[];
+ for(const x of order){
+  if(x.ids){i++;continue}
+  positions.push({key:x.key,index:i,start:i===0,end:i===homeBooksOnly.length,before:homeBooksOnly[i]?.ids[0]});
+ }
+ db.homePositions={...db.homePositions,[db.chosen||""]:positions};
 }
 function homeEdit(left=true){
  const pieces=accentList();
- pop("Home decor",'<p>Choose a side, then tap to add. Shared across Home shelves.</p><div class=row><button id=chooseLeft>Left</button><button id=chooseRight>Right</button></div><div id=placed></div><div class=studio></div><button class=wide onclick="modal.close()">Done</button>');
+ pop("Home decor",'<p>Choose a starting side. Move items between books for this Home view.</p><div class=row><button id=chooseLeft>Left</button><button id=chooseRight>Right</button></div><div id=placed></div><div class=studio></div><button class=wide onclick="modal.close()">Done</button>');
  function commit(){db.homeDecor=pieces;save();render();homeEdit(left)}
  for(const side of [true,false]){
   const btn=$(side?"#chooseLeft":"#chooseRight");btn.classList.toggle("primary",side===left);btn.onclick=()=>homeEdit(side);
  }
- pieces.forEach((o,i)=>{
+ const order=placeHome(pieces);
+ const label=x=>x.d?x.d+" #"+(pieces.indexOf(x)+1):find(x.ids[0])?.title||"Book";
+ for(const o of order.filter(x=>x.d)){
   const row=document.createElement("div");row.className="row";
-  row.innerHTML='<img width=32 height=42 style="object-fit:contain" src="'+studioURL(o.d)+'"><span class=grow>'+o.d+'</span><button>'+(o.leftSide?"Left →":"← Right")+'</button><button>Remove</button>';
-  row.children[2].onclick=()=>{o.leftSide=!o.leftSide;commit()};
-  row.lastChild.onclick=()=>{pieces.splice(i,1);commit()};$("#placed").prepend(row);
- });
+  row.innerHTML='<img width=32 height=42 style="object-fit:contain" src="'+studioURL(o.d)+'"><span class=grow></span><button>Move</button><button>Remove</button>';
+  const after=order[order.indexOf(o)+1];
+  row.children[1].textContent=label(o);
+  row.children[2].onclick=()=>{
+   const rest=order.filter(x=>x!==o);
+   pop("Move "+esc(label(o)),"<div id=positions></div><button class=wide id=cancelMove>Cancel</button>");
+   $("#cancelMove").onclick=()=>homeEdit(left);
+   for(let i=0;i<=rest.length;i++){
+    const button=document.createElement("button");button.className="wide";
+    button.textContent=rest[i]?"Before "+label(rest[i]):"At the end";
+    button.onclick=()=>{rest.splice(i,0,o);rememberHome(rest);commit()};
+    $("#positions").append(button);
+   }
+  };
+  row.lastChild.onclick=()=>{pieces.splice(pieces.indexOf(o),1);rememberHome(order.filter(x=>x!==o));commit()};
+  $("#placed").append(row);
+  const info=document.createElement("small");info.textContent=after?"Before "+label(after):"At the end";$("#placed").append(info);
+  if(stopNames.includes(o.d)){
+   const flip=document.createElement("button");flip.textContent="Flip bookend";
+   flip.onclick=()=>{o.leftSide=!o.leftSide;rememberHome(order);commit()};$("#placed").append(flip);
+  }
+ }
  for(const d of studio){
   const btn=document.createElement("button");
   btn.innerHTML='<img src="'+studioURL(d)+'">'+d+(stopNames.includes(d)?" stop":"");

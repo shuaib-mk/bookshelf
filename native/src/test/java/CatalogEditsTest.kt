@@ -73,4 +73,21 @@ class CatalogEditsTest {
  assertTrue(updated.changeHome(emptyList()).homeAccents().isEmpty())
  assertEquals(2,legacy.homeAccents().size)
  }
+
+ @Test fun moveBetweenBooksAndKeepAnchor(){
+ val raw=listOf("a","b","c").map{Slot(it,listOf(it))}
+ val db=JSONObject().with("homeDecor" to JSONArray(List(3){"studio:jade"}))
+ val auto=db.placeAccents("",raw)
+ assertEquals(3,auto.filter{it.ids.isEmpty()}.map{it.key}.distinct().size)
+ assertFalse(auto.zipWithNext().any{it.first.ids.isEmpty()&&it.second.ids.isEmpty()})
+ val moved=auto.toMutableList()
+ val obj=moved.removeAt(0)
+ moved.add(moved.indexOf(raw.last()),obj)
+ val saved=JSONObject(db.positionHome("",moved).toString())
+ assertEquals(moved,saved.placeAccents("",raw))
+ assertEquals(auto,saved.placeAccents("All books",raw))
+ val changed=saved.placeAccents("",listOf(Slot("d",listOf("d")))+raw)
+ assertEquals(obj,changed[changed.indexOf(raw.last())-1])
+ assertEquals(3,saved.placeAccents("",raw.dropLast(1)).count{it.ids.isEmpty()})
+ }
 }
