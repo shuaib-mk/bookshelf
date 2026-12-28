@@ -113,7 +113,7 @@ val panelColor=Color(0xff1e1e1e)
  Box{
  IconButton({options=true}){Icon(Icons.Outlined.MoreHoriz,"Home shelf options")}
  DropdownMenu(options,{options=false}){
- if(chosen.isBlank())DropdownMenuItem(text={Text("Edit Home decor")},onClick={options=false;decorating=true})
+ DropdownMenuItem(text={Text("Edit Home decor")},onClick={options=false;decorating=true})
  DropdownMenuItem(text={Text("View library")},onClick={options=false;viewAll("")})
  DropdownMenuItem(text={Text("Customize Home")},onClick={options=false;route("Reading room")})
  DropdownMenuItem(text={Text("Scan spine")},onClick={options=false;route("Scan spine")})
@@ -178,11 +178,26 @@ internal fun queueShelf(slots:List<Slot>,books:List<JSONObject>,available:Float,
  return result
 }
 
+// Named shelves keep their book order and stacks. Home owns its decorations.
+internal fun JSONObject.homeShelf(name:String,raw:List<Slot>,books:List<JSONObject>,width:Float):List<Slot>{
+ val items=if(name.isBlank())queueShelf(raw,books,width) else raw.filter{it.ids.isNotEmpty()}
+ if(items.isEmpty())return emptyList()
+ val result=items.toMutableList()
+ for(accent in homeAccents()){
+  val index=if(accent.leftSide)0 else result.size
+  result.add(index,accent)
+ }
+ return result
+}
+
 internal fun JSONObject.homeAccents():List<Slot> {
  val codes=optJSONArray("homeDecor")?:return emptyList()
  return (0..1).mapNotNull{i->
  val obj=studioByCode[codes.optString(i)]?:return@mapNotNull null
- Slot("home-$i",decor=obj.code,size=minOf(obj.size,72),leftSide=i==0)
+ val key="home-$i"
+ val pose=optJSONObject("homeStops")?.optJSONObject(key)
+ Slot(key,decor=obj.code,size=if(obj in bookends)obj.size else minOf(obj.size,72),leftSide=i==0,
+  opening=pose?.optDouble("opening",.6)?.toFloat()?:.6f,hinge=pose?.optDouble("hinge",0.0)?.toFloat()?:0f)
  }
 }
 
@@ -191,20 +206,22 @@ internal fun JSONObject.homeAccents():List<Slot> {
  val codes=lib.data.optJSONArray("homeDecor")
  fun set(code:String){
  val updated=JSONArray(List(2){if(it==side)code else codes?.optString(it).orEmpty()})
- lib.save(lib.data.with("homeDecor" to updated))
+ val poses=lib.data.optJSONObject("homeStops")?.with()?:JSONObject()
+ poses.remove("home-$side")
+ lib.save(lib.data.with("homeDecor" to updated,"homeStops" to poses))
  close()
  }
  androidx.compose.ui.window.Dialog(onDismissRequest={close()}){
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{close()}}
- Hint("Shown beside your books when space allows. Library stays separate.")
+ Hint("Choose a side for decor or a bookend. Applies to all Home shelves.")
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
  listOf("Left","Right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}
  }
  val current=studioByCode[codes?.optString(side).orEmpty()]
  if(current!=null)TextButton({set("")}){Text("Remove "+current.label)}
- StudioGrid(artLocal.current.decor,remember{studio.filterNot{it.code.startsWith("studio:bookend")}}){set(it.code)}
+ StudioGrid(artLocal.current.decor){set(it.code)}
  }
  }
  }

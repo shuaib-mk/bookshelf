@@ -174,8 +174,8 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
  val unit=LocalDensity.current.density
  val max=maxWidth.value-21
- val items=if(expand&&name.isBlank())remember(arrangement,books,max,scene.optJSONArray("homeDecor")){
-  queueShelf(arrangement,books,max-22f,scene.homeAccents())
+ val items=if(expand)remember(name,arrangement,books,max,scene.optJSONArray("homeDecor"),scene.optJSONObject("homeStops")){
+  scene.homeShelf(name,arrangement,books,max-22f)
  }else arrangement
  var grabbed by remember{mutableStateOf("")}
  var drag by remember{mutableStateOf(Offset.Zero)}
@@ -195,6 +195,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val leads=slot.isStop&&slot.leftSide&&next?.isBinding==true
  val following=if(leads)next!!.widthOf(byId[next.ids.first()]) else 0f
  val reserve=when{
+ expand&&slot.ids.isNotEmpty()&&next?.key=="home-1"->next.widthOf(null)+.8f+if(next.isStop&&slot.isBinding)stopTravel else 0f
  leads->following+5f+stopTravel
  slot.isBinding&&next?.isStop==true&&!next.leftSide->next.widthOf(null)+.8f+stopTravel
  else->0f
@@ -381,7 +382,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  drawCircle(Brush.radialGradient(listOf(Color(0x77ffdd83),Color.Transparent),point,radius),radius,point,alpha=lit,blendMode=BlendMode.Screen)
  }
  }
- val slide=if(rail!=null&&slot.isStop&&!historical&&!sorted)
+ val slide=if(rail!=null&&slot.isStop&&!historical&&(!sorted||expand))
  Modifier.slideStop(rail,unit){amount,angle->
  val updated=lib.data.adjustStop(name,slot.key,amount,angle)
  if(updated!==lib.data)lib.save(updated)

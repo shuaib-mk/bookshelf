@@ -215,7 +215,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
 }
 
-@Composable fun Reader(lib:Library,b:JSONObject,close:()->Unit){
+@Composable internal fun Reader(lib:Library,b:JSONObject,online:OnlineSession?=null,close:()->Unit){
+ val updateBook:(JSONObject)->Unit=remember(lib,online){if(online==null)lib::update else online::update}
+ val streaming=online!=null&&!online.complete
  val activity=LocalContext.current as ComponentActivity
  val handling=handlingLocal.current
  val weight=remember(b){b.weightProfile()}
@@ -331,7 +333,8 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val archived=b.optInt("archiveId")
  val customText=b.str("paperText")
  val warm=remember(b.id(),archived,customText){bridge.preload?.takeIf{it.id==b.id()&&it.archive==archived&&it.source==customText}}
- val text by produceState(customText,archived,customText){
+ val bundledText by produceState(customText,archived,customText){
+ if(online!=null){value=customText;return@produceState}
  val cached=warm?.work?.await()
  if(cached!=null){value=cached.first;return@produceState}
  if(customText.isBlank()&&archived>0){
@@ -339,10 +342,11 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(value.isBlank()){lib.error="This book file is unavailable.";close()}
  }
  }
+ val text=if(online!=null)customText else bundledText
  if(text.isEmpty())return@BoxWithConstraints
  val canSwap=remember{mutableStateOf(false)}
  val currentBook=rememberUpdatedState(b)
- val pages by produceState<Pages?>(null,w,h,text,size,spacing,margins,dark,topInset,bottomInset,sideInset){
+ val pages by produceState<Pages?>(null,w,h,text,streaming,size,spacing,margins,dark,topInset,bottomInset,sideInset){
  // Capture the exact size requested by this reflow before doing background work.
  val requestedSize=size
  if(tools)delay(160)
@@ -359,7 +363,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val initialStock=stock;val initialStrength=strength
  val warmOpening=value==null && !ready && ms>0
  val complete=withContext(Dispatchers.Default){
- val result=Pages(w,h,text,art.font,density,requestedSize,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),false,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
+ val result=Pages(w,h,text,art.font,density,requestedSize,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),streaming,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
  ensureActive()
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
@@ -420,6 +424,11 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  var busy by remember(layout){mutableStateOf(false)}
  val scope=rememberCoroutineScope()
  val latest by rememberUpdatedState(b)
+ if(online!=null&&layout.partial){
+  LaunchedEffect(layout,i){
+   if(layout.lines.lastIndex-i<=5)online.requested=layout.block.text.length
+  }
+ }
  val liveLayout by rememberUpdatedState(layout)
  LaunchedEffect(layout){
  snapshotFlow{edge==null&&opened&&!leaving&&!busy&&progress==0f&&!writing&&desk.isBlank()}.collect{canSwap.value=it}
@@ -429,7 +438,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val related by produceState(emptyList<Passage>(),section,entries){
  value=withContext(Dispatchers.Default){connections(section,entries,b.id())}
  }
- val collectLight=b.optBoolean("rememberLight",true)&&System.currentTimeMillis()-b.optLong("lightSample")>1800000L
+ val collectLight=lib.data.optBoolean("dynamicLight",false)&&b.optBoolean("rememberLight",true)&&System.currentTimeMillis()-b.optLong("lightSample")>1800000L
  DisposableEffect(b.id(),collectLight){
  val sensors=activity.getSystemService(android.hardware.SensorManager::class.java)
  val listener=object:android.hardware.SensorEventListener{
@@ -447,14 +456,14 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val today=LocalDate.now()
  if(returnDue(previous,today)||b.str("lastLetter").isNotBlank()&&b.str("status")==states[2])desk="Slip"
  if(previous!=today.toString() || collectLight)
- lib.update((if(collectLight)latest.readAtmosphere(dark,lux=sample.floatValue) else latest).with("lastOpened" to today.toString()))
+ updateBook((if(collectLight)latest.readAtmosphere(dark,lux=sample.floatValue) else latest).with("lastOpened" to today.toString()))
  }
  }
  fun jump(n:Int,turn:Boolean=false){
  i=n
  val offset=layout.block.getLineStart(layout.lines[n])
  val visits=(latest.optJSONArray("visitedOffsets")?.strings().orEmpty()+offset.toString()).takeLast(100)
- lib.update((if(turn)latest.recordReadingDay() else latest).with("progressText" to (if(layout.partial)layout.ink(n).end.toDouble()/text.length else (n+1.0)/layout.lines.size),"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
+ updateBook((if(turn)latest.recordReadingDay() else latest).with("progressText" to (if(layout.partial)layout.ink(n).end.toDouble()/text.length else (n+1.0)/layout.lines.size),"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
  }
 
  fun settle(commit:Boolean,speed:Float=0f){
@@ -510,10 +519,10 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
  }
- var camera by remember(layout){mutableStateOf(SpreadCamera())}
+ var camera by remember(b.id()){mutableStateOf(SpreadCamera())}
  fun exitSpread(){if(!busy){wide=false}}
 
- val spreadLamp=rememberLamp(wide&&lib.data.optBoolean("dynamicLight",true))
+ val spreadLamp=rememberLamp(wide&&lib.data.optBoolean("dynamicLight",false))
  val overview=animateFloatAsState(if(wide)1f else 0f,spring(1f,180f),label="Open spread")
  androidx.activity.compose.BackHandler(wide){exitSpread()}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
@@ -630,8 +639,11 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  else layout.paint(canvas,i,dir,progress,angle,anchor)
  }
  // The page canvas and ink share full-window coordinates. Only controls are inset.
- if(writing)Stationery(lib,b,mapping,dark){writing=false}
+ if(writing)Stationery(updateBook,b,mapping,dark){writing=false}
  Box(Modifier.fillMaxSize().windowInsetsPadding(bars)){
+ if(online!=null&&layout.partial&&i>=layout.lines.lastIndex-1&&opened&&!tools&&online.error.isEmpty()){
+  LinearProgressIndicator(Modifier.align(Alignment.TopCenter).width(84.dp).padding(top=6.dp),color=muted,trackColor=Color.Transparent)
+ }
  if(!writing&&wide){
  TextButton({exitSpread()},Modifier.align(Alignment.BottomCenter).background(Color(0xcc151515),RoundedCornerShape(24.dp))){Text("Return to page",color=Color.White)}
  }else if(!tools&&!writing){
@@ -670,23 +682,24 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val here=folds.firstOrNull{it in mapping.start until mapping.end}
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action(if(here==null)"Fold corner" else "Unfold"){
- lib.update(b.with("folds" to JSONArray(if(here==null)folds+mapping.start else folds-here)));dismissSettings()
+ updateBook(b.with("folds" to JSONArray(if(here==null)folds+mapping.start else folds-here)));dismissSettings()
  }
  for(pos in folds.sorted().distinct().filter{it>=0}){
  val target=layout.lines.indexOfLast{layout.block.getLineStart(it)<=pos}.coerceAtLeast(0)
  Action("Fold"+" · "+(target+1)){
- i=target;lib.update(b.with("paperIndex" to i,"paperOffset" to pos));dismissSettings()
+ i=target;updateBook(b.with("paperIndex" to i,"paperOffset" to pos));dismissSettings()
  }
  }
  }
 
  }
- if(layout.partial)Hint("Calculating page count...") else if(layout.lines.size>1){
+ if(online!=null)Hint("Online · Marks, folds and progress last until you close the book.")
+ if(layout.partial&&online==null)Hint("Calculating page count...") else if(layout.lines.size>1){
  var target by remember(layout,i){mutableFloatStateOf(i.toFloat())}
- Hint("Page "+(target.roundToInt()+1)+" of "+layout.lines.size)
+ Hint("Page "+(target.roundToInt()+1)+" of "+layout.lines.size+if(layout.partial)" loaded" else "")
  Slider(target,{target=it},valueRange=0f..layout.lines.lastIndex.toFloat(),onValueChangeFinished={
  i=target.roundToInt()
- lib.update(latest.with("progressText" to (i+1.0)/layout.lines.size,"turns" to latest.optInt("turns")+1,"paperIndex" to i,"paperOffset" to layout.block.getLineStart(layout.lines[i])))
+ updateBook(latest.with("progressText" to (i+1.0)/layout.lines.size,"turns" to latest.optInt("turns")+1,"paperIndex" to i,"paperOffset" to layout.block.getLineStart(layout.lines[i])))
  })
  }
  Row(verticalAlignment=Alignment.CenterVertically){
@@ -743,16 +756,16 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  "Slip"->{
  Hint("Page "+(i+1)+" of "+layout.lines.size)
  ReturnSlip(b.with("lastOpened" to previous.ifBlank{"Today"}),b.str("lastLetter").ifBlank{entries.firstOrNull{it.book==b.id()}?.text?:section}){note->
- lib.update(latest.with("slipNote" to note));desk=""
+ updateBook(latest.with("slipNote" to note));desk=""
  }
  }
  "Last page"->{
  Title(b.str("title"),26)
  Field("A note to your future self (optional)",letter){letter=it}
- Action("Finish and return to shelf"){
+ Action(if(online==null)"Finish and return to shelf" else "Finish and return to search"){
  val today=LocalDate.now().toString()
  val final=latest.recordReadingDay().with("lastLetter" to letter,"finished" to today,"status" to states[2],"progressText" to 1.0,"page" to latest.optInt("total"))
- lib.update(final)
+ updateBook(final)
  desk="";bridge.ending=true;leaving=true
  }
  }

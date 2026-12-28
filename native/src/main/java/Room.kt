@@ -59,9 +59,9 @@ fun Library.collections()=((data.optJSONArray("collections")?.strings()?:emptyLi
  Hint("Off reduces motion in tabs, dialogs, sheets, books and page settling. Drag gestures still follow your fingers.")
  Row(verticalAlignment=Alignment.CenterVertically){
  Text("Tilt & ambient light",Modifier.weight(1f))
- Switch(lib.data.optBoolean("dynamicLight",true),{lib.save(lib.data.with("dynamicLight" to it))})
+ Switch(lib.data.optBoolean("dynamicLight",false),{lib.save(lib.data.with("dynamicLight" to it))})
  }
- if(lib.data.optBoolean("dynamicLight",true))LightStatus()
+ if(lib.data.optBoolean("dynamicLight",false))LightStatus()
  Title("Background",20)
  Row(Modifier.horizontalScroll(rememberScrollState())){
  listOf("graphite","ink","slate","automatic").forEach{theme->TextButton({lib.save(lib.data.with("theme" to theme))}){Text(theme,color=if(lib.data.str("theme")==theme)Color.White else muted)}}

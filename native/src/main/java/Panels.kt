@@ -386,7 +386,7 @@ import androidx.core.content.FileProvider
  Choice("Binding",value("binding").ifBlank{"Hardcover"},listOf("Hardcover","Paperback","Leather")){fields["binding"]=it}
  Disclosure("Spine material & 3D preview"){
  val draft=b.with(*fields.entries.map{it.key to it.value}.toTypedArray()).put("color",color)
- SpineStudio(draft,lib.data.optBoolean("dynamicLight",true)){key,v->fields[key]=v}
+ SpineStudio(draft,lib.data.optBoolean("dynamicLight",false)){key,v->fields[key]=v}
  }
  Hint("Spine colour")
  Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){palette.forEach{ink->Box(Modifier.size(32.dp).background(Color(android.graphics.Color.parseColor(ink)),RoundedCornerShape(14.dp)).clickable{color=ink},contentAlignment=Alignment.Center){if(color==ink)Text("✓")}}}

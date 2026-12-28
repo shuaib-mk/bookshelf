@@ -101,7 +101,7 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  }
  }
 }
-@Composable fun BoxScope.Stationery(lib:Library,book:JSONObject,map:InkMap,night:Boolean,exit:()->Unit){
+@Composable fun BoxScope.Stationery(updateBook:(JSONObject)->Unit,book:JSONObject,map:InkMap,night:Boolean,exit:()->Unit){
  var tool by remember{mutableStateOf("Highlight")}
  val marks=book.optJSONArray("marks")?.objects().orEmpty()
  var draft by remember{mutableStateOf<JSONArray?>(null)}
@@ -112,7 +112,7 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  var undo by remember{mutableStateOf<List<List<JSONObject>>>(emptyList())}
  fun save(value:List<JSONObject>){
  undo=(undo+listOf(marks)).takeLast(15)
- lib.update(book.with("marks" to JSONArray(value),"demo" to false))
+ updateBook(book.with("marks" to JSONArray(value),"demo" to false))
  }
  fun mark(pts:JSONArray)=JSONObject().with("kind" to tool,"at" to pts.getJSONArray(0).getInt(0).coerceIn(map.start,map.end-1),"points" to pts)
  Canvas(Modifier.fillMaxSize().pointerInput(map,book){
@@ -191,7 +191,7 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  for(name in listOf("Highlight","Pen","Sticky","Thread","Erase"))TextButton({tool=name}){Text(name,color=if(tool==name)Color.White else Color.Gray)}
  }
  Row(verticalAlignment=Alignment.CenterVertically){
- TextButton({lib.update(book.with("marks" to JSONArray(undo.last())));undo=undo.dropLast(1)},enabled=undo.isNotEmpty()){Text("Undo")}
+ TextButton({updateBook(book.with("marks" to JSONArray(undo.last())));undo=undo.dropLast(1)},enabled=undo.isNotEmpty()){Text("Undo")}
  TextButton({atTop=!atTop}){Text(if(atTop)"Move down" else "Move up")}
  Spacer(Modifier.weight(1f))
  TextButton(exit){Text("Done")}

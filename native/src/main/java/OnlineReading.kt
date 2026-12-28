@@ -1,14 +1,14 @@
 package app.q04ti.shelf.compose
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.pointer.pointerInput
+
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.*
+
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.json.JSONObject
@@ -51,48 +51,105 @@ private fun onlineBlocks(url:String?,page:suspend ()->String)=flow<String>{
  }finally{c.disconnect()}
 }.map{decodeArchive(it).body}.buffer(0).flowOn(Dispatchers.IO)
 
-@Composable internal fun OnlineReading(settings:JSONObject,title:String,url:String?,page:suspend ()->String={""}){
- var open by remember(title,url){mutableStateOf(false)}
- Button({open=true}){Text("Read online")}
- if(!open)return
- Dialog({open=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
-  val dark=settings.optBoolean("nightPaper")
-  val ink=if(dark)Color.White else Color(0xff222222)
-  val blocks=remember{mutableStateListOf<String>()}
-  val scroll=rememberLazyListState()
-  var error by remember{mutableStateOf("")}
-  var retry by remember{mutableIntStateOf(0)}
-  var done by remember{mutableStateOf(false)}
-  var point by remember{mutableIntStateOf(settings.optInt("fontSize",17).coerceIn(14,32))}
-  LaunchedEffect(retry){
-   error=""
-   try{
-    onlineBlocks(url,page).drop(blocks.size).collect{block->
-     blocks.add(block)
-     val index=blocks.lastIndex
-     snapshotFlow{scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index?:0}.first{it>=index-1}
-    }
-    done=true
-   }catch(e:Exception){ensureActive();error=e.messageForReader()}
+// A session owns only transient reader state. It never inserts a library row.
+internal class OnlineSession(val url:String?,val page:suspend ()->String,initial:JSONObject){
+ var cover:android.graphics.Bitmap?=null
+ var book by mutableStateOf(initial)
+ var complete by mutableStateOf(false)
+ var requested by mutableIntStateOf(0)
+ var error by mutableStateOf("")
+ var retry by mutableIntStateOf(0)
+ private var blocks=0
+
+ fun update(next:JSONObject){
+  // A gesture can finish after the next batch has arrived.
+  book=next.with("paperText" to book.str("paperText"))
+ }
+
+ suspend fun stream(source:Flow<String> = onlineBlocks(url,page)){
+  error=""
+  val pending=StringBuilder()
+  suspend fun publish(){
+   if(pending.isEmpty())return
+   val old=book.str("paperText")
+   val text=withContext(Dispatchers.Default){if(old.isEmpty())pending.toString() else old+"\n\n"+pending}
+   book=book.with("paperText" to text)
+   pending.clear()
   }
-  Surface(Modifier.fillMaxSize(),color=if(dark)bg else Color(0xffebe4d4),contentColor=ink){
-   Column(Modifier.safeDrawingPadding()){
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-     Text(title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-     TextButton({point=(point-1).coerceAtLeast(14)}){Text("A−",color=ink)}
-     TextButton({point=(point+1).coerceAtMost(32)}){Text("A+",color=ink)}
-     TextButton({open=false}){Text("Close",color=ink)}
+  val resume=blocks
+  var accepted=blocks
+  try{
+   source.drop(resume).collect{block->
+    if(pending.isNotEmpty())pending.append("\n\n")
+    pending.append(block)
+    accepted++
+    val length=book.str("paperText").length
+    if(length==0||pending.length>=length.coerceIn(12000,96000)){
+     publish()
+     blocks=accepted
+     val end=book.str("paperText").length
+     snapshotFlow{requested}.first{it>=end}
     }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,contentPadding=PaddingValues(20.dp)){
-     items(blocks.size){i->Text(blocks[i],fontFamily=serif,fontSize=point.sp,lineHeight=(point*1.48f).sp,modifier=Modifier.padding(bottom=8.dp))}
-     item{
-      if(error.isNotEmpty()){Text(error);Button({retry++}){Text("Retry")}}
-      else if(!done)LinearProgressIndicator(Modifier.fillMaxWidth(),color=muted)
-      else Text("End of text")
+   }
+   publish()
+   blocks=accepted
+   complete=true
+  }catch(e:Exception){
+   currentCoroutineContext().ensureActive()
+   publish()
+   blocks=accepted
+   error=e.messageForReader()
+  }
+ }
+}
+
+internal val onlineLaunch=staticCompositionLocalOf<(OnlineSession)->Unit>{error("Missing reader host")}
+
+@Composable internal fun OnlineReading(title:String,author:String,language:String,cover:android.graphics.Bitmap?,url:String?,page:suspend ()->String={""}){
+ val launch=onlineLaunch.current
+ Button({
+  val book=JSONObject().with("id" to uid(),"title" to title,"author" to author,"language" to language,
+   "color" to palette[(title.hashCode() and Int.MAX_VALUE)%palette.size],"format" to "Ebook")
+  launch(OnlineSession(url,page,book).also{it.cover=cover})
+ }){Text("Read online")}
+}
+
+@Composable internal fun OnlineHost(lib:Library,content:@Composable ()->Unit){
+ var session by remember{mutableStateOf<OnlineSession?>(null)}
+ val launch=remember{{next:OnlineSession->session=next}}
+ Box(Modifier.fillMaxSize()){
+  CompositionLocalProvider(onlineLaunch provides launch){content()}
+  session?.let{live->key(live){
+   val motion=remember{ReadingMotion()}
+   var prepared by remember{mutableStateOf(false)}
+   LaunchedEffect(live){
+    val image=withContext(Dispatchers.Default){live.cover?.let{runCatching{photoData(it)}.getOrNull()}}
+    if(image!=null)live.book=live.book.with("image" to image)
+    live.cover=null
+    prepared=true
+   }
+   LaunchedEffect(live.retry){live.stream()}
+   val close:()->Unit={session=null}
+   androidx.activity.compose.BackHandler{close()}
+   Box(Modifier.fillMaxSize().background(bg).pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}}){
+    if(!prepared||live.book.str("paperText").isEmpty()){
+     Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally){
+      if(live.error.isEmpty())CircularProgressIndicator()
+      TextButton(close){Text("Close")}
+     }
+    }else CompositionLocalProvider(readingMotion provides motion){
+     Reader(lib,live.book,live,close)
+    }
+    if(live.error.isNotEmpty())Surface(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),color=card){
+     Column(Modifier.padding(12.dp)){
+      Text(live.error)
+      Row{
+       TextButton({live.error="";live.retry++}){Text("Retry")}
+       TextButton(close){Text("Close")}
+      }
      }
     }
-    Text("Online · Reading progress isn’t saved",Modifier.align(Alignment.CenterHorizontally).padding(10.dp),fontSize=12.sp)
    }
-  }
+  }}
  }
 }

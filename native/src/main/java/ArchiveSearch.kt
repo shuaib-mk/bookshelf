@@ -309,7 +309,7 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  else->"No supported public text file. You can save the catalog entry."
  })
  if(!restricted&&file!=null){
- OnlineReading(lib.data,title,"https://archive.org/download/$id/"+encode(file))
+ OnlineReading(title,author,info.label("language"),cover,"https://archive.org/download/$id/"+encode(file))
  if(existing?.readable()!=true)Action(if(existing==null)"Add to library & download" else "Download for offline reading"){save(true)}
  }
  if(existing==null)Action("Add to library · Details only"){save(false)}

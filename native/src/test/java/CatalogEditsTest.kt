@@ -43,4 +43,21 @@ class CatalogEditsTest {
  assertEquals(listOf("home-0","x","home-1"),queueShelf(emptyList(),books,400f,accents).map{it.key})
  assertTrue(queueShelf(emptyList(),emptyList(),400f,accents).isEmpty())
  }
+
+ @Test fun homeBookendsFollowFiltersWithoutEditingLibrary(){
+ val books=listOf(JSONObject().with("id" to "a"),JSONObject().with("id" to "b"))
+ val raw=listOf(Slot("fern",decor="studio:fern"),Slot("b",listOf("b")),Slot("a",listOf("a")))
+ val db=JSONObject().with("homeDecor" to JSONArray(listOf("studio:bookend0","studio:bookend3")))
+ for(name in listOf("","All books","Finished","My collection")){
+ val shelf=db.homeShelf(name,raw,books,260f)
+ assertEquals(if(name.isBlank())listOf("home-0","a","b","home-1") else listOf("home-0","b","a","home-1"),shelf.map{it.key})
+ assertTrue(shelf.first().isStop&&shelf.first().leftSide)
+ assertTrue(shelf.last().isStop&&!shelf.last().leftSide)
+ assertTrue(db.homeShelf(name,raw.take(1),emptyList(),260f).isEmpty())
+ }
+ val changed=db.adjustStop("Finished","home-0",.25f,.19f)
+ assertEquals(.19f,changed.homeAccents().first().hinge,.001f)
+ assertEquals(0f,changed.homeAccents().last().hinge,.001f)
+ assertFalse(changed.has("layouts"))
+ }
 }

@@ -83,7 +83,7 @@ class MainActivity:ComponentActivity(){
  setContent{
  MaterialTheme(colorScheme=readifyColors){
  val bridge=remember{ReadingMotion()}
- CompositionLocalProvider(handlingLocal provides rememberHandling(lib.data.optBoolean("bookSounds",false)),shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){ShelfApp(lib)}
+ CompositionLocalProvider(handlingLocal provides rememberHandling(lib.data.optBoolean("bookSounds",false)),shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){OnlineHost(lib){ShelfApp(lib)}}
  }
  }
  }
@@ -289,7 +289,7 @@ private class CoverPosition {
  LibraryOpening(lib){
  Box{
  var barHeight by remember{mutableStateOf(86.dp)}
- val dynamic=lib.data.optBoolean("dynamicLight",true)
+ val dynamic=lib.data.optBoolean("dynamicLight",false)
  val onShelf by remember(lib){derivedStateOf{lib.tab<=1}}
  val needsLamp=overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
  // Avoid sensor teardown and binder work during rapid navigation.

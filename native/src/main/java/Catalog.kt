@@ -155,7 +155,7 @@ internal suspend fun archiveBinding(id:String,item:JSONObject)=withContext(Dispa
  if(existing!=null)Action("Open in library"){lib.selected=existing.id();route("Details")}
  if(p!=3){
  val n=doc.getLong("number")
- OnlineReading(lib.data,doc.str("title"),if(p==2)"https://www.gutenberg.org/cache/epub/$n/pg$n.txt" else null){manuscript(doc)}
+ OnlineReading(doc.str("title"),doc.str("creator"),doc.str("language"),cover,if(p==2)"https://www.gutenberg.org/cache/epub/$n/pg$n.txt" else null){manuscript(doc)}
  if(existing?.readable()!=true)Action(if(existing==null)"Add to library & download" else "Download for offline reading"){save(true)}
  }
  if(existing==null)Action("Add to library · Details only"){save(false)}
