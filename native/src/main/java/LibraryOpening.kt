@@ -97,6 +97,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  val font=artLocal.current.font
  val audio=handlingLocal.current
  val time=remember{Animatable(0f)}
+ val display=remember{arrayOfNulls<IntroView>(1)}
  val extra=remember{Animatable(0f)}
  val loader=shelfLaunch.current
  val atlas=rememberGraphicsLayer()
@@ -120,7 +121,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  ready=false;fallback=false
  time.snapTo(0f);extra.snapTo(0f)
  try{
- scene=withContext(Dispatchers.Default){OpeningBook(font,resources)}
+ scene=loader?.takeOpening()?.await()?:withContext(Dispatchers.Default){OpeningBook(font,resources)}
  if(withTimeoutOrNull(1800L){snapshotFlow{ready||fallback}.first{it}}==null)fallback=true
  if(fallback)withContext(Dispatchers.Default){scene?.prepareCanvas()}
  var captured=false
@@ -138,6 +139,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  var stage=0
  val gateMs=(WAIT_TIME*INTRO_MS).roundToInt()
  time.animateTo(WAIT_TIME,tween(gateMs,easing=LinearEasing)){
+ display[0]?.seek(value)
  if(stage==0&&value>.19f){stage++;audio.play(R.raw.cover_open,.20f,.93f)}
  if(stage==1&&value>.343f){stage++;audio.play(R.raw.flutter,.18f,.96f)}
  }
@@ -145,7 +147,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  // The last page stays covered until the shelf has a complete atlas.
  var loops=0
  while(!captured && !fallback && loops++<4){
-  extra.animateTo(1f,tween((EXTRA_TURNS*.426f*INTRO_MS).roundToInt(),easing=LinearEasing))
+  extra.animateTo(1f,tween((EXTRA_TURNS*.426f*INTRO_MS).roundToInt(),easing=LinearEasing)){display[0]?.seek(-value)}
   extra.snapTo(0f)
  }
  if(!captured){capture.cancel();fallback=true}
@@ -153,7 +155,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
   val elapsed=WAIT_TIME+(playbackMs.toFloat()/INTRO_MS-WAIT_TIME)*f
   val t=if(f>=1f)1f else sceneTime(elapsed*INTRO_MS/playbackMs)
   ((t-WAIT_TIME)/(1f-WAIT_TIME)).coerceIn(0f,1f)
- }))
+ })){display[0]?.seek(value.coerceAtMost(.917f))}
  finish()
  }catch(e:CancellationException){throw e}catch(e:Exception){finish()}
  }
@@ -177,8 +179,9 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  }
  }
  if(enabled&&layer!=null&&!fallback){
- AndroidView(factory={ctx->IntroView(ctx,layer,{ready=true},{fallback=true})},
- update={it.seek(if(extra.value>0f)-extra.value else time.value.coerceAtMost(.917f))},
+ // Drive the renderer directly from animation frames, without recomposing AndroidView.
+ AndroidView(factory={ctx->IntroView(ctx,layer,{ready=true},{fallback=true}).also{display[0]=it}},
+ onRelease={if(display[0]===it)display[0]=null},onReset=null,
  modifier=Modifier.matchParentSize().graphicsLayer{
   alpha=1-openingStep(time.value,.918f,.985f)
  })

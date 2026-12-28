@@ -63,7 +63,11 @@ internal class RoomMaterials{
     (u+.5f)/edge,(v+.5f)/edge,(sw*scale-1)/edge,(sh*scale-1)/edge)
    if(!repeated){line=max(line,h);x+=w+4}
   }
-  atlas.record(density,LayoutDirection.Ltr,IntSize(edge,edge)){
+  // Crop only unused rows. Preserve every packed pixel and the half-texel inset.
+  val usedHeight=(y+line+2).coerceIn(1,edge)
+  val ratio=edge.toFloat()/usedHeight
+  val packed=pieces.map{it.copy(v=it.v*ratio,dv=it.dv*ratio)}
+  atlas.record(density,LayoutDirection.Ltr,IntSize(edge,usedHeight)){
    for((p,tx,ty) in tiles)withTransform({
     translate(tx.toFloat(),ty.toFloat());scale(scale,scale,Offset.Zero)
     clipRect(0f,0f,p.layer.size.width.toFloat(),p.layer.size.height.toFloat())
@@ -71,7 +75,7 @@ internal class RoomMaterials{
   }
   val result=atlas.toImageBitmap().asAndroidBitmap()
   val texture=withContext(Dispatchers.Default){if(result.config==Bitmap.Config.ARGB_8888)result else result.copy(Bitmap.Config.ARGB_8888,false)}
-  return Cabinet(texture,pieces,wood.second.x/width,wood.second.y/height,panel/width)
+  return Cabinet(texture,packed,wood.second.x/width,wood.second.y/height,panel/width)
  }
 }
 @Composable internal fun Modifier.roomPart(part:Part,angle:()->Float={0f}):Modifier{

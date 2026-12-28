@@ -227,17 +227,22 @@ private class IntroGpu {
   check(glGetError()==GL_NO_ERROR)
   glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL)
   for(i in 0..2)glEnableVertexAttribArray(i)
+  // All strips share this direct buffer. Its address and stride never change.
+  points.position(0);glVertexAttribPointer(0,3,GL_FLOAT,false,32,points)
+  points.position(3);glVertexAttribPointer(1,3,GL_FLOAT,false,32,points)
+  points.position(6);glVertexAttribPointer(2,2,GL_FLOAT,false,32,points)
+  points.clear()
  }
  private var center=0f
  private fun v(x:Float,y:Float,z:Float,nx:Float,ny:Float,nz:Float,u:Float,t:Float){
   points.put(x-center).put(y).put(z).put(nx).put(ny).put(nz).put(u).put(t)
  }
+ private var textureIndex=-1
+ private var materialIndex=-1
  private fun strip(tex:Int,material:Int){
   val count=points.position()/8
-  glBindTexture(GL_TEXTURE_2D,textures[tex]);glUniform1f(kind,material.toFloat())
-  points.position(0);glVertexAttribPointer(0,3,GL_FLOAT,false,32,points)
-  points.position(3);glVertexAttribPointer(1,3,GL_FLOAT,false,32,points)
-  points.position(6);glVertexAttribPointer(2,2,GL_FLOAT,false,32,points)
+  if(textureIndex!=tex){glBindTexture(GL_TEXTURE_2D,textures[tex]);textureIndex=tex}
+  if(materialIndex!=material){glUniform1f(kind,material.toFloat());materialIndex=material}
   glDrawArrays(GL_TRIANGLE_STRIP,0,count);points.clear()
  }
  // World units are page widths. The boards overhang the trimmed paper.
@@ -318,6 +323,8 @@ private class IntroGpu {
   }
   table
  }
+ private val curveCos=FloatArray(33){cos(3.1415927f*(it/32f))}
+ private val bindingWeight=FloatArray(33){openingStep(it/32f,0f,.21f)}
  private fun deform(i:Int,t:Float,arch:Float){
   val mesh=leaves[i]
   val frame=t*240
@@ -329,18 +336,19 @@ private class IntroGpu {
   val lift=sin(t*3.1415927f)
   val corner=OpeningLeaves.corners[i]
   val origin=.002f*(5-i)+.004f*i*t
+  val descent=openingStep(t,.54f,1f)*.146f
+  val curl=.112f*arch*(1-lift)
   for(row in 0..rows){
    val r=row/12f
    var x=0f;var z=origin
    for(j in 0..32){
     val u=j/32f
     val lead=if(i==0)firstLift(t,u,r) else .38f*firstLift(t,u,if(corner>0)r else 1-r)
-    val theta=(3.1415927f*t+lead+(angles[j]+(r-.5f)*corner*twist[j])*openingStep(u,0f,.21f)).coerceIn(0f,3.1415927f)
+    val theta=(3.1415927f*t+lead+(angles[j]+(r-.5f)*corner*twist[j])*bindingWeight[j]).coerceIn(0f,3.1415927f)
     // A landed leaf descends from the sewn fold onto the inside board.
     // Integrating tangent angles retains arc length through the bend.
-    val descent=openingStep(t,.54f,1f)*.146f
     // Air entrained by the departing leaf lifts the exposed corner.
-    val bend=.074f*suction*u*u*(1f+corner*(r-.5f))+lag*2.3f*u*u+.112f*arch*(1-lift)*cos(3.1415927f*u)*(1-2*t)+descent
+    val bend=.074f*suction*u*u*(1f+corner*(r-.5f))+lag*2.3f*u*u+curl*curveCos[j]*(1-2*t)+descent
     val dx=cos(theta+bend);val dz=sin(theta+bend)
     if(j>0){x+=dx/32;z+=dz/32}
     val index=(row*33+j)*6
@@ -539,7 +547,7 @@ private class IntroGpu {
   val t=if(clock<0f)WAIT_TIME else clock
   if(!assembled)book.cabinet?.let{cab->
    val image=cab.atlas
-   glBindTexture(GL_TEXTURE_2D,textures[14])
+   glBindTexture(GL_TEXTURE_2D,textures[14]);textureIndex=14
    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR)
    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)

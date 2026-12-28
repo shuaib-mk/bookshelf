@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -31,6 +32,8 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  private var deadline=0L
  private var pendingWrites=0
  private val shown=CompletableDeferred<Unit>()
+ private var initialBook:Deferred<OpeningBook>?=null
+ fun takeOpening():Deferred<OpeningBook>?=initialBook.also{initialBook=null}
 
  // Main-thread registry only. Decoding and GPU upload happen outside composition.
  private val surfaces=mutableMapOf<Int,Deferred<ImageBitmap>>()
@@ -47,9 +50,19 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  fun available(id:Int)=readyImages[id]
 
  fun begin(lib:Library){
+ // Start the cover decode and typesetting before the first Compose layout.
+ if(lib.introduction)initialBook=scope.async(Dispatchers.Default){
+  OpeningBook(art.font,art.context.resources)
+ }
+ scope.launch{
+  snapshotFlow{lib.introduction}.first{!it}
+  initialBook=null
+  shown.complete(Unit)
+ }
  scope.launch{
   if(lib.tab in 0..1)getImage(R.drawable.walnut)
   shown.await()
+  snapshotFlow{ready}.first{it}
   for(id in listOf(R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
    if(id !in readyImages){yield();getImage(id)}
   }
@@ -96,8 +109,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  first=false
  waiting.clear()
  warm.clear()
- shown.complete(Unit)
- scope.launch(writes){if(pendingWrites==0)trim()}
+ scope.launch(writes){shown.await();if(pendingWrites==0)trim()}
  return true
  }
  })
@@ -121,6 +133,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  if(saved==null&&first)scope.launch(writes){
  pendingWrites++
  shown.await()
+ snapshotFlow{ready}.first{it}
  runCatching{
  folder.mkdirs()
  val tmp=File.createTempFile("new",null,folder)
