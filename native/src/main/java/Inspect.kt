@@ -164,11 +164,6 @@ import kotlin.math.*
  c.restore()
  }
  if(!directRead){
- var deleting by remember(b.id()){mutableStateOf(false)}
- if(deleting)ShelfDialog(onDismissRequest={deleting=false},text={Text("Delete this book, notes and logs?")},
- dismissButton={DialogAction({deleting=false}){Text("Cancel")}},
- confirmButton={DialogAction({deleting=false;panel("Delete book")}){Text("Delete")}})
- if(draft==null)TextButton({deleting=true},Modifier.statusBarsPadding().align(Alignment.TopEnd).padding(end=66.dp).graphicsLayer{alpha=progress.value*(1-bridge.flatten)},enabled=progress.value>.98f){Text("Delete book",color=Color(0xffffaaa0))}
  Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end=14.dp).graphicsLayer{alpha=progress.value*(1-bridge.flatten)}){
  var options by remember{mutableStateOf(false)}
  if(draft!=null)TextButton({draft=null}){Text("Cancel",color=Color.White)}
