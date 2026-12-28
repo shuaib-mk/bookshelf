@@ -444,7 +444,7 @@ private class CoverPosition {
  if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge)
  val underReader=remember{derivedStateOf{bridge.open>=1f}}
  if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
- Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
+ Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){when(it){"Remove"->hideBook();"Delete book"->{active=false;opening=false;lib.remove(b)};else->overlay=it}}
  }
  }
  UpdateNotice(overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide)

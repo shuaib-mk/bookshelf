@@ -80,8 +80,9 @@ internal fun archiveFiles(item:JSONObject):List<String>{
  !name.startsWith("__")&&it.optLong("size",1) in 1..maxText.toLong()
  }?.sortedByDescending{it.optLong("size",1)}?.map{it.str("name")}?.distinct().orEmpty()
 }
-internal fun decodeArchive(bytes:ByteArray):ArchiveProse{
- val text=String(bytes,Charsets.UTF_8).trim()
+internal fun decodeArchive(bytes:ByteArray)=decodeArchive(String(bytes,Charsets.UTF_8))
+internal fun decodeArchive(raw:String):ArchiveProse{
+ val text=raw.trim()
  if(text.isBlank()||text.startsWith("<!doctype",true)||text.startsWith("<html",true)||'\u0000' in text)throw ArchiveProblem("This file did not contain readable text.")
  return archiveProse(text).also{if(it.body.isBlank())throw ArchiveProblem("No readable text found in this file.")}
 }
@@ -307,8 +308,11 @@ private data class Lookup(val query:String,val openOnly:Boolean,val page:Int,val
  file!=null->"Downloadable text · Scanned text may contain errors."
  else->"No supported public text file. You can save the catalog entry."
  })
- if(!restricted&&existing?.readable()!=true&&file!=null)Button({save(true)}){Text("Download for offline reading")}
- if(existing==null)Action("Save catalog entry"){save(false)}
+ if(!restricted&&file!=null){
+ OnlineReading(lib.data,title,"https://archive.org/download/$id/"+encode(file))
+ if(existing?.readable()!=true)Action(if(existing==null)"Add to library & download" else "Download for offline reading"){save(true)}
+ }
+ if(existing==null)Action("Add to library · Details only"){save(false)}
  else Action("View in library"){lib.selected=existing.id();route("Details")}
  }
  val description=remember(info){android.text.Html.fromHtml(info.label("description").take(3500),0).toString().trim()}

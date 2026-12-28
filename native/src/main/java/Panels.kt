@@ -295,6 +295,7 @@ import androidx.core.content.FileProvider
  TextButton({route("Log pages")}){Text("Log pages")}
  TextButton({route("Note")}){Text("Note")}
  }
+ TextButton({confirm="Delete this book, notes and logs?"}){Text("Delete book",color=Color(0xffffaaa0))}
  Progress(lib,b,exit)
  if(b.str("description").isNotBlank())Disclosure("About this book"){Text(b.str("description"))}
  Disclosure("Edit book & photos"){
@@ -306,7 +307,7 @@ import androidx.core.content.FileProvider
  if(editingText)BookTextEditor(lib,b){editingText=false}
  }
  if(b.readable()&&!b.linked())Action("Replace reading text"){route("Replace text")}
- TextButton({confirm="Delete this book, notes and logs?"}){Text("Delete book")}
+
  }
  ArtworkExport(b)
  if(b.str("archiveKey").isNotBlank()||b.optInt("archiveId")>0)Disclosure("Edition & source"){

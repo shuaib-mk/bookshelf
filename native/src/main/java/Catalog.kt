@@ -149,12 +149,16 @@ internal suspend fun archiveBinding(id:String,item:JSONObject)=withContext(Dispa
  cover?.let{Image(it.asImageBitmap(),null,Modifier.height(180.dp).align(Alignment.CenterHorizontally))}
  Title(doc.str("title"),23)
  Hint(doc.str("creator"))
- if(p>=4)Hint("Saves the selected Wikisource page. Chapters may be separate pages.")
- if(p==3)Hint("Save this catalog record or check linked Internet Archive editions for downloadable text.")
+ if(p>=4)Hint("Opens the selected Wikisource page. Chapters may be separate pages.")
+ if(p==3)Hint("Save this catalog record or check linked Internet Archive editions to read online or download.")
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth()) else {
  if(existing!=null)Action("Open in library"){lib.selected=existing.id();route("Details")}
- if(p!=3&&existing?.readable()!=true)Button({save(true)}){Text(if(p==2)"Download for offline reading" else "Download page")}
- if(existing==null)Action("Save catalog entry"){save(false)}
+ if(p!=3){
+ val n=doc.getLong("number")
+ OnlineReading(lib.data,doc.str("title"),if(p==2)"https://www.gutenberg.org/cache/epub/$n/pg$n.txt" else null){manuscript(doc)}
+ if(existing?.readable()!=true)Action(if(existing==null)"Add to library & download" else "Download for offline reading"){save(true)}
+ }
+ if(existing==null)Action("Add to library · Details only"){save(false)}
  if(error.isNotBlank())Hint(error)
  val ids=remember(doc){doc.optJSONArray("editions")?.strings().orEmpty()}
  var limit by remember{mutableIntStateOf(6)}
