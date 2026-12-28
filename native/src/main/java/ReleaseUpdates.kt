@@ -1,0 +1,187 @@
+package app.q04ti.shelf.compose
+
+import android.app.*
+import android.app.job.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.os.Build
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import java.io.File
+import java.io.IOException
+import java.net.URL
+import java.security.MessageDigest
+import javax.net.ssl.HttpsURLConnection
+
+private const val repository="shuaib-mk/bookshelf"
+private const val updateChannel="readify-releases"
+private const val jobId=45609
+private const val interval=12*60*60*1000L
+private val versionPattern=Regex("""[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}""")
+internal data class ReleaseApk(val version:String,val bytes:Long,val digest:String){
+ val url get()="https://github.com/$repository/releases/download/readify-v$version/Readify-$version.apk"
+}
+internal fun newerVersion(a:String,b:String):Boolean{
+ if(!versionPattern.matches(a)||!versionPattern.matches(b))return false
+ val x=a.split('.');val y=b.split('.')
+ for(i in 0..2)if(x[i].toInt()!=y[i].toInt())return x[i].toInt()>y[i].toInt()
+ return false
+}
+internal fun releaseFor(list:JSONArray,current:String):ReleaseApk?{
+ var best:ReleaseApk?=null
+ for(i in 0 until list.length()){
+  val r=list.optJSONObject(i)?:continue
+  val tag=r.optString("tag_name")
+  if(!tag.startsWith("readify-v")||r.optBoolean("draft",true)||r.optBoolean("prerelease",true))continue
+  val v=tag.removePrefix("readify-v")
+  if(!newerVersion(v,best?.version?:current))continue
+  val files=r.optJSONArray("assets")?:continue
+  for(j in 0 until files.length()){
+   val f=files.optJSONObject(j)?:continue
+   if(f.optString("name")!="Readify-$v.apk"||f.optString("state")!="uploaded")continue
+   val size=f.optLong("size")
+   val hash=f.optString("digest")
+   if(size !in 1L..300_000_000L||!hash.matches(Regex("sha256:[a-f0-9]{64}")))continue
+   val candidate=ReleaseApk(v,size,hash.substring(7))
+   if(f.optString("browser_download_url")==candidate.url)best=candidate
+  }
+ }
+ return best
+}
+internal class PrivateFeed:IOException()
+private fun connection(url:String):HttpsURLConnection{
+ var target=URL(url)
+ repeat(5){
+  val host=target.host
+  require(target.protocol=="https" && target.userInfo==null && (target.port==-1||target.port==443) &&
+    (host=="api.github.com"||host=="github.com"||host.endsWith(".githubusercontent.com")))
+  val c=target.openConnection() as HttpsURLConnection
+  try{
+   c.connectTimeout=10000;c.readTimeout=20000;c.useCaches=false;c.instanceFollowRedirects=false
+   c.setRequestProperty("User-Agent","Readify-Android")
+   when(val code=c.responseCode){
+    200->return c
+    301,302,303,307,308->target=URL(target,c.getHeaderField("Location")?:throw IOException())
+    404->throw PrivateFeed()
+    else->throw IOException("HTTP $code")
+   }
+  }catch(e:Exception){c.disconnect();throw e}
+  c.disconnect()
+ }
+ throw IOException()
+}
+internal fun Context.updatePrefs()=getSharedPreferences("release_checks",Context.MODE_PRIVATE)
+internal fun Context.currentRelease()=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+internal fun Context.updatesAllowed()=updatePrefs().getBoolean("enabled",true) &&
+ packageManager.getInstallerPackageName(packageName)!="com.android.vending"
+internal object ReadifyUpdates{
+ private val lock=Mutex()
+ private val work=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+ fun schedule(context:Context){
+  val ctx=context.applicationContext
+  work.launch{
+   val installed=ctx.currentRelease()
+   File(ctx.cacheDir,"updates").listFiles()?.forEach{ f ->
+    if(System.currentTimeMillis()-f.lastModified()>86400000L ||
+      (f.extension=="apk"&&!newerVersion(f.nameWithoutExtension.removePrefix("Readify-"),installed)))f.delete()
+   }
+   val jobs=ctx.getSystemService(JobScheduler::class.java)
+   if(!ctx.updatesAllowed()){
+    jobs.cancel(jobId)
+    ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
+    return@launch
+   }
+   if(jobs.getPendingJob(jobId)==null)runCatching{
+    jobs.schedule(JobInfo.Builder(jobId,ComponentName(ctx,ReleaseJob::class.java))
+     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(interval).build())
+   }
+   delay(6000)
+   runCatching{checkFeed(ctx,false)}
+  }
+ }
+ suspend fun checkFeed(ctx:Context,manual:Boolean):ReleaseApk?=withContext(Dispatchers.IO){
+  lock.withLock{
+   val prefs=ctx.updatePrefs()
+   val now=System.currentTimeMillis()
+   if(!manual && (!ctx.updatesAllowed()||now-prefs.getLong("checked",0L) in 0L until 6*3600000L))return@withLock null
+   val releases=try{
+    val c=connection("https://api.github.com/repos/$repository/releases?per_page=30")
+    try{JSONArray(c.inputStream.bufferedReader().use{it.readText()})}finally{c.disconnect()}
+   }catch(e:PrivateFeed){
+    prefs.edit().putLong("checked",now).remove("available").apply()
+    ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
+    throw e
+   }
+   ensureActive()
+   val apk=releaseFor(releases,ctx.currentRelease())
+   prefs.edit().putLong("checked",now).putString("available",apk?.version).apply()
+   if(apk==null)ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
+   else if(!manual&&ctx.updatesAllowed()&&prefs.getString("notified","")!=apk.version&&notify(ctx,apk))
+    prefs.edit().putString("notified",apk.version).apply()
+   apk
+  }
+ }
+ private fun notify(ctx:Context,apk:ReleaseApk):Boolean{
+  val manager=ctx.getSystemService(NotificationManager::class.java)
+  manager.createNotificationChannel(NotificationChannel(updateChannel,"App updates",NotificationManager.IMPORTANCE_DEFAULT))
+  if(!manager.areNotificationsEnabled()||manager.getNotificationChannel(updateChannel).importance==NotificationManager.IMPORTANCE_NONE)return false
+  if(Build.VERSION.SDK_INT>=33&&ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false
+  val pending=PendingIntent.getActivity(ctx,jobId,Intent(ctx,UpdateActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  manager.notify(jobId,Notification.Builder(ctx,updateChannel).setSmallIcon(android.R.drawable.stat_sys_download_done)
+   .setContentTitle("Readify ${apk.version} is available").setContentText("Tap to review and download the signed update.")
+   .setContentIntent(pending).setAutoCancel(true).build())
+  return true
+ }
+}
+class ReleaseJob:JobService(){
+ private var task:Job?=null
+ override fun onStartJob(params:JobParameters):Boolean{
+  task=CoroutineScope(Dispatchers.Main).launch{
+   try{ReadifyUpdates.checkFeed(applicationContext,false)}catch(e:CancellationException){throw e}catch(_:Exception){}
+   jobFinished(params,false)
+  }
+  return true
+ }
+ override fun onStopJob(params:JobParameters):Boolean{task?.cancel();return false}
+}
+
+internal fun verifyArchive(ctx:Context,file:File,release:ReleaseApk){
+ val pm=ctx.packageManager
+ val installed=pm.getPackageInfo(ctx.packageName,PackageManager.GET_SIGNING_CERTIFICATES)
+ val apk=pm.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES)?:throw SecurityException()
+ val expected=installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
+ if(file.length()!=release.bytes||apk.packageName!=ctx.packageName||apk.versionName!=release.version||
+  apk.longVersionCode<=installed.longVersionCode||expected.isEmpty()||expected!=apk.signingInfo?.apkContentsSigners?.toSet())throw SecurityException()
+}
+internal suspend fun fetchUpdate(ctx:Context,apk:ReleaseApk,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
+ val folder=File(ctx.cacheDir,"updates").apply{mkdirs()}
+ val file=File(folder,"Readify-${apk.version}.apk")
+ val temp=File.createTempFile("release",".part",folder)
+ try{
+  val hash=MessageDigest.getInstance("SHA-256")
+  val c=connection(apk.url)
+  var count=0L
+  var percent=-1
+  try{
+   c.inputStream.use{input->temp.outputStream().buffered().use{out->
+    val buf=ByteArray(65536)
+    while(true){
+     ensureActive()
+     val n=input.read(buf)
+     if(n<0)break
+     count+=n
+     if(count>apk.bytes)throw SecurityException()
+     hash.update(buf,0,n);out.write(buf,0,n)
+     val next=(100*count/apk.bytes).toInt()
+     if(next!=percent){percent=next;progress(next)}
+    }
+   }}
+  }finally{c.disconnect()}
+  if(count!=apk.bytes||hash.digest().joinToString(""){"%02x".format(it)}!=apk.digest)throw SecurityException()
+  if(!temp.renameTo(file))throw IOException()
+  try{verifyArchive(ctx,file,apk)}catch(e:Exception){file.delete();throw e}
+  file
+ }finally{temp.delete()}
+}

@@ -166,6 +166,8 @@ import androidx.core.content.FileProvider
  when(name){
  "Settings"->{
  PrivacyPanel(lib)
+ val updatesContext=LocalContext.current
+ TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
  TextButton({lib.tab=1;lib.introduction=true;route("")}){Text("Replay opening")}
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f).padding(end=12.dp)){

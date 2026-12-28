@@ -79,14 +79,16 @@ class MainActivity:ComponentActivity(){
  val art=BookArt(this)
  val firstShelf=FirstShelf(window.decorView,lifecycleScope,art)
  firstShelf.begin(lib)
+ ReadifyUpdates.schedule(this)
  setContent{
- MaterialTheme(colorScheme=darkColorScheme(onSurface=Color(0xffeeeeee),onBackground=Color(0xffeeeeee),primary=Color.White,onPrimary=bg,background=bg,surface=card,surfaceContainer=card)){
+ MaterialTheme(colorScheme=readifyColors){
  val bridge=remember{ReadingMotion()}
  CompositionLocalProvider(handlingLocal provides rememberHandling(lib.data.optBoolean("bookSounds",false)),shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){ShelfApp(lib)}
  }
  }
  }
 }
+internal val readifyColors=darkColorScheme(onSurface=Color(0xffeeeeee),onBackground=Color(0xffeeeeee),primary=Color.White,onPrimary=bg,background=bg,surface=card,surfaceContainer=card)
 @Composable fun Title(s:String,n:Int=28,mod:Modifier=Modifier){Text(s,mod,fontFamily=serif,fontSize=n.sp,lineHeight=(n+5).sp)}
 @Composable fun Hint(s:String){Text(s,color=muted,fontSize=14.sp)}
 @Composable fun Action(label:String,click:()->Unit){
@@ -445,6 +447,7 @@ private class CoverPosition {
  Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
  }
  }
+ UpdateNotice(snack,overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide)
  SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight))
  val ms=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val sheetMs=ms

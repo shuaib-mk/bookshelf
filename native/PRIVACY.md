@@ -23,3 +23,7 @@ Use book details to delete a book, or Settings to export your library, clear cac
 ## Contact
 
 For questions, use the developer contact listed on Readify’s Google Play page once published. Do not post private reading data or account credentials in public reports.
+
+### GitHub updates
+
+Sideloaded Readify periodically checks public releases on GitHub (shuaib-mk/bookshelf). GitHub receives standard network information including your IP address. No library data or credentials are sent. Disable automatic checks in Settings under App updates. Opening that screen checks manually. Downloads start only on request. Cached installers are cleared on startup after installation or after 24 hours. Android controls installation and notification permissions.

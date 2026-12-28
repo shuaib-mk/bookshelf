@@ -1,0 +1,34 @@
+package app.q04ti.shelf.compose
+
+import org.json.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class ReleaseUpdateTest {
+ private fun release(v:String="0.4.10"):JSONObject{
+  val apk=ReleaseApk(v,3456L,"a".repeat(64))
+  val asset=JSONObject().put("name","Readify-$v.apk").put("size",apk.bytes)
+   .put("state","uploaded").put("digest","sha256:"+apk.digest).put("browser_download_url",apk.url)
+  return JSONObject().put("tag_name","readify-v$v").put("draft",false)
+   .put("prerelease",false).put("assets",JSONArray().put(asset))
+ }
+ @Test fun selectsNewestStable(){
+  val all=JSONArray().put(release("0.4.8")).put(release()).put(release("0.4.9"))
+   .put(release("1.0.0").put("prerelease",true)).put(release("2.0.0").put("draft",true))
+  assertEquals("0.4.10",releaseFor(all,"0.4.9")?.version)
+  assertNull(releaseFor(all,"0.4.10"))
+  assertNull(releaseFor(all,"1.1.0"))
+ }
+ @Test fun rejectsUnsafeAssets(){
+  for((k,value) in listOf("name" to "Readify-Lite.apk","digest" to "sha256:bad","size" to 0,
+    "size" to 400000000,"browser_download_url" to "https://example.org/file","state" to "open")){
+   val r=release()
+   r.getJSONArray("assets").getJSONObject(0).put(k,value)
+   assertNull(releaseFor(JSONArray().put(r),"0.4.9"))
+  }
+ }
+ @Test fun rejectsOtherChannels(){
+  for(tag in listOf("readify-lite-v0.4.10","readify-v0.4.10-beta","readify-v../evil","readify-v999999999999.0.1"))
+   assertNull(releaseFor(JSONArray().put(release().put("tag_name",tag)),"0.4.9"))
+ }
+}
