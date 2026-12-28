@@ -76,7 +76,20 @@ internal fun Context.updatePrefs()=getSharedPreferences("release_checks",Context
 internal fun Context.currentRelease()=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
 internal fun Context.updatesAllowed()=updatePrefs().getBoolean("enabled",true) &&
  packageManager.getInstallerPackageName(packageName)!="com.android.vending"
+internal fun promptDue(version:String,installed:String,ignored:String,deferred:String,until:Long,now:Long)=
+ newerVersion(version,installed)&&version!=ignored&&(version!=deferred||now>=until)
+
+private fun SharedPreferences.mutedRelease(version:String,now:Long)=
+ getString("ignored","")==version||(getString("deferred","")==version&&now<getLong("until",0))
+
 internal object ReadifyUpdates{
+ fun respond(ctx:Context,version:String,ignore:Boolean){
+  val edit=ctx.updatePrefs().edit()
+  if(ignore)edit.putString("ignored",version)
+  else edit.putString("deferred",version).putLong("until",System.currentTimeMillis()+86400000L)
+  edit.apply()
+  ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
+ }
  private val lock=Mutex()
  private val work=CoroutineScope(SupervisorJob()+Dispatchers.IO)
  fun schedule(context:Context){
@@ -117,7 +130,7 @@ internal object ReadifyUpdates{
    ensureActive()
    val apk=releaseFor(releases,ctx.currentRelease())
    prefs.edit().putLong("checked",now).putString("available",apk?.version).apply()
-   if(apk==null)ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
+   if(apk==null||prefs.mutedRelease(apk.version,now))ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
    else if(!manual&&ctx.updatesAllowed()&&prefs.getString("notified","")!=apk.version&&notify(ctx,apk))
     prefs.edit().putString("notified",apk.version).apply()
    apk

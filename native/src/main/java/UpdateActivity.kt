@@ -20,23 +20,52 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import java.io.File
 
-@Composable internal fun UpdateNotice(snack:SnackbarHostState,ready:Boolean){
+@Composable internal fun UpdateNotice(ready:Boolean){
  val ctx=LocalContext.current
  val prefs=remember{ctx.updatePrefs()}
+ val lifecycle=(LocalActivity.current as ComponentActivity).lifecycle
+ val installed=remember{ctx.currentRelease()}
  var version by remember{mutableStateOf("")}
- DisposableEffect(prefs){
-  val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,_->
-   version=if(prefs.getBoolean("enabled",true))prefs.getString("available","").orEmpty() else ""
+ DisposableEffect(prefs,lifecycle){
+  fun refresh(){
+   version=if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)&&ctx.updatesAllowed())
+    prefs.getString("available","").orEmpty() else ""
   }
+  val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,_->refresh()}
+  val observer=androidx.lifecycle.LifecycleEventObserver{_,_->refresh()}
+  lifecycle.addObserver(observer)
   prefs.registerOnSharedPreferenceChangeListener(listener)
-  listener.onSharedPreferenceChanged(prefs,"available")
-  onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+  refresh()
+  onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener);lifecycle.removeObserver(observer)}
  }
- LaunchedEffect(version,ready){
-  if(ready&&version.isNotEmpty()&&newerVersion(version,ctx.currentRelease())&&prefs.getString("banner","")!=version){
-   val choice=snack.showSnackbar("Readify $version is available","Update",duration=SnackbarDuration.Long)
-   prefs.edit().putString("banner",version).apply()
-   if(choice==SnackbarResult.ActionPerformed)ctx.startActivity(Intent(ctx,UpdateActivity::class.java))
+ if(!ready||version.isEmpty())return
+ val target=version
+ val until=prefs.getLong("until",0)
+ var now by remember(target,until){mutableLongStateOf(System.currentTimeMillis())}
+ LaunchedEffect(target,until){
+  if(until>now){delay(until-System.currentTimeMillis());now=System.currentTimeMillis()}
+ }
+ if(!promptDue(target,installed,prefs.getString("ignored","").orEmpty(),
+  prefs.getString("deferred","").orEmpty(),until,now))return
+ fun dismiss(ignore:Boolean=false){
+  version=""
+  ReadifyUpdates.respond(ctx,target,ignore)
+ }
+ androidx.compose.ui.window.Dialog(onDismissRequest={dismiss()}){
+  Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(24.dp),color=card){
+   Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)){
+    Title("Update available",24)
+    Spacer(Modifier.height(10.dp))
+    Text("Readify $target is ready to download.")
+    Spacer(Modifier.height(20.dp))
+    Button({
+     dismiss()
+     ctx.startActivity(Intent(ctx,UpdateActivity::class.java).putExtra("downloadVersion",target))
+    },Modifier.fillMaxWidth()){Text("Download now")}
+    TextButton({dismiss()},Modifier.fillMaxWidth()){Text("Remind me later")}
+    TextButton({dismiss(true)},Modifier.fillMaxWidth()){Text("Never show again",color=muted)}
+    Hint("Reminders pause for 24 hours. Never show again skips only this version.")
+   }
   }
  }
 }
@@ -80,13 +109,29 @@ class UpdateActivity:ComponentActivity(){
    else try{sources.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}
    catch(_:Exception){message="Installation is restricted on this device."}
   }
+  fun startDownload(apk:ReleaseApk){
+   if(download?.isActive!=true)download=scope.launch{
+    progress=0
+    try{
+     file=fetchUpdate(applicationContext,apk){progress=it}
+     message="Verified Readify ${apk.version}. Android will ask you to approve installation."
+     requestInstall()
+    }catch(e:CancellationException){throw e}
+    catch(_:SecurityException){message="Verification failed. The update was blocked."}
+    catch(_:Exception){message="Download failed. Check your connection and available storage."}
+    finally{progress=-1}
+   }
+  }
   LaunchedEffect(attempts){
+   val requested=intent.getStringExtra("downloadVersion")
+   intent.removeExtra("downloadVersion")
    if(play)return@LaunchedEffect
    checking=true;release=null;file=null;message="Checking GitHub…"
    try{
     val apk=ReadifyUpdates.checkFeed(applicationContext,true)
     release=apk
     message=if(apk==null)"No newer Standard release found." else "Readify ${apk.version} is available · ${(apk.bytes+999999)/1000000} MB"
+    if(apk!=null&&requested==apk.version)startDownload(apk)
    }catch(e:CancellationException){throw e}
    catch(_:PrivateFeed){message="No public release feed yet. Checks will work when the repository is public."}
    catch(_:Exception){message="Could not reach GitHub. Check your connection or try again later."}
@@ -109,17 +154,7 @@ class UpdateActivity:ComponentActivity(){
     release?.let{apk->
      Action(if(file==null)"Download update" else "Install update"){
       if(file!=null)requestInstall()
-      else if(download?.isActive!=true)download=scope.launch{
-       progress=0
-       try{
-        file=fetchUpdate(applicationContext,apk){progress=it}
-        message="Verified Readify ${apk.version}. Android will ask you to approve installation."
-        requestInstall()
-       }catch(e:CancellationException){throw e}
-       catch(_:SecurityException){message="Verification failed. The update was blocked."}
-       catch(_:Exception){message="Download failed. Check your connection and available storage."}
-       finally{progress=-1}
-      }
+      else startDownload(apk)
      }
     }
     TextButton({attempts++}){Text("Check again")}

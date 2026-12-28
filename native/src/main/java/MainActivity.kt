@@ -447,7 +447,7 @@ private class CoverPosition {
  Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
  }
  }
- UpdateNotice(snack,overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide)
+ UpdateNotice(overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide)
  SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight))
  val ms=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val sheetMs=ms
