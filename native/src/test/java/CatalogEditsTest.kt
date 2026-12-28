@@ -90,4 +90,18 @@ class CatalogEditsTest {
  assertEquals(obj,changed[changed.indexOf(raw.last())-1])
  assertEquals(3,saved.placeAccents("",raw.dropLast(1)).count{it.ids.isEmpty()})
  }
+
+ @Test fun visualHomeEditorKeepsLibraryUntouched(){
+ val raw=listOf("a","b","c").map{Slot(it,listOf(it))}
+ val jade=Slot("home-new",decor="studio:jade",size=104)
+ val items=listOf(raw[2],jade,raw[0],raw[1])
+ val lib=JSONObject().with("layouts" to JSONObject().with("All books" to "unchanged"))
+ val saved=JSONObject(lib.editHome("All books",items,true).toString())
+ assertEquals(items,saved.homeShelf("All books",raw,emptyList(),300f))
+ assertEquals(raw,saved.homeShelf("Other",raw,emptyList(),300f).filter{it.ids.isNotEmpty()})
+ val removed=saved.editHome("All books",items-jade)
+ assertTrue(removed.homeAccents().isEmpty())
+ assertEquals(items-jade,removed.homeShelf("All books",raw,emptyList(),300f))
+ assertEquals("unchanged",removed.getJSONObject("layouts").getString("All books"))
+ }
 }

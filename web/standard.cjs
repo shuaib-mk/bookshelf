@@ -1,4 +1,10 @@
 module.exports=(patch,read)=>{
+ patch("function render() {","function render() { if(tab===0&&editing)return paintHome();");
+ patch("function choose(key, source) {","function choose(key, source) { if(tab===0&&editing){selected=selected.includes(key)?[]:[key];return paintHome()}");
+ patch("const items = layout().items;", "const items = tab===0?homeDraft:layout().items;");
+ patch("let a = layout().items,", "let a = tab===0?homeDraft:layout().items,");
+ patch("showShelf();\n  document.querySelectorAll(","tab===0?paintHome():showShelf();\n  document.querySelectorAll(");
+ patch('if (e.type === "pointercancel") layout().items = held.original;', 'if(tab===0){held.clone.remove();if(e.type==="pointercancel"){homeDraft=held.original;paintHome()}else{selected=[held.key];persistHome(homeDraft.some(x=>x.key===held.key&&x.ids))}held=null;return}if (e.type === "pointercancel") layout().items = held.original;');
  patch('<div class="panorama"><h1>Reading room</h1></div>', '<h1>Reading</h1>');
  patch("upgradeLibrary(db,bundledCatalog);",read("starter.js")+"\nupgradeLibrary(db,bundledCatalog);");
  patch("function webRoom(){",["standard.js","sources.js","documents.js","opening.js","living.js"].map(read).join("\n")+"\nfunction webRoom(){");

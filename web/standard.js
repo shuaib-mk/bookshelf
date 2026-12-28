@@ -18,7 +18,13 @@ function accentList(){
 }
 let homeBooksOnly=[];
 function homeSlots(list){
+ if(editing)return homeDraft;
  homeBooksOnly=units(list).filter(x=>!x.d);
+ const order=db.homeBookOrder?.[db.chosen||""];
+ if(Array.isArray(order)){
+  const rank=new Map(order.map((key,i)=>[key,i]));
+  homeBooksOnly.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
+ }
  return homeBooksOnly.length?placeHome(accentList()):[];
 }
 function placeHome(pieces){
@@ -50,47 +56,46 @@ function rememberHome(order){
  }
  db.homePositions={...db.homePositions,[db.chosen||""]:positions};
 }
-function homeEdit(left=true){
- const pieces=accentList();
- pop("Home decor",'<p>Choose a starting side. Move items between books for this Home view.</p><div class=row><button id=chooseLeft>Left</button><button id=chooseRight>Right</button></div><div id=placed></div><div class=studio></div><button class=wide onclick="modal.close()">Done</button>');
- function commit(){db.homeDecor=pieces;save();render();homeEdit(left)}
- for(const side of [true,false]){
-  const btn=$(side?"#chooseLeft":"#chooseRight");btn.classList.toggle("primary",side===left);btn.onclick=()=>homeEdit(side);
- }
- const order=placeHome(pieces);
- const label=x=>x.d?x.d+" #"+(pieces.indexOf(x)+1):find(x.ids[0])?.title||"Book";
- for(const o of order.filter(x=>x.d)){
-  const row=document.createElement("div");row.className="row";
-  row.innerHTML='<img width=32 height=42 style="object-fit:contain" src="'+studioURL(o.d)+'"><span class=grow></span><button>Move</button><button>Remove</button>';
-  const after=order[order.indexOf(o)+1];
-  row.children[1].textContent=label(o);
-  row.children[2].onclick=()=>{
-   const rest=order.filter(x=>x!==o);
-   pop("Move "+esc(label(o)),"<div id=positions></div><button class=wide id=cancelMove>Cancel</button>");
-   $("#cancelMove").onclick=()=>homeEdit(left);
-   for(let i=0;i<=rest.length;i++){
-    const button=document.createElement("button");button.className="wide";
-    button.textContent=rest[i]?"Before "+label(rest[i]):"At the end";
-    button.onclick=()=>{rest.splice(i,0,o);rememberHome(rest);commit()};
-    $("#positions").append(button);
-   }
-  };
-  row.lastChild.onclick=()=>{pieces.splice(pieces.indexOf(o),1);rememberHome(order.filter(x=>x!==o));commit()};
-  $("#placed").append(row);
-  const info=document.createElement("small");info.textContent=after?"Before "+label(after):"At the end";$("#placed").append(info);
-  if(stopNames.includes(o.d)){
-   const flip=document.createElement("button");flip.textContent="Flip bookend";
-   flip.onclick=()=>{o.leftSide=!o.leftSide;rememberHome(order);commit()};$("#placed").append(flip);
-  }
- }
+let homeDraft=[];
+function homeEdit(){
+ homeDraft=placeHome(accentList()).map(x=>({...x}));
+ editing=true;selected=[];paintHome();scrollTo(0,0);
+}
+function paintHome(){
+ const picked=homeDraft.find(x=>selected.includes(x.key));
+ main.innerHTML='<div class=row><h1>Home shelf</h1><button onclick="go(0)">Done</button></div><p>Drag to rearrange. Tap a book to add decor beside it.</p>'+shelf([])+
+ '<aside id=homeTools><button onclick="homeTray()">Decor</button>'+
+ (picked?.d?'<button onclick="changeAccent(0)">Size</button>'+(stopNames.includes(picked.d)?'<button onclick="changeAccent(1)">Flip</button>':'')+'<button onclick="changeAccent(2)">Remove</button>':'')+'</aside>';
+ scheduleShelf();
+}
+function persistHome(moved){
+ db.homeDecor=homeDraft.filter(x=>x.d);
+ homeBooksOnly=homeDraft.filter(x=>x.ids);
+ if(moved)db.homeBookOrder={...db.homeBookOrder,[db.chosen||""]:homeBooksOnly.map(x=>x.key)};
+ rememberHome(homeDraft);save();paintHome();
+}
+function changeAccent(mode){
+ const x=homeDraft.find(x=>selected.includes(x.key));if(!x?.d)return;
+ if(mode===0)x.size=x.size>=124?44:Math.min(124,x.size+20);
+ if(mode===1)x.leftSide=!x.leftSide;
+ if(mode===2){homeDraft.splice(homeDraft.indexOf(x),1);selected=[]}
+ persistHome(false);
+}
+function homeTray(){
+ pop("Studio",'<div class=studio></div>');
  for(const d of studio){
   const btn=document.createElement("button");
   btn.innerHTML='<img src="'+studioURL(d)+'">'+d+(stopNames.includes(d)?" stop":"");
-  btn.onclick=()=>{pieces.push({key:"home-"+uid(),d,size:decorSize(d),leftSide:left});commit()};
+  btn.onclick=()=>{
+   const x={key:"home-"+uid(),d,size:decorSize(d),leftSide:false};
+   const i=homeDraft.findIndex(item=>selected.includes(item.key));
+   homeDraft.splice(i<0?homeDraft.findIndex(item=>item.ids)+1:i+1,0,x);
+   selected=[x.key];modal.close();persistHome(false);
+   main.querySelector(".selected")?.scrollIntoView({block:"nearest"});
+  };
   modal.querySelector(".studio").append(btn);
  }
 }
-function openAccent(node,key){const item=accentList().find(x=>x.key===key);if(item)inspectAccent(node,item)}
 function reserveDecor(list,item){
  const next=list[list.indexOf(item)+1];
  if(!item.d&&next?.d&&!next.leftSide)return next.size+4;

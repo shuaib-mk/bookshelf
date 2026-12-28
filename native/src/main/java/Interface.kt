@@ -182,7 +182,8 @@ internal fun queueShelf(slots:List<Slot>,books:List<JSONObject>,available:Float,
 internal fun JSONObject.homeShelf(name:String,raw:List<Slot>,books:List<JSONObject>,width:Float):List<Slot>{
  val items=if(name.isBlank())queueShelf(raw,books,width) else raw.filter{it.ids.isNotEmpty()}
  if(items.isEmpty())return emptyList()
- return placeAccents(name,items)
+ val order=optJSONObject("homeBookOrder")?.optJSONArray(name)?.strings()?.withIndex()?.associate{it.value to it.index}
+ return placeAccents(name,if(order==null)items else items.sortedBy{order[it.key]?:Int.MAX_VALUE})
 }
 
 // Positions are Home-only gaps in the visible book sequence. Anchor to a book
@@ -229,7 +230,7 @@ internal fun JSONObject.homeAccents():List<Slot> {
  val obj=studioByCode[record?.str("d")?:codes.optString(i)]?:return@mapNotNull null
  val key=record?.str("key")?.takeIf{it.startsWith("home-")}?:"home-$i"
  val pose=optJSONObject("homeStops")?.optJSONObject(key)
- Slot(key,decor=obj.code,size=if(obj in bookends)obj.size else minOf(obj.size,72),leftSide=record?.optBoolean("leftSide")?:(i==0),
+ Slot(key,decor=obj.code,size=record?.optInt("size",0)?.takeIf{it in 1..160}?:if(obj in bookends)obj.size else minOf(obj.size,72),support=record?.optBoolean("support")==true,leftSide=record?.optBoolean("leftSide")?:(i==0),
   opening=pose?.optDouble("opening",.6)?.toFloat()?:.6f,hinge=pose?.optDouble("hinge",0.0)?.toFloat()?:0f)
  }
 }
@@ -238,69 +239,28 @@ internal fun JSONObject.changeHome(items:List<Slot>):JSONObject{
  val poses=optJSONObject("homeStops")?.with()?:JSONObject()
  val keys=items.map{it.key}.toSet()
  for(item in homeAccents())if(item.key !in keys)poses.remove(item.key)
- return with("homeDecor" to JSONArray(items.map{JSONObject().with("key" to it.key,"d" to it.decor,"leftSide" to it.leftSide)}),"homeStops" to poses)
+ return with("homeDecor" to JSONArray(items.map{JSONObject().with("key" to it.key,"d" to it.decor,"size" to it.size,"support" to it.support,"leftSide" to it.leftSide)}),"homeStops" to poses)
+}
+
+internal fun JSONObject.editHome(name:String,sequence:List<Slot>,booksMoved:Boolean=false):JSONObject{
+ val result=changeHome(sequence.filter{it.ids.isEmpty()}).positionHome(name,sequence)
+ if(!booksMoved)return result
+ val orders=optJSONObject("homeBookOrder")?:JSONObject()
+ return result.with("homeBookOrder" to orders.with(name to JSONArray(sequence.filter{it.ids.isNotEmpty()}.map{it.key})))
 }
 
 @Composable private fun HomeDecor(lib:Library,name:String,books:List<JSONObject>,close:()->Unit){
- var side by remember{mutableIntStateOf(0)}
- var moving by remember{mutableStateOf("")}
- val current=lib.data.homeAccents()
- val titles=remember(books){books.associate{it.id() to it.str("title")}}
- val sequence=remember(lib.data,books,name){
- val raw=lib.slots(name,books)
- lib.data.placeAccents(name,if(name.isBlank())queueShelf(raw,books,0f) else raw.filter{it.ids.isNotEmpty()})
- }
- fun label(slot:Slot):String=if(slot.ids.isEmpty())studioByCode[slot.decor]?.label.orEmpty()+" #"+(current.indexOfFirst{it.key==slot.key}+1)
- else titles[slot.ids.first()].orEmpty()+(if(slot.ids.size>1)" (+${slot.ids.size-1})" else "")
- fun save(items:List<Slot>){
- val keys=items.map{it.key}.toSet()
- val unchanged=sequence.filter{it.ids.isNotEmpty()||it.key in keys}
- lib.save(lib.data.changeHome(items).positionHome(name,unchanged))
- }
- androidx.compose.ui.window.Dialog(onDismissRequest={if(moving.isEmpty())close() else moving=""}){
- Surface(shape=RoundedCornerShape(18.dp),color=bg){
- Column(Modifier.padding(16.dp)){
- val selected=sequence.firstOrNull{it.key==moving}
- if(selected!=null){
- val rest=sequence.filterNot{it.key==moving}
- Row(verticalAlignment=Alignment.CenterVertically){Title("Move "+label(selected),20,Modifier.weight(1f));CloseButton{moving=""}}
- Hint("Choose a position on "+name.ifBlank{"Reading & up next"})
- LazyColumn(Modifier.weight(1f,fill=false)){
- items(rest.size+1){i->
- val caption=if(i==rest.size)"At the end" else "Before "+label(rest[i])
- Text(caption,Modifier.fillMaxWidth().clickable{
- val next=rest.toMutableList()
- next.add(i,selected)
- lib.save(lib.data.positionHome(name,next));moving=""
- }.padding(vertical=14.dp),maxLines=2,overflow=TextOverflow.Ellipsis)
- }
- }
- }else{
- Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{close()}}
- Hint("Move an item between books. Positions are saved for this Home view.")
- if(current.isNotEmpty())LazyColumn(Modifier.heightIn(max=212.dp).weight(1f,fill=false)){
- items(sequence.filter{it.ids.isEmpty()},key={it.key}){item->
- val i=sequence.indexOf(item)
+ androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+ Surface(Modifier.fillMaxSize(),color=bg){
+ Column(Modifier.safeDrawingPadding().padding(horizontal=12.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
- Column(Modifier.weight(1f)){
- Text(label(item),fontSize=13.sp)
- Text(sequence.getOrNull(i+1)?.let{"Before "+label(it)}?:"At the end",fontSize=11.sp,color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+ Title("Home shelf",24,Modifier.weight(1f))
+ TextButton(close){Text("Done")}
  }
- TextButton({moving=item.key}){Text("Move")}
- TextButton({save(current.filterNot{it.key==item.key})}){Text("Remove")}
- }
- if(item.isStop)TextButton({save(current.map{if(it.key==item.key)it.copy(leftSide=!it.leftSide) else it})}){Text("Flip bookend")}
- }
- }
- Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
- listOf("Prefer left","Prefer right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}
- }
- Box(Modifier.weight(2f,fill=false)){
- StudioGrid(artLocal.current.decor){obj->
- save(lib.data.homeAccents()+Slot("home-"+uid(),decor=obj.code,leftSide=side==0))
- }
- }
- TextButton(close,Modifier.align(Alignment.End)){Text("Done")}
+ Hint("Drag to rearrange. Tap a book to add decor beside it.")
+ Spacer(Modifier.height(10.dp))
+ CompositionLocalProvider(tabClearance provides 0.dp){
+ Bookcase(lib,books,name,true,homeEditor=true){_,_,_->}
  }
  }
  }

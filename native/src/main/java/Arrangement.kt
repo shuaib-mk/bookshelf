@@ -136,11 +136,11 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  return next
 }
 
-@Composable fun Bookcase(lib:Library,books:List<JSONObject>,name:String,editing:Boolean,sorted:Boolean=false,expand:Boolean=false,scene:JSONObject=lib.data,historical:Boolean=false,openDecor:Boolean=false,consumeDecor:()->Unit={},open:(JSONObject,Rect,Boolean)->Unit){
+@Composable fun Bookcase(lib:Library,books:List<JSONObject>,name:String,editing:Boolean,sorted:Boolean=false,expand:Boolean=false,scene:JSONObject=lib.data,historical:Boolean=false,openDecor:Boolean=false,consumeDecor:()->Unit={},homeEditor:Boolean=false,open:(JSONObject,Rect,Boolean)->Unit){
  val art=artLocal.current;val decor=art.decor
  val byId=remember(books){books.associateBy{it.id()}}
  val order=remember(books){books.map{it.id()}.withIndex().associate{it.value to it.index}}
- var arrangement by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
+ var arrangement by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(homeEditor)scene.homeShelf(name,list,books,0f).ifEmpty{scene.homeAccents()} else if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
  val items=arrangement
  var selected by remember(name,editing){mutableStateOf(setOf<String>())}
  val stackBounds=remember{mutableMapOf<String,Rect>()}
@@ -161,8 +161,18 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  LaunchedEffect(openDecor){if(openDecor){tray=true;consumeDecor()}}
  val scope=rememberCoroutineScope()
  val snack=remember{SnackbarHostState()}
- fun commit(list:List<Slot>){lib.commitShelf(name,list);selected=emptySet()}
+ fun commit(list:List<Slot>,booksMoved:Boolean=false){
+ if(homeEditor)lib.save(lib.data.editHome(name,list,booksMoved)) else lib.commitShelf(name,list)
+ selected=emptySet()
+ }
  fun remove(keys:Set<String>){
+ if(homeEditor){
+ val old=lib.data
+ commit(arrangement.filterNot{it.key in keys&&it.ids.isEmpty()})
+ val saved=lib.data
+ scope.launch{if(snack.showSnackbar("Removed from Home","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&saved===lib.data)lib.save(old)}
+ return
+ }
  val initial=arrangement;val hidden=lib.layout(name).optJSONArray("hidden")?.strings()?:emptyList()
  val removed=arrangement.filter{it.key in keys}
  lib.commitShelf(name,arrangement-removed.toSet(),hidden+removed.flatMap{it.ids});selected=emptySet()
@@ -195,7 +205,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val leads=slot.isStop&&slot.leftSide&&next?.isBinding==true
  val following=if(leads)next!!.widthOf(byId[next.ids.first()]) else 0f
  val reserve=when{
- expand&&slot.ids.isNotEmpty()&&next!=null&&next.key.startsWith("home-")->next.widthOf(null)+.8f+if(next.isStop&&slot.isBinding)stopTravel else 0f
+ (expand||homeEditor)&&slot.ids.isNotEmpty()&&next!=null&&next.key.startsWith("home-")->next.widthOf(null)+.8f+if(next.isStop&&slot.isBinding)stopTravel else 0f
  leads->following+5f+stopTravel
  slot.isBinding&&next?.isStop==true&&!next.leftSide->next.widthOf(null)+.8f+stopTravel
  else->0f
@@ -220,7 +230,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val heldSlot=original.find{it.key==grabbed}
  pileTarget=original.firstOrNull{candidate->
  val place=base[candidate.key]
- candidate.key!=grabbed&&candidate.ids.size in 2..5&&heldSlot?.ids?.size==1&&place!=null&&
+ !homeEditor&&candidate.key!=grabbed&&candidate.ids.size in 2..5&&heldSlot?.ids?.size==1&&place!=null&&
  p.x/unit in (place.x+10)..(place.x+place.width-10)&&p.y/unit in (place.y-24)..(place.y+place.height)
  }?.key.orEmpty()
  if(pileTarget!=""){arrangement=original;return}
@@ -251,7 +261,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val moving=original.first{it.key==grabbed}
  dropped=pileTarget
  commit(original.filter{it.key!=grabbed}.map{if(it.key==pileTarget)it.copy(ids=moving.ids+it.ids) else it})
- }else{dropped=grabbed;commit(arrangement)}
+ }else{dropped=grabbed;commit(arrangement,original.firstOrNull{it.key==grabbed}?.ids?.isNotEmpty()==true)}
  pileTarget="";grabbed=""}},onDragCancel={if(grabbed.isNotEmpty()){arrangement=original;pileTarget="";grabbed=""}}){e,_->
  if(grabbed.isNotEmpty()){velocity.addPosition(e.uptimeMillis,e.position);e.consume();cursor=e.position;move()}else{scroller.dispatchRawDelta(cursor.y-e.position.y);cursor=e.position}
  }
@@ -459,7 +469,8 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(bust!=null)Action(if(bust.support)"Decor only" else "Use as bookend"){
  commit(items.map{if(it.key==bust.key)it.copy(support=!it.support) else it})
  }
- Action("Size"){commit(items.map{if(it.key in selected&&it.decor.isNotBlank())it.copy(size=if(it.size>=124)44 else (it.size+20).coerceAtMost(124)) else it})}
+ if(!homeEditor||picked.any{it.ids.isEmpty()})Action("Size"){commit(items.map{if(it.key in selected&&it.decor.isNotBlank())it.copy(size=if(it.size>=124)44 else (it.size+20).coerceAtMost(124)) else it})}
+ if(!homeEditor){
  Action("Stack / split"){
  if(ids.size !in 2..6||picked.any{it.ids.isEmpty()})lib.error="Select two to six books, or one stack."
  else{
@@ -469,20 +480,21 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }
  }
  Action("Face"){commit(items.map{if(it.key in selected&&it.ids.size==1)it.copy(face=!it.face) else it})}
- Action("Remove"){if(selected.isNotEmpty())remove(selected)}
- Action("Restore"){lib.commitShelf(name,items,emptyList())}
+ }
+ if(!homeEditor||picked.any{it.ids.isEmpty()})Action("Remove"){if(selected.isNotEmpty())remove(selected)}
+ if(!homeEditor)Action("Restore"){lib.commitShelf(name,items,emptyList())}
  }
  }
  }
  DisposableEffect(owner){onDispose{if(lifted.value?.owner===owner)lifted.value=null}}
  var addLeft by remember{mutableStateOf(false)}
  fun insertDecor(code:String,edge:Int){
- val slot=Slot(uid(),decor=code,size=edge,leftSide=addLeft&&code.startsWith("studio:bookend"))
+ val slot=Slot(if(homeEditor)"home-"+uid() else uid(),decor=code,size=edge,leftSide=addLeft&&code.startsWith("studio:bookend"))
  val after=items.indexOfLast{it.key in selected}
  val index=if(slot.leftSide)items.indexOfFirst{it.key in selected}.coerceAtLeast(0) else if(slot.isStop&&after<0){
  val first=items.indexOfFirst{it.isBinding}
  if(first<0)0 else first+items.drop(first).take(4).takeWhile{it.isBinding}.size
- }else after+1
+ }else if(homeEditor&&after<0)items.indexOfFirst{it.ids.isNotEmpty()}.plus(1) else after+1
  commit(items.toMutableList().apply{add(index,slot)})
  selected=setOf(slot.key)
  if(index==0)scope.launch{scroller.scrollTo(0)}

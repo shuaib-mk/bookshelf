@@ -25,15 +25,24 @@ const {webkit,chromium}=require("playwright"),assert=require("node:assert/strict
    assert.equal(await p.evaluate(()=>db.books.length),50);
    await p.evaluate(()=>{go(0);db.chosen="All books";render()});
    await p.getByText("Edit Home decor",{exact:true}).click();
-   for(let i=0;i<2;i++)await p.locator(".studio button").filter({hasText:"jade"}).click();
-   assert.equal(await p.locator("#placed .row").count(),3);
-   const firstKey=await p.evaluate(()=>placeHome(accentList())[0].key);
-   await p.locator("#placed .row").first().getByText("Move",{exact:true}).click();
-   await p.locator("#positions button").nth(2).click();
+   const original=await p.evaluate(()=>JSON.stringify(db.layouts));
+   for(let i=0;i<2;i++){
+    await p.click("#homeTools button");
+    await p.locator(".studio button").filter({hasText:"jade"}).click();
+   }
+   assert.equal(await p.evaluate(()=>accentList().length),3);
+   const firstKey=await p.evaluate(()=>homeDraft[0].key);
+   const start=await p.locator(".editing .unit").first().boundingBox();
+   const end=await p.locator(".editing .unit").nth(2).boundingBox();
+   await p.mouse.move(start.x+start.width/2,start.y+start.height/2);
+   await p.mouse.down();
+   await p.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:10});
+   await p.mouse.up();
    assert.equal(await p.evaluate(()=>placeHome(accentList())[2].key),firstKey);
-   await p.locator("#placed .row").first().locator("button").last().click();
-   assert.equal(await p.locator("#placed .row").count(),2);
-   await p.click("#chooseRight");await p.locator(".studio button").first().click();
+   await p.locator("#homeTools").getByText("Remove").click();
+   assert.equal(await p.evaluate(()=>accentList().length),2);
+   await p.click("#homeTools button");await p.locator(".studio button").first().click();
+   assert.equal(await p.evaluate(()=>JSON.stringify(db.layouts)),original);
    await p.getByText("Done",{exact:true}).click();
    await p.waitForSelector("main [data-stop]");
    await p.evaluate(()=>{go(4);settings()});
