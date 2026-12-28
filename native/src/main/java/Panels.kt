@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -34,6 +38,37 @@ import android.net.Uri
 import java.time.LocalDate
 import java.io.File
 import androidx.core.content.FileProvider
+
+@Composable private fun SupportDeveloper(lib:Library){
+ val browser=LocalUriHandler.current
+ val url="https://buymeacoffee.com/q04ti"
+ Surface(
+  onClick={
+   try{browser.openUri(url)}
+   catch(_:IllegalArgumentException){lib.error="Open $url in your browser."}
+   catch(_:SecurityException){lib.error="Open $url in your browser."}
+  },
+  modifier=Modifier.fillMaxWidth(),
+  shape=RoundedCornerShape(18.dp),
+  color=Color(0xff10281d),
+  border=BorderStroke(1.dp,Color(0x40ffffff))
+ ){
+  Box{
+   Image(painterResource(R.drawable.support_forest),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+   Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+    0f to Color(0xf5091e16),.54f to Color(0xce092116),1f to Color(0x10092116))))
+   Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Text("Support the dev",fontFamily=serif,fontSize=23.sp,color=Color.White)
+    Row(Modifier.background(Color(0xffffdd52),RoundedCornerShape(50)).padding(horizontal=14.dp,vertical=9.dp),
+     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     Icon(Icons.Outlined.LocalCafe,null,Modifier.size(19.dp),tint=bg)
+     Text("Buy me a coffee",Modifier.weight(1f,fill=false),color=bg,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+     Icon(Icons.Outlined.NorthEast,"Opens in browser",Modifier.size(16.dp),tint=bg)
+    }
+   }
+  }
+ }
+}
 
 @Composable fun Field(name:String,value:String,change:(String)->Unit){
  OutlinedTextField(value,change,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=card,focusedContainerColor=card,unfocusedBorderColor=lineColor),maxLines=6,label={Text(name)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp))
@@ -171,6 +206,7 @@ import androidx.core.content.FileProvider
  if(busy)LinearProgressIndicator()
  when(name){
  "Settings"->{
+ SupportDeveloper(lib)
  PrivacyPanel(lib)
  val updatesContext=LocalContext.current
  TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
