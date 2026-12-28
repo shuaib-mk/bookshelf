@@ -9,7 +9,13 @@ for(const [folder,prefix,ext] of [["native/src/main/res/raw/","",".wav"],[assets
 for(const [name,source] of Object.entries({"barcode.js":"dist/iife/reader/index.js","barcode.wasm":"dist/reader/zxing_reader.wasm","barcode-license.txt":"LICENSE"}))
  emit(name,fs.readFileSync("node_modules/zxing-wasm/"+source));
 emit("decor/land.geojson",fs.readFileSync(assets+"decor/land.geojson"));
-emit("shelf_collection.png",fs.readFileSync("native/src/main/res/drawable-nodpi/shelf_collection.png"));
+const drawables="native/src/main/res/drawable-nodpi/";
+for(const name of ["shelf_collection","support_forest","bookends","bound_readify","week_bindings","note_paper","note_clip"])emit(name+".webp",fs.readFileSync(drawables+name+".webp"));
+emit("decor/hourglass.webp",fs.readFileSync(assets+"decor/hourglass.webp"));
+emit("gutenberg.tsv.gz",fs.readFileSync(assets+"gutenberg.tsv.gz"));
+emit("fflate.js",fs.readFileSync("web/node_modules/fflate/umd/index.js"));
+for(const file of ["pdf","pdf.worker"])emit(file+".mjs",fs.readFileSync("web/node_modules/pdfjs-dist/legacy/build/"+file+".min.mjs"));
+for(const pkg of ["fflate","pdfjs-dist"])emit(pkg+"-license.txt",fs.readFileSync("web/node_modules/"+pkg+"/LICENSE"));
 emit("glass.bin",fs.readFileSync(assets+"glass.bin"));
 const books=require("../"+assets+"archive.json").map(b=>{
  const path="books/"+b.archiveId;
@@ -17,7 +23,7 @@ const books=require("../"+assets+"archive.json").map(b=>{
  emit(path+".txt",text);emit(path+".jpg",fs.readFileSync(assets+path+".jpg"));
  return {...b,paperOffset:require("./edition.cjs").opening(b,text),total:b.estimatedPages,image:path+".jpg"};
 });
-const head='<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#151515"><script defer src="install.js"></script>';
+const head='<script src="fflate.js"></script><link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#151515"><script defer src="install.js"></script>';
 const read=name=>fs.readFileSync("web/"+name,"utf8");
 emit("install.html",read("index.html").replace("<!--install-->",head));
 let html=require("../build.cjs");
@@ -26,7 +32,7 @@ function patch(key,value){
  if(html===next)throw Error("Missing web integration point "+key);
  html=next;
 }
-patch("</style>",read("room.css")+"</style>");
+patch("</style>",read("room.css")+read("standard.css")+"</style>");
 patch("decor: [ornament(4, 26)]",'decor: ["bonsai"]');
 patch("const w = Math.min(53, Math.max(15, 8 + (b.total || 220) * 0.087));","const w = volumeDepth(b);");
 patch('function backup(kind = "json", id = "") {',`async function backup(kind = "json", id = "") {
@@ -65,7 +71,7 @@ patch("chosenBooks().slice(0, 8)","homeQueue()");
 patch('options(["All books", ...statuses, ...collections(), ...new Set(db.logs','options(["Reading & up next","All books", ...statuses, ...collections(), ...new Set(db.logs');
 patch('if (i === 1 && tab === 0) {\n    filter = db.chosen || "";','if (i === 1 && tab === 0) {\n    filter = "";');
 patch('<button onclick="pause()">${t.start ? "Pause" : "Resume"}</button>', '<button ${t.limit&&elapsed()>=t.limit?"hidden":""} onclick="pause()">${t.start ? "Pause" : "Resume"}</button>');
-patch('<div id=clock>', '<div class=sessionGlass><img src="decor/hourglass.png" alt="Reading hourglass"></div><div id=clock>');
+patch('<div id=clock>', '<div class=sessionGlass><img src="decor/hourglass.webp" alt="Reading hourglass"></div><div id=clock>');
 patch('<button onclick="companion()">Reading companion</button>','<button onclick="room()">Customize</button>');
 patch('<h1 class=grow>Library</h1>','<h1 class=grow>Library</h1><button onclick="room()">Style</button><button onclick="edit()">＋</button>');
 patch('Style</button>', 'Style</button><button onclick="libraryExplore()">Explore</button>');
@@ -149,11 +155,13 @@ patch('index += d.dir;', 'index += flow*d.dir;');
 patch('c.beginPath();c.moveTo(W-w,0);c.lineTo(W-w,w);c.lineTo(W,w);c.fill();','c.beginPath();const outer=flow<0?0:W;c.moveTo(outer-flow*w,0);c.lineTo(outer-flow*w,w);c.lineTo(outer,w);c.fill();');
 patch('$("#prevLeaf").onclick = () => settle(start(-1));', 'if(flow<0){document.querySelector(".paperNav").style.flexDirection="row-reverse";$("#prevLeaf").textContent="›";$("#nextLeaf").textContent="‹"}\n  $("#prevLeaf").onclick = () => settle(start(-flow));');
 patch('$("#nextLeaf").onclick = () => settle(start(1));','$("#nextLeaf").onclick = () => settle(start(flow));');
-for(const f of ["note_paper.png","note_clip.png"])emit(f,fs.readFileSync("native/src/main/res/drawable-nodpi/"+f));
+
 patch(html.slice(html.indexOf("function journal()"),html.indexOf("function addNote(i = -1)")),read("notebook.js")+"\n");
 patch('<div class=model style="--depth:', '<div class=model data-rtl="${(b.bindingFlow??readingFlow(b.paperText||b.title||\'\',b.language))<0}" style="--depth:');
 patch("GLASS_VERTEX_SOURCE",JSON.stringify(fs.readFileSync(assets+"glass.vert","utf8")));
 patch("GLASS_FRAGMENT_SOURCE",JSON.stringify(fs.readFileSync(assets+"glass.frag","utf8")));
+require("./standard.cjs")(patch,read);
+html=html.replaceAll("q04ti Shelf","Readify").replaceAll("Install Shelf","Install Readify");
 emit("index.html",html);
 emit("reader.html",html);
 for(const file of ["app.webmanifest","install.js","icon.png","icon192.png"])emit(file,fs.readFileSync("web/"+file));

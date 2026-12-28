@@ -114,6 +114,7 @@ function spread(){
   if(!wide)return;
   wide=false;stopLighting();modal.removeEventListener("close",stopLighting);obs.disconnect();view.remove();exit.remove();jump(index);
  }
+ view.occupied=()=>turning||touches.size>0;view.reflow=()=>{if(turning||touches.size)return false;base=null;cache.clear();paint();return true};
  const obs=new ResizeObserver(resize);obs.observe(view);resize();
  if(!reduced)view.animate([{opacity:0,transform:"scale(1.22)"},{opacity:1,transform:"none"}],{duration:300});
  exit.onclick=leave;
@@ -177,12 +178,12 @@ spreadButton.textContent="Two pages";spreadButton.onclick=spread;settings.prepen
 leaf.beginOpening=()=>{
  if(reduced)return;
  const sequence=[];
- for(let n=Math.max(0,index-2);n<index;n++)sequence.push(pageAt(n));
- if(!sequence.length){
+ for(let n=Math.max(0,index-5);n<index;n++)sequence.push(pageAt(n));
+ while(sequence.length<5){
   const blank=document.createElement("canvas");
   blank.width=W;blank.height=H;
   webStock(blank.getContext("2d"),opts,b.id,0,W/leaf.clientWidth);
-  sequence.push(blank);
+  const pen=blank.getContext("2d");pen.fillStyle=opts.night?"#eee":"#28241e";pen.textAlign="center";pen.font="32px Georgia";pen.fillText(b.title,W/2,H*.38,W*.8);pen.font="22px Georgia";pen.fillText(b.author||"Readify",W/2,H*.47,W*.8);sequence.unshift(blank);
  }
  const last=current;
  sequence.push(last);

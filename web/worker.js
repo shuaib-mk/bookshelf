@@ -1,6 +1,7 @@
 const prefix="shelf-preview-"+self.registration.scope+"-";
 const version=prefix+"VERSION";
 const files=FILES;
+self.addEventListener("message",event=>{if(event.data==="activate")self.skipWaiting()});
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);
   for(let i=0;i<files.length;i+=6)

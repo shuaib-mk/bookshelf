@@ -21,14 +21,15 @@ server.listen(0,"127.0.0.1",async()=>{
   p.on("pageerror",err=>{errors.push(err.message);console.error(err.message)});
   const cdp=await p.context().newCDPSession(p);
   await cdp.send("Page.enable");
-  await p.goto(url);
+  await p.addInitScript(()=>localStorage.setItem("readify-welcome","1"));
+ await p.goto(url);
   await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const manifest=await cdp.send("Page.getAppManifest");
   const install=await cdp.send("Page.getInstallabilityErrors");
   console.log(brave?"Brave desktop":"Edge desktop",manifest.url,manifest.errors,install.installabilityErrors);
   assert.equal(manifest.url,url+"app.webmanifest");
   assert.deepEqual(install.installabilityErrors,[]);
-  assert.equal(await p.locator(".unit .binding").count(),50);
+  assert.equal(await p.evaluate(()=>units(db.books).flatMap(u=>u.ids||[]).length),50);assert.equal(await p.locator(".unit .binding").count(),45);
   await p.screenshot({path:"test-results/shelf-brave.png"});
   await p.setViewportSize({width:393,height:852});
   await p.waitForTimeout(400);

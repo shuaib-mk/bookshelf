@@ -195,7 +195,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val leads=slot.isStop&&slot.leftSide&&next?.isBinding==true
  val following=if(leads)next!!.widthOf(byId[next.ids.first()]) else 0f
  val reserve=when{
- expand&&slot.ids.isNotEmpty()&&next?.key=="home-1"->next.widthOf(null)+.8f+if(next.isStop&&slot.isBinding)stopTravel else 0f
+ expand&&slot.ids.isNotEmpty()&&next!=null&&next.key.startsWith("home-")->next.widthOf(null)+.8f+if(next.isStop&&slot.isBinding)stopTravel else 0f
  leads->following+5f+stopTravel
  slot.isBinding&&next?.isStop==true&&!next.leftSide->next.widthOf(null)+.8f+stopTravel
  else->0f

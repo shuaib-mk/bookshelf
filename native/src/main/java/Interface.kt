@@ -182,46 +182,56 @@ internal fun queueShelf(slots:List<Slot>,books:List<JSONObject>,available:Float,
 internal fun JSONObject.homeShelf(name:String,raw:List<Slot>,books:List<JSONObject>,width:Float):List<Slot>{
  val items=if(name.isBlank())queueShelf(raw,books,width) else raw.filter{it.ids.isNotEmpty()}
  if(items.isEmpty())return emptyList()
- val result=items.toMutableList()
- for(accent in homeAccents()){
-  val index=if(accent.leftSide)0 else result.size
-  result.add(index,accent)
- }
- return result
+ val accents=homeAccents()
+ return accents.filter{it.leftSide}.sortedBy{it.isStop}+items+accents.filterNot{it.leftSide}.sortedByDescending{it.isStop}
 }
 
 internal fun JSONObject.homeAccents():List<Slot> {
  val codes=optJSONArray("homeDecor")?:return emptyList()
- return (0..1).mapNotNull{i->
- val obj=studioByCode[codes.optString(i)]?:return@mapNotNull null
- val key="home-$i"
+ return (0 until codes.length()).mapNotNull{i->
+ val record=codes.optJSONObject(i)
+ val obj=studioByCode[record?.str("d")?:codes.optString(i)]?:return@mapNotNull null
+ val key=record?.str("key")?.takeIf{it.startsWith("home-")}?:"home-$i"
  val pose=optJSONObject("homeStops")?.optJSONObject(key)
- Slot(key,decor=obj.code,size=if(obj in bookends)obj.size else minOf(obj.size,72),leftSide=i==0,
+ Slot(key,decor=obj.code,size=if(obj in bookends)obj.size else minOf(obj.size,72),leftSide=record?.optBoolean("leftSide")?:(i==0),
   opening=pose?.optDouble("opening",.6)?.toFloat()?:.6f,hinge=pose?.optDouble("hinge",0.0)?.toFloat()?:0f)
  }
 }
 
+internal fun JSONObject.changeHome(items:List<Slot>):JSONObject{
+ val poses=optJSONObject("homeStops")?.with()?:JSONObject()
+ val keys=items.map{it.key}.toSet()
+ for(item in homeAccents())if(item.key !in keys)poses.remove(item.key)
+ return with("homeDecor" to JSONArray(items.map{JSONObject().with("key" to it.key,"d" to it.decor,"leftSide" to it.leftSide)}),"homeStops" to poses)
+}
+
 @Composable private fun HomeDecor(lib:Library,close:()->Unit){
  var side by remember{mutableIntStateOf(0)}
- val codes=lib.data.optJSONArray("homeDecor")
- fun set(code:String){
- val updated=JSONArray(List(2){if(it==side)code else codes?.optString(it).orEmpty()})
- val poses=lib.data.optJSONObject("homeStops")?.with()?:JSONObject()
- poses.remove("home-$side")
- lib.save(lib.data.with("homeDecor" to updated,"homeStops" to poses))
- close()
- }
+ val current=lib.data.homeAccents()
+ fun save(items:List<Slot>)=lib.save(lib.data.changeHome(items))
  androidx.compose.ui.window.Dialog(onDismissRequest={close()}){
  Surface(shape=RoundedCornerShape(18.dp),color=bg){
  Column(Modifier.padding(16.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){Title("Home decor",22,Modifier.weight(1f));CloseButton{close()}}
- Hint("Choose a side for decor or a bookend. Applies to all Home shelves.")
+ Hint("Choose a side, then tap to add. Shared across Home shelves.")
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
  listOf("Left","Right").forEachIndexed{i,label->FilterChip(side==i,{side=i},{Text(label)})}
  }
- val current=studioByCode[codes?.optString(side).orEmpty()]
- if(current!=null)TextButton({set("")}){Text("Remove "+current.label)}
- StudioGrid(artLocal.current.decor){set(it.code)}
+ if(current.isNotEmpty())LazyColumn(Modifier.heightIn(max=144.dp).weight(1f,fill=false)){
+ items(current.reversed(),key={it.key}){item->
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text(studioByCode[item.decor]?.label.orEmpty(),Modifier.weight(1f),fontSize=13.sp)
+ TextButton({save(current.map{if(it.key==item.key)it.copy(leftSide=!it.leftSide) else it})}){Text(if(item.leftSide)"Left →" else "← Right")}
+ TextButton({save(current.filterNot{it.key==item.key})}){Text("Remove")}
+ }
+ }
+ }
+ Box(Modifier.weight(2f,fill=false)){
+ StudioGrid(artLocal.current.decor){obj->
+ save(lib.data.homeAccents()+Slot("home-"+uid(),decor=obj.code,leftSide=side==0))
+ }
+ }
+ TextButton(close,Modifier.align(Alignment.End)){Text("Done")}
  }
  }
  }

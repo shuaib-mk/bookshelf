@@ -74,6 +74,6 @@ function pageFinish(c,b,n,scale,night){
 }
 function recordTurn(b,index,count){
  b.turns=(b.turns||0)+1;b.progressText=(index+1)/count;
- b.furthest=Math.max(b.progressText,b.furthest||0);db.lastRead=b.id;
+ b.furthest=Math.max(b.progressText,b.furthest||0);if(!b.online)db.lastRead=b.id;
  b.visitedOffsets=[...(b.visitedOffsets||[]),b.paperOffset].slice(-100);
 }

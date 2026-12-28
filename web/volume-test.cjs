@@ -7,7 +7,8 @@ const text=process.env.SHELF_TEST_VOLUME?fs.readFileSync(process.env.SHELF_TEST_
   try{
    const page=await browser.newPage();
    await page.route("http://localhost:9123/**",r=>r.request().isNavigationRequest()?r.fulfill({path:"web-preview/reader.html",contentType:"text/html"}):r.abort());
-   await page.goto("http://localhost:9123/");
+   await page.addInitScript(()=>localStorage.setItem("readify-welcome","1"));
+ await page.goto("http://localhost:9123/");
    await page.evaluate(body=>{
     window.fetch=async url=>url.includes("advancedsearch")?Response.json({response:{numFound:1,docs:[{identifier:"fixture",title:"Volume"}]}}):url.includes("metadata")?Response.json({metadata:{},files:[{name:"book_djvu.txt",size:body.length}]}):new Response(body);
     exploreShelf();

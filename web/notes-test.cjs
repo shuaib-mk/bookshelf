@@ -11,7 +11,8 @@ const assert=require("node:assert/strict");
     const file=new URL(r.request().url()).pathname.slice(1)||"reader.html";
     return /^(?:decor\/)?[a-zA-Z_0-9.-]+$/.test(file)&&require("fs").existsSync("web-preview/"+file)?r.fulfill({path:"web-preview/"+file}):r.abort();
    });
-   await page.goto("http://localhost:9123/");
+   await page.addInitScript(()=>localStorage.setItem("readify-welcome","1"));
+ await page.goto("http://localhost:9123/");
    await page.evaluate(()=>{
     db.notes=["I am not afraid of storms, for I am learning how to sail my ship.","I am no bird and no net ensnares me. I am a free human being with an independent will.","You must be the best judge of your own happiness."].map((text,i)=>({text,kind:"Quote",page:143+i,id:db.books.find(b=>b.title===["Little Women","Jane Eyre","Pride and Prejudice"][i]).id}));
     go(3);

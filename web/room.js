@@ -1,5 +1,5 @@
-const studio="bonsai bust camera candle cat clock echeveria elephant fern globe hourglass jade knight lamp microscope mug vase".split(" ");
-const studioURL=name=>"decor/"+name+".png";
+const studio="brass marble walnut iron pothos bonsai bust camera candle cat clock echeveria elephant fern globe hourglass jade knight lamp microscope mug vase".split(" ");
+const studioURL=name=>stopNames.includes(name)?stopImage(name):"decor/"+name+(name==="hourglass"?".webp":".png");
 function playStock(name){
  if(db.bookSounds&&!document.hidden)new Audio(name+".wav").play().catch(()=>{});
 }
@@ -7,7 +7,7 @@ function webRoom(){
  pop("Customize shelf", `<label><input type=checkbox ${db.lean!==false?"checked":""} onchange="db.lean=this.checked;save();render()"> Lean books naturally</label>
  <label><input type=checkbox ${db.bookSounds?"checked":""} onchange="db.bookSounds=this.checked;save()"> Book sounds</label>
  <button onclick="enableLight(this)">${db.light?"Disable":"Enable"} tilt lighting</button>
- <h3>Shelf collection</h3><div class="designs">${["Original","Fluted oak","Heritage","Travertine","Midnight",...(layout().photo?["My photo"]:[])].map((label,i)=>`<button aria-pressed="${(layout().preset??(layout().photo?5:0))===i}" onclick="chooseDesign(${i})"><span id="shelfOption${i}"></span>${label}</button>`).join("")}</div>
+ <h3>Shelf collection</h3><div class="designs">${["Original","Fluted oak","Heritage","Travertine","Midnight",...(layout().photo?["My photo"]:[])].map((label,i)=>`<button aria-pressed="${(layout().preset??(layout().photo?5:db.defaultPreset||0))===i}" onclick="chooseDesign(${i})"><span id="shelfOption${i}"></span>${label}</button>`).join("")}</div>
  <label>Shelf photograph<input type=file accept="image/*" onchange="cropShelf(this)"></label>
  <button onclick="delete layout().photo;delete layout().preset;save();render();webRoom()">Restore wood</button>
  <div class=case><div id=finishSample class=shelf></div></div>
@@ -15,14 +15,14 @@ function webRoom(){
  <div class=modeBar>${Object.entries({Natural:"#484848",Ash:"#888888",Walnut:"#73482c",Charcoal:"#252525",Oak:"#b6a996",Slate:"#38474c",Cherry:"#5c393b"}).map(([n,v])=>`<button onclick="$('#woodTone').value='${v}';$('#woodAmount').value=${n==="Natural"?0:40};previewFinish();save()">${n}</button>`).join("")}</div>
  <label>Wood colour<input id=woodAmount type=range min=0 max=100 value="${layout().colorAmount??0}" oninput="previewFinish()" onchange="save()"></label>
  <label>Lighting<input id=woodLight type=range min=0 max=100 value="${layout().lightAmount??50}" oninput="previewFinish()" onchange="save()"></label>
- <h3>Studio</h3><div class=studio>${studio.map(n=>`<button onclick="decorate('${n}')"><img src="${studioURL(n)}">${n}</button>`).join("")}</div>`);
+ <h3>Studio</h3><label>Bookend side<select onchange="addingLeft=this.value==='left'"><option>right</option><option ${addingLeft?"selected":""}>left</option></select></label><div class=studio>${studio.map(n=>`<button onclick="decorate('${n}')"><img src="${studioURL(n)}">${n}</button>`).join("")}</div>`);
  finishShelf($("#finishSample"),layout());
  modal.querySelectorAll(".designs span").forEach((el,i)=>{
   el.style.background=i===0?"var(--walnut) center/cover":i===5?'url("'+layout().photo+'") center/cover':designTexture(i)
  });
 }
 function designTexture(i){
- return "url(shelf_collection.png) "+((i-1)%2*100)+"% "+(i>2?100:0)+"%/200% 200%";
+ return "url(shelf_collection.webp) "+((i-1)%2*100)+"% "+(i>2?100:0)+"%/200% 200%";
 }
 function chooseDesign(i){
  const s=layout();s.preset=i;s.colorAmount=0;delete s.wood;save();render();webRoom();
@@ -49,6 +49,7 @@ function settleShelf(){
  rows.forEach(([row,items,size],i)=>{
   finishShelf(row,tab===0?db.layouts?.[db.chosen||"All books"]||{}:layout());
   for(const item of items)item.node.style.transform="";
+  if(prepareRow(row,items,size))return;
   if(db.lean===false||editing||!items.length)return;
   let j=items.length;
   while(j&&items[j-1].node.querySelector(".binding:not(.flat)"))j--;

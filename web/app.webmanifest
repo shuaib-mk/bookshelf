@@ -1,6 +1,6 @@
 {
-  "name": "q04ti Shelf",
-  "short_name": "Shelf",
+  "name": "Readify",
+  "short_name": "Readify",
   "display": "standalone",
   "start_url": "./",
   "scope": "./",

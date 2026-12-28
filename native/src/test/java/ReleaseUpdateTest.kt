@@ -40,4 +40,11 @@ class ReleaseUpdateTest {
   for(tag in listOf("readify-lite-v0.4.10","readify-v0.4.10-beta","readify-v../evil","readify-v999999999999.0.1"))
    assertNull(releaseFor(JSONArray().put(release().put("tag_name",tag)),"0.4.9"))
  }
+
+ @Test fun checksumFallbackOnlyAcceptsStandardApks(){
+  val digest="a".repeat(64)
+  assertEquals("0.4.20" to digest,releaseChecksum("$digest  Readify-0.4.20.apk\r\n"))
+  for(name in listOf("Readify-lite-1.0.0.apk","Readify-../x.apk","Readify-0.4.20.apk\nother","Readify-1.2.apk"))
+   assertTrue(runCatching{releaseChecksum("$digest  $name")}.isFailure)
+ }
 }

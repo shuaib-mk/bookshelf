@@ -17,9 +17,10 @@ server.listen(0,"127.0.0.1",async()=>{
  const errors=[];
  page.on("pageerror",e=>{console.error(e.message);errors.push(e.message)});
  const root="http://127.0.0.1:"+server.address().port+"/";
+ await page.addInitScript(()=>localStorage.setItem("readify-welcome","1"));
  await page.goto(root+"install.html");
  await page.waitForSelector("#status:text('Ready offline')",{timeout:30000});
- assert.equal(await page.evaluate(async()=> (await (await caches.open((await caches.keys())[0])).keys()).length),141);
+ assert.equal(await page.evaluate(async()=> (await (await caches.open((await caches.keys())[0])).keys()).length),JSON.parse(fs.readFileSync("web-preview/worker.js","utf8").split("const files=")[1].split(";")[0]).length);
  server.close();server.closeAllConnections();
  await page.goto(root+"reader.html");
  assert.equal(await page.evaluate(()=>db.books.length),50);
@@ -110,7 +111,7 @@ server.listen(0,"127.0.0.1",async()=>{
  await page.waitForFunction(n=>document.querySelector("#folioNumber").textContent!==n,beforeSpread);
  await page.locator(".spreadExit").click();
  await page.evaluate(()=>modal.close());
- await page.locator(".studioItem").first().click();
+ await page.locator('img[src="decor/globe.png"]').first().click();
  await page.waitForSelector(".objectView");
  await page.locator(".objectView button").click();
  await page.waitForSelector(".objectView",{state:"detached"});
@@ -134,7 +135,7 @@ server.listen(0,"127.0.0.1",async()=>{
  assert.equal(await page.evaluate(()=>db.books[0].edgeTone),"Honey");
  await page.evaluate(()=>modal.close());
  await page.evaluate(()=>webRoom());
- assert.equal(await page.locator(".studio button").count(),17);
+ assert.equal(await page.locator(".studio button").count(),22);
  await page.locator(".studio button").filter({hasText:"clock"}).click();
  await page.evaluate(()=>toggleEdit());
  await page.locator('img[src="decor/clock.png"]').first().click();
@@ -154,7 +155,7 @@ server.listen(0,"127.0.0.1",async()=>{
  });
  await page.fill("#archiveSearch input[type=search]","Test edition");
  await page.click("#archiveSearch button");
- await page.getByText("Download text",{exact:true}).click();
+ await page.getByText("Add & download",{exact:true}).click();
  await page.selectOption("#hits select","book_djvu.txt");
  await page.getByText("Download volume",{exact:true}).click();
  await page.waitForSelector('#hits button:text("Saved offline")');

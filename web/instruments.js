@@ -105,7 +105,7 @@ function shelfTime(){
  clearTimeout(instrumentTimer);readingGlass();
  if(document.hidden)return;
  let delay=60000-Date.now()%60000;
- for(const img of main.querySelectorAll('img.studioItem[src="decor/clock.png"],img.studioItem[src="decor/hourglass.png"]')){
+ for(const img of main.querySelectorAll('img.studioItem[src="decor/clock.png"],img.studioItem[src="decor/hourglass.webp"]')){
   const node=img.parentNode;
   if(!node)continue;
   const dial=node.querySelector("canvas")||instrument(node,img.src.endsWith("clock.png")?"clock":"hourglass");

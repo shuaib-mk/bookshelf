@@ -8,6 +8,7 @@ const assert=require("node:assert/strict");
    const errors=[];
    page.on("pageerror",e=>errors.push(e.message));
    await page.route("http://localhost:9123/**",r=>r.request().isNavigationRequest()?r.fulfill({path:"web-preview/reader.html",contentType:"text/html"}):r.abort());
+   await page.addInitScript(()=>localStorage.setItem("readify-welcome","1"));
    await page.goto("http://localhost:9123/");
    const results=await page.evaluate(()=>{
     const books=[{title:"الأَيَّـام",author:"طه حسين",isbn:"978-1-23456789-0"},{title:"Emma",author:"Jane Austen"}];

@@ -39,10 +39,11 @@ async function cropShelf(input){
  draw();
 }
 function finishShelf(row,s){
+ if(s.preset==null&&!s.photo&&db.defaultPreset)s={...s,preset:db.defaultPreset};
  const photo=(s.preset==null||s.preset===5)&&s.photo?.startsWith("data:image/");
  const design=s.preset>=1&&s.preset<=4;
  row.style.removeProperty("--walnut");
- if(design)row.style.setProperty("--walnut","url(shelf_collection.png)");
+ if(design)row.style.setProperty("--walnut","url(shelf_collection.webp)");
  row.style.setProperty("--woodPosition",design?((s.preset-1)%2*100)+"% "+(s.preset>2?100:0)+"%":"center");
  row.style.setProperty("--woodSize",design?"200% 200%":"100% 100%");
  if(photo)row.style.setProperty("--walnut",'url("'+s.photo+'")');

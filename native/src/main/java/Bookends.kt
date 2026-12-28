@@ -26,7 +26,7 @@ import org.json.JSONObject
 // A filtered shelf may be missing titles. Patch the stop only, preserving every
 // hidden or out-of-view item and any newer edits made while the spring settled.
 internal fun JSONObject.adjustStop(name:String,key:String,fraction:Float,hinge:Float=0f):JSONObject{
- if(key=="home-0"||key=="home-1"){
+ if(key.startsWith("home-")){
   if(homeAccents().none{it.key==key&&it.isStop})return this
   val poses=optJSONObject("homeStops")?:JSONObject()
   val pose=JSONObject().with("opening" to fraction.coerceIn(0f,1f),"hinge" to hinge.coerceIn(0f,.38f))

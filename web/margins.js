@@ -10,10 +10,10 @@ marginButton.onclick=()=>{
  const field=panel.querySelector("textarea");
  panel.querySelector(".primary").onclick=()=>{
   if(!field.value.trim())return field.focus();
-  db.notes.unshift({id:b.id,kind:"Note",text:field.value.trim(),date:day(),page:index+1,offset:offsets[index*rows]});
+  (b.online?b.online.notes:db.notes).unshift({id:b.id,kind:"Note",text:field.value.trim(),date:day(),page:index+1,offset:offsets[index*rows]});
   save();panel.close();tools(false);
  };
- for(const note of db.notes.filter(n=>n.id===b.id)){
+ for(const note of (b.online?b.online.notes:db.notes).filter(n=>n.id===b.id)){
   const el=document.createElement("button");
   const target=note.offset==null?Math.max(0,(+note.page||1)-1):Math.floor(Math.max(0,offsets.findLastIndex(x=>x<=note.offset))/rows);
   el.textContent="Page "+(target+1)+" · "+note.text;

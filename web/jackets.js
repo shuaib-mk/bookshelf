@@ -10,7 +10,7 @@ function printedSpine(b,width,height){
  return svg;
 }
 function renderPrintedSpine(b){
- const seed=editionSeed(b),style=material(b)[0]==="Leather"?0:Math.floor(seed/11)%9;
+ const seed=editionSeed(b),style=b.jacketStyle??(material(b)[0]==="Leather"?0:Math.floor(seed/11)%9);
  const w=spineUnits(b);
  const title=b.title,author=(b.author||"").split(",")[0].trim().split(/\s+/).pop();
  const ink=/^#[\da-f]{6}$/i.test(b.color)?b.color:"#354d68";

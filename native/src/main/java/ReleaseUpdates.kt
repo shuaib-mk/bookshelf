@@ -51,7 +51,7 @@ internal fun releaseFor(list:JSONArray,current:String):ReleaseApk?{
  return best
 }
 internal class PrivateFeed:IOException()
-private fun connection(url:String):HttpsURLConnection{
+private fun connection(url:String,head:Boolean=false):HttpsURLConnection{
  var target=URL(url)
  repeat(5){
   val host=target.host
@@ -59,6 +59,8 @@ private fun connection(url:String):HttpsURLConnection{
     (host=="api.github.com"||host=="github.com"||host.endsWith(".githubusercontent.com")))
   val c=target.openConnection() as HttpsURLConnection
   try{
+   if(head)c.requestMethod="HEAD"
+   c.setRequestProperty("Accept-Encoding","identity")
    c.connectTimeout=10000;c.readTimeout=20000;c.useCaches=false;c.instanceFollowRedirects=false
    c.setRequestProperty("User-Agent","Readify-Android")
    when(val code=c.responseCode){
@@ -72,6 +74,52 @@ private fun connection(url:String):HttpsURLConnection{
  }
  throw IOException()
 }
+internal fun releaseChecksum(line:String):Pair<String,String>{
+ val match=Regex("""([a-f0-9]{64})[ \t]+Readify-([0-9.]+)\.apk""").matchEntire(line.trim())
+  ?:throw IOException("Invalid release checksum")
+ val version=match.groupValues[2]
+ if(!versionPattern.matches(version))throw IOException("Invalid release version")
+ return version to match.groupValues[1]
+}
+
+// The release asset endpoint remains available when the API quota is exhausted.
+private fun latestAsset(current:String):ReleaseApk?{
+ val c=connection("https://github.com/$repository/releases/latest/download/SHA256SUMS.txt")
+ val pair=try{
+  val bytes=c.inputStream.use{it.readBytesBounded()}
+  releaseChecksum(bytes.toString(Charsets.UTF_8))
+ }finally{c.disconnect()}
+ val (version,hash)=pair
+ if(!newerVersion(version,current))return null
+ val candidate=ReleaseApk(version,0,hash)
+ val head=connection(candidate.url,true)
+ val size=try{head.contentLengthLong}finally{head.disconnect()}
+ if(size !in 1L..300_000_000L)throw IOException("Invalid APK size")
+ return candidate.copy(bytes=size)
+}
+
+private fun java.io.InputStream.readBytesBounded():ByteArray{
+ val out=java.io.ByteArrayOutputStream()
+ var next=read()
+ while(next>=0){
+  if(out.size()>=1024)throw IOException("Checksum file too long")
+  out.write(next);next=read()
+ }
+ return out.toByteArray()
+}
+
+internal fun Exception.updateMessage()=when(this){
+ is java.net.UnknownHostException->"Couldn’t resolve GitHub. Check your network or private DNS."
+ is java.net.SocketTimeoutException->"GitHub took too long to respond. Try again."
+ is javax.net.ssl.SSLException->"Secure connection failed. Check your device clock and network."
+ is PrivateFeed->"The public release feed is unavailable. Try again later."
+ is org.json.JSONException->"GitHub returned an unreadable release list."
+ else->when(message){
+  "HTTP 403","HTTP 429"->"GitHub limited update checks. Try again later."
+  else->"Update check failed ("+(message?.takeIf{it.matches(Regex("HTTP [0-9]+"))}?:javaClass.simpleName)+"). Try again."
+ }
+}
+
 internal fun Context.updatePrefs()=getSharedPreferences("release_checks",Context.MODE_PRIVATE)
 internal fun Context.currentRelease()=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
 internal fun Context.updatesAllowed()=updatePrefs().getBoolean("enabled",true) &&
@@ -119,16 +167,19 @@ internal object ReadifyUpdates{
    val prefs=ctx.updatePrefs()
    val now=System.currentTimeMillis()
    if(!manual && (!ctx.updatesAllowed()||now-prefs.getLong("checked",0L) in 0L until 6*3600000L))return@withLock null
-   val releases=try{
+   val installed=ctx.currentRelease()
+   val apk=try{
     val c=connection("https://api.github.com/repos/$repository/releases?per_page=30")
-    try{JSONArray(c.inputStream.bufferedReader().use{it.readText()})}finally{c.disconnect()}
-   }catch(e:PrivateFeed){
-    prefs.edit().putLong("checked",now).remove("available").apply()
-    ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
-    throw e
+    try{releaseFor(JSONArray(c.inputStream.bufferedReader().use{it.readText()}),installed)}finally{c.disconnect()}
+   }catch(e:CancellationException){throw e}
+   catch(primary:Exception){
+    ensureActive()
+    try{latestAsset(installed)}catch(second:Exception){
+     primary.addSuppressed(second)
+     throw primary
+    }
    }
    ensureActive()
-   val apk=releaseFor(releases,ctx.currentRelease())
    prefs.edit().putLong("checked",now).putString("available",apk?.version).apply()
    if(apk==null||prefs.mutedRelease(apk.version,now))ctx.getSystemService(NotificationManager::class.java).cancel(jobId)
    else if(!manual&&ctx.updatesAllowed()&&prefs.getString("notified","")!=apk.version&&notify(ctx,apk))

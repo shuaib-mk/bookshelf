@@ -133,8 +133,7 @@ class UpdateActivity:ComponentActivity(){
     message=if(apk==null)"No newer Standard release found." else "Readify ${apk.version} is available · ${(apk.bytes+999999)/1000000} MB"
     if(apk!=null&&requested==apk.version)startDownload(apk)
    }catch(e:CancellationException){throw e}
-   catch(_:PrivateFeed){message="No public release feed yet. Checks will work when the repository is public."}
-   catch(_:Exception){message="Could not reach GitHub. Check your connection or try again later."}
+   catch(e:Exception){message=e.updateMessage()}
    finally{checking=false}
   }
   Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){

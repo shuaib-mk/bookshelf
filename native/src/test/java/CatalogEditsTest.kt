@@ -60,4 +60,17 @@ class CatalogEditsTest {
  assertEquals(0f,changed.homeAccents().last().hinge,.001f)
  assertFalse(changed.has("layouts"))
  }
+
+ @Test fun multipleHomePiecesAreIndependent(){
+ val legacy=JSONObject().with("homeDecor" to JSONArray(listOf("studio:fern","studio:clock")))
+ val second=Slot("home-extra",decor="studio:fern",leftSide=true)
+ val stop=Slot("home-stop",decor="studio:bookend0",leftSide=true)
+ val state=legacy.changeHome(legacy.homeAccents()+second+stop).adjustStop("","home-stop",.4f,.2f)
+ assertEquals(4,state.homeAccents().size)
+ val updated=state.changeHome(state.homeAccents().filterNot{it.key==second.key})
+ assertEquals(listOf("home-0","home-1","home-stop"),updated.homeAccents().map{it.key})
+ assertEquals(.2f,updated.homeAccents().last().hinge,.001f)
+ assertTrue(updated.changeHome(emptyList()).homeAccents().isEmpty())
+ assertEquals(2,legacy.homeAccents().size)
+ }
 }

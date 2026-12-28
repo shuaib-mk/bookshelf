@@ -1,7 +1,7 @@
 body nav{bottom:max(12px,env(safe-area-inset-bottom));width:min(92%,570px);background:#161616;border:1px solid #555;border-radius:50px;padding:4px;touch-action:none;box-shadow:0 8px 18px #0005}
 body nav button{position:relative;isolation:isolate;border-radius:50px;background:none!important}
 body nav button.active:before{content:"";position:absolute;inset:0;border-radius:50px;background:#484848;transform:translateX(var(--slide,0));z-index:-1}
-body[data-tab="1"]>header{display:none}
+body[data-tab="1"] main>.row:first-child button[onclick="edit()"]{display:none}
 body .case .shelf{gap:.8px;justify-content:flex-start;content-visibility:visible}
 .case .shelf:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at var(--light,50%) 0%,#ffffff1c,transparent 68%);pointer-events:none}
 .case .unit .binding:not(.flat){background:linear-gradient(90deg,#0007,#fff2 21%,transparent 57%,#0006),var(--c);box-shadow:inset 0 2px 1px #fff2,inset 0 -2px 2px #0006,2px 1px 3px #0006}
@@ -173,12 +173,12 @@ dialog button.spreadExit{background:#151515cc;border-radius:24px;padding-inline:
 .slip:nth-child(3n+2){--angle:3.5deg}
 .slip:nth-child(3n){--angle:-2.8deg}
 .slip.expanded{--angle:0deg;z-index:1}
-.slip:before,.slip:after{content:"";position:absolute;inset:0 -1%;background:url(note_paper.png) center 61%/100% 111% no-repeat;z-index:-1}
+.slip:before,.slip:after{content:"";position:absolute;inset:0 -1%;background:url(note_paper.webp) center 61%/100% 111% no-repeat;z-index:-1}
 .slip:not(:first-child):before{display:none}
 .slip:before{transform:translateY(3px) rotate(2deg);filter:brightness(.87)}
 .slip button{background:none;color:inherit;border:0}
 .slip .excerpt{width:100%;display:block;text-align:left;font:17px/25px var(--serif);padding:0;white-space:normal;overflow-wrap:anywhere;touch-action:pan-y}
-#cards>.slip:first-child .excerpt:before,.regularStack>.slip:first-child .excerpt:before{content:"";position:absolute;top:-29px;left:calc(50% - 25px);width:50px;height:49px;background:url(note_clip.png) center/contain no-repeat;filter:drop-shadow(0 2px 2px #0007)}
+#cards>.slip:first-child .excerpt:before,.regularStack>.slip:first-child .excerpt:before{content:"";position:absolute;top:-29px;left:calc(50% - 25px);width:50px;height:49px;background:url(note_clip.webp) center/contain no-repeat;filter:drop-shadow(0 2px 2px #0007)}
 .byline{display:flex;justify-content:space-between;white-space:nowrap;gap:8px;font-size:14px;border-bottom:1px solid #96443288}
 .byline i{overflow:hidden;text-overflow:ellipsis}
 .ruled{display:block;background:repeating-linear-gradient(transparent 0 24px,#65788344 24px 25px)}

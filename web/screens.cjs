@@ -9,7 +9,8 @@ const {chromium,webkit,devices}=require("playwright"),fs=require("fs"),{pathToFi
   try{
    const page=await browser.newPage(devices[engine===chromium?"Pixel 5":"iPhone 13"]);
    page.on("pageerror",e=>{console.error(e);process.exitCode=1});
-   await page.goto(pathToFileURL(require("path").resolve("web-preview/reader.html")).href);
+   await page.addInitScript(()=>localStorage.setItem("readify-welcome","1"));
+ await page.goto(pathToFileURL(require("path").resolve("web-preview/reader.html")).href);
    for(const [i,name] of names.entries()){
     await page.evaluate(i=>{
      modal.close();
