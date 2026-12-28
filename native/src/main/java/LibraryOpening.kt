@@ -2,6 +2,7 @@ package app.q04ti.shelf.compose
 
 import android.graphics.*
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -111,7 +112,8 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
   lib.afterOpening?.let{lib.tab=it}
   lib.afterOpening=null
  }
- BackHandler(enabled){finish()}
+ val firstOpening=enabled&&lib.showGuide
+ BackHandler(enabled){if(!firstOpening)finish()}
  LaunchedEffect(enabled){
  if(!enabled)return@LaunchedEffect
  if(lib.data.optInt("motionMs",310)==0||!android.animation.ValueAnimator.areAnimatorsEnabled()){finish();return@LaunchedEffect}
@@ -184,7 +186,11 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
   if(time.value<.07f)drawRect(androidx.compose.ui.graphics.Color(0xff121311),alpha=1-openingStep(time.value,0f,.07f))
  })
  }
- if(enabled)Box(Modifier.matchParentSize().clickable(onClickLabel="Skip opening"){finish()}){
+ // Intercept touches above the live library without exposing a skip action on first launch.
+ if(firstOpening)Box(Modifier.matchParentSize().pointerInput(Unit){
+  awaitPointerEventScope{while(true)awaitPointerEvent().changes.forEach{it.consume()}}
+ })
+ else if(enabled)Box(Modifier.matchParentSize().clickable(onClickLabel="Skip opening"){finish()}){
  Text("Skip",Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(22.dp).graphicsLayer{alpha=1-openingStep(time.value,.55f,.72f)},color=androidx.compose.ui.graphics.Color(0xffdedbd2),fontSize=14.sp)
  }
  }

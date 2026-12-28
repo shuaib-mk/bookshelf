@@ -343,7 +343,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val canSwap=remember{mutableStateOf(false)}
  val currentBook=rememberUpdatedState(b)
  val pages by produceState<Pages?>(null,w,h,text,size,spacing,margins,dark,topInset,bottomInset,sideInset){
- if(tools)delay(90)
+ // Capture the exact size requested by this reflow before doing background work.
+ val requestedSize=size
+ if(tools)delay(160)
  if(!ready&&warm?.config==listOf(w,h,size,spacing,margins,dark,topInset,bottomInset,sideInset)){
  val prepared=warm.work.await()?.second
  if(prepared!=null){
@@ -357,7 +359,8 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val initialStock=stock;val initialStrength=strength
  val warmOpening=value==null && !ready && ms>0
  val complete=withContext(Dispatchers.Default){
- val result=Pages(w,h,text,art.font,density,size,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),false,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
+ val result=Pages(w,h,text,art.font,density,requestedSize,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),false,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
+ ensureActive()
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
  // Populate the existing bounded cache before the first animation frame.
@@ -688,9 +691,22 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  Row(verticalAlignment=Alignment.CenterVertically){
  Text("Text size",Modifier.weight(1f))
- TextButton({size=max(14,size-1)}){Text("A−")}
  Text(size.toString())
- TextButton({size=min(32,size+1)}){Text("A+")}
+ TextButton({size=17},enabled=size!=17){Text("Default")}
+ }
+ val sampleLine=remember(text,tools){
+  val offset=mapping.start.coerceIn(0,text.length)
+  text.substring(offset,min(text.length,offset+180)).trim().replace(Regex("""\s+""")," ")
+ }
+ val previewSize=with(LocalDensity.current){size.dp.toSp()}
+ Box(Modifier.fillMaxWidth().height(62.dp).background(Color(layout.paper),RoundedCornerShape(10.dp)).padding(horizontal=12.dp),contentAlignment=Alignment.CenterStart){
+  Text(sampleLine,fontFamily=serif,fontSize=previewSize,color=Color(layout.ink),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+ }
+ Row(verticalAlignment=Alignment.CenterVertically){
+ TextButton({size=max(14,size-1)},enabled=size>14){Text("A−")}
+ Slider(size.toFloat(),{size=it.roundToInt()},Modifier.weight(1f),valueRange=14f..32f,steps=17,
+  colors=SliderDefaults.colors(inactiveTrackColor=card,inactiveTickColor=muted))
+ TextButton({size=min(32,size+1)},enabled=size<32){Text("A+")}
  }
  Row(verticalAlignment=Alignment.CenterVertically){
  Text("Dark paper",Modifier.weight(1f))

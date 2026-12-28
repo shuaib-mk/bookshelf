@@ -41,8 +41,8 @@ import androidx.core.content.FileProvider
 @Composable fun Journal(lib:Library,tab:Int,panel:(String)->Unit){
  val b=lib.books.find{it.id()==lib.data.str("timerId")}?:lib.book
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=18.dp),contentPadding=PaddingValues(bottom=tabClearance.current),verticalArrangement=Arrangement.spacedBy(14.dp)){
- if(tab==2 || tab==4)item{
- Title(if(tab==2)"Reading" else "Stats",32,Modifier.padding(top=14.dp))
+ if(tab==2)item{
+ Title("Reading",32,Modifier.padding(top=14.dp))
  }
  when(tab){
  2->{
@@ -70,6 +70,7 @@ import androidx.core.content.FileProvider
  }
  }
  else->{
+ item{WeeklyShelf(lib)}
  item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Insights(lib)}}
 
  val entries=lib.logs
@@ -168,7 +169,6 @@ import androidx.core.content.FileProvider
  PrivacyPanel(lib)
  val updatesContext=LocalContext.current
  TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
- TextButton({lib.tab=1;lib.introduction=true;route("")}){Text("Replay opening")}
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f).padding(end=12.dp)){
    Text("Play opening on every cold start")
@@ -176,7 +176,10 @@ import androidx.core.content.FileProvider
   }
   Switch(lib.everyOpening,lib::chooseOpening,Modifier.semantics{contentDescription="Play opening on every cold start"})
  }
- TextButton({lib.showGuide=true}){Text("Replay walkthrough")}
+ Disclosure("Opening & walkthrough"){
+  TextButton({lib.tab=1;lib.introduction=true;route("")}){Text("Replay opening")}
+  TextButton({lib.showGuide=true}){Text("Replay walkthrough")}
+ }
  var goal by remember{mutableStateOf(lib.data.optInt("daily",30).toString())}
  val thisYear=LocalDate.now().year.toString()
  var yearly by remember{mutableStateOf((lib.data.optJSONObject("goals")?.optInt(thisYear,lib.data.optInt("goal",20))?:lib.data.optInt("goal",20)).toString())}
