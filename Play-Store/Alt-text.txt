@@ -1,0 +1,26 @@
+01-library.png
+Readify library with illustrated books, a trailing plant and a globe on wooden shelves.
+
+02-bindings.png
+A three-dimensional edition of Pride and Prejudice showing its blue and gold peacock cover and spine.
+
+03-page-turn.png
+A page of Pride and Prejudice curling back during a swipe to reveal the next page.
+
+04-spread.png
+Open two-page reading view with curved paper and a shaded central binding.
+
+05-notes.png
+Two pinned notes and two clipped paper notes with titles and page numbers.
+
+06-timer.png
+A paused hourglass timer for The Secret Garden with reading session controls.
+
+07-stats.png
+A weekly chart of seven book spines shows daily reading times and a list of most-read titles.
+
+08-plants.png
+A climbing plant spreads over a wooden shelf among books, a globe and a mantel clock.
+
+Feature-graphic.png
+Readify, your personal library. Books and a trailing plant on wooden shelves.

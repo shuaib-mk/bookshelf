@@ -70,8 +70,13 @@ import androidx.core.content.FileProvider
  }
  }
  else->{
- item{WeeklyShelf(lib)}
- item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Insights(lib)}}
+ // Keep the calendar composed while day details push it across the viewport edge.
+ item("weekly-and-calendar"){
+  Column(verticalArrangement=Arrangement.spacedBy(14.dp)){
+   WeeklyShelf(lib)
+   Column(Modifier.graphicsLayer(),verticalArrangement=Arrangement.spacedBy(10.dp)){Insights(lib)}
+  }
+ }
 
  val entries=lib.logs
  val days=entries.map{it.str("date")}.distinct()

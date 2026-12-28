@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
@@ -84,6 +85,8 @@ private fun timeLabel(s:Long)=when{
    })
   }
   WeekInteraction(week,selection,titles,motion,all){all=false}
+  // Slide this group as a unit without recording each cover again during expansion.
+  Column(Modifier.graphicsLayer(),verticalArrangement=Arrangement.spacedBy(14.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
    listOf(week.pages to "Pages read",streak to "Day streak",week.finished to "Books finished").forEachIndexed{i,(value,label)->
     if(i>0)VerticalDivider(Modifier.height(38.dp),color=lineColor)
@@ -114,6 +117,7 @@ private fun timeLabel(s:Long)=when{
   }
   if(all&&limit<week.ranking.size)TextButton({limit+=12}){Text("More books")}
   HorizontalDivider(color=lineColor)
+  }
  }
 }
 
@@ -121,19 +125,36 @@ private fun timeLabel(s:Long)=when{
 @Composable private fun ColumnScope.WeekInteraction(week:ReadingWeek,selection:MutableIntState,titles:Map<String,JSONObject>,motion:Boolean,all:Boolean,collapse:()->Unit){
  var chosen by selection
  BackHandler(chosen>=0||all){if(chosen>=0)chosen=-1 else collapse()}
-  WeekChart(week,selection,motion){chosen=if(chosen==it)-1 else it}
-  AnimatedVisibility(chosen>=0,enter=expandVertically(tween(if(motion)240 else 0))+fadeIn(),exit=shrinkVertically(tween(if(motion)210 else 0))+fadeOut()){
-   val day=remember{mutableIntStateOf(chosen)}
-   if(chosen>=0)SideEffect{day.intValue=chosen}
-   val index=if(chosen>=0)chosen else day.intValue.coerceIn(0,6)
-   Column(Modifier.fillMaxWidth().background(card,RoundedCornerShape(16.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+  val dateFormat=remember{DateTimeFormatter.ofPattern("EEEE, MMM d")}
+  val dayLabels=remember(week.start,dateFormat){List(7){week.start.plusDays(it.toLong()).format(dateFormat)}}
+  // Keep one bounded panel measured. Clip the reveal in layout, without rebuilding
+  // the panel or drawing it while closed. Retain the last day during the exit.
+  var lastDay by remember(week.start){mutableIntStateOf(week.days.indexOfLast{it.isNotEmpty()}.coerceAtLeast(0))}
+  val visible=chosen>=0
+  if(visible && chosen!=lastDay)SideEffect{lastDay=chosen}
+  val current=if(visible)chosen else lastDay
+  val reveal by animateFloatAsState(if(visible)1f else 0f,
+   if(motion)tween(if(visible)240 else 210) else snap(),label="Day reveal")
+  val opacity by animateFloatAsState(if(visible)1f else 0f,
+   if(motion)spring() else snap(),label="Day fade")
+  Column{
+   WeekChart(week,selection,motion){chosen=if(chosen==it)-1 else it}
+   val index=current
+   Column(Modifier.fillMaxWidth().clipToBounds().layout{measurable,constraints->
+    val panel=measurable.measure(constraints)
+    val height=(panel.height*reveal).roundToInt().coerceIn(0,panel.height)
+    layout(panel.width,height){
+     if(height>0)panel.placeRelativeWithLayer(0,height-panel.height){alpha=opacity}
+    }
+   }.padding(top=14.dp).background(card,RoundedCornerShape(16.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
     Row(verticalAlignment=Alignment.CenterVertically){
-     Title(week.start.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("EEEE, MMM d")),18,Modifier.weight(1f))
+     Title(dayLabels[index],18,Modifier.weight(1f))
      TextButton({chosen=-1}){Text("Close")}
     }
     val rows=week.days[index]
     if(rows.isEmpty())Hint("No reading recorded")
     var count by remember(index){mutableIntStateOf(5)}
+    if(!visible&&count>5)LaunchedEffect(index){kotlinx.coroutines.delay(250);count=5}
     rows.take(count).forEach{entry->
      Text(titles[entry.id()]?.str("title")?:"Removed book",fontFamily=serif)
      Hint(if(entry.optBoolean("readerDay"))"Read without timer" else listOf(entry).durationLabel()+" · "+entry.optInt("pages")+" pages")
@@ -159,7 +180,7 @@ private var cachedChart:ChartArt?=null
  }
  val chartHeight by animateDpAsState(if(week.total==0L)170.dp else 192.dp,if(motion)tween(280) else snap(),label="Shelf space")
  val peak=week.seconds.maxOrNull()!!.coerceAtLeast(1L)
- Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+ Box(Modifier.fillMaxWidth().graphicsLayer(),contentAlignment=Alignment.Center){
  Column(Modifier.widthIn(max=540.dp).fillMaxWidth()){
   Row(Modifier.fillMaxWidth()){
    week.seconds.forEachIndexed{i,seconds->

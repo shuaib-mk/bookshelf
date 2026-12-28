@@ -156,7 +156,7 @@ fun shareCard(ctx:android.content.Context,art:BookArt,title:String,body:String,b
  groups.forEach{(m,logs)->Text(m);Hint("${logs.durationLabel()} · ${logs.sumOf{it.optInt("pages")}} pages")}
  }
  Title("Milestones",21)
- listOf("First session" to lib.data.readingActivity().any{!it.optBoolean("readerDay")},"Seven days" to (best>=7),"Archivist" to (lib.notes.size>=10),"1,000 pages" to (lib.logs.sumOf{it.optInt("pages")}>=1000),"Book club" to lib.books.any{it.str("borrower").isNotBlank()}).forEach{(s,done)->Text((if(done)"✦  " else "○  ")+s,color=if(done)Color.White else muted)}
+ listOf("First session" to activity.any{!it.optBoolean("readerDay")},"Seven days" to (best>=7),"Archivist" to (lib.notes.size>=10),"1,000 pages" to (lib.logs.sumOf{it.optInt("pages")}>=1000),"Book club" to lib.books.any{it.str("borrower").isNotBlank()}).forEach{(s,done)->Text((if(done)"✦  " else "○  ")+s,color=if(done)Color.White else muted)}
  if(detail.isNotEmpty())ShelfDialog(onDismissRequest={detail=""},text={Text(detail)},confirmButton={DialogAction({detail=""}){Text("Close")}},dismissButton={TextButton({shareText(ctx,detail)}){Text("Share")}})
 }
 @Composable fun MoreDetails(lib:Library,b:JSONObject){
