@@ -293,7 +293,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  bridge.phase.animateTo(.28f,tween((ms*weight.time*1.484f).roundToInt(),easing=LinearEasing))
  }
  if(ready||leaving){
- bridge.phase.animateTo(if(leaving)0f else 1f,tween(((if(leaving)ms*4.1f else ms*5.3f)*weight.time*abs((if(leaving)0f else 1f)-bridge.phase.value)).roundToInt(),easing=LinearEasing))
+ bridge.phase.animateTo(if(leaving)0f else 1f,tween(((if(leaving&&bridge.ending)ms*6.9f else if(leaving)ms*4.1f else ms*5.3f)*weight.time*abs((if(leaving)0f else 1f)-bridge.phase.value)).roundToInt(),easing=LinearEasing))
  if(leaving)close()
  }
  }

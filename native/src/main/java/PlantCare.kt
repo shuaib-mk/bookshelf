@@ -25,20 +25,21 @@ internal fun trait(seed:Int,index:Int):Float{
  x=(x xor (x ushr 15))*0x846ca68b.toInt()
  return ((x xor (x ushr 16)) ushr 8)/8388608f-1f
 }
-internal data class Plant(val growing:Boolean=false,val length:Float=10f,val moisture:Float=1f,val stamp:Long=0L,val variant:Int=0){
+internal data class Plant(val growing:Boolean=false,val length:Float=10f,val moisture:Float=1f,val stamp:Long=0L,val variant:Int=0,val wildlife:Boolean=true,val shootDays:Float=0f,val spreading:Boolean=true){
+ fun pruneShoot(remove:Boolean)=copy(shootDays=if(remove)0f else max(0f,shootDays-6f),spreading=!remove)
  // Integrate only the interval with water available. Offline time counts once.
  fun at(now:Long):Plant{
  if(!growing||now<=stamp)return this
  val days=(now-stamp).toDouble()/dayMs
  val wet=min(days,moisture*8.0)
  val added=wet*(.42+.28*moisture)-.0175*wet*wet
- return copy(length=min(38f,length+added.toFloat()*(1f+.22f*trait(variant,1))),moisture=max(0f,moisture-(days/8).toFloat()),stamp=now)
+ return copy(shootDays=if(spreading)min(48f,shootDays+wet.toFloat()) else 0f,length=min(38f,length+added.toFloat()*(1f+.22f*trait(variant,1))),moisture=max(0f,moisture-(days/8).toFloat()),stamp=now)
  }
- fun json()=JSONObject().with("growing" to growing,"length" to length.toDouble(),"moisture" to moisture.toDouble(),"stamp" to stamp)
+ fun json()=JSONObject().with("shootDays" to shootDays.toDouble(),"spreading" to spreading,"wildlife" to wildlife,"growing" to growing,"length" to length.toDouble(),"moisture" to moisture.toDouble(),"stamp" to stamp)
 }
 internal fun JSONObject.plant(id:String):Plant{
  val p=optJSONObject("plants")?.optJSONObject(id)?:return Plant()
- return Plant(p.optBoolean("growing"),p.optDouble("length",10.0).toFloat().coerceIn(5f,38f),p.optDouble("moisture",1.0).toFloat().coerceIn(0f,1f),p.optLong("stamp"))
+ return Plant(p.optBoolean("growing"),p.optDouble("length",10.0).toFloat().coerceIn(5f,38f),p.optDouble("moisture",1.0).toFloat().coerceIn(0f,1f),p.optLong("stamp"),wildlife=p.optBoolean("wildlife",true),shootDays=p.optDouble("shootDays",0.0).toFloat().coerceIn(0f,48f),spreading=p.optBoolean("spreading",true))
 }
 @Composable internal fun plantNow(data:JSONObject,id:String):Plant{
  val stored=remember(data.optJSONObject("plants"),id){data.plant(id).copy(variant=id.hashCode())}
@@ -49,7 +50,7 @@ internal fun JSONObject.plant(id:String):Plant{
  }
  return stored.at(now)
 }
-@Composable internal fun PlantControls(lib:Library,id:String,modifier:Modifier){
+@Composable internal fun PlantControls(lib:Library,id:String,modifier:Modifier,pothos:Boolean=false){
  val plant=plantNow(lib.data,id)
  fun save(transform:(Plant)->Plant){
  val time=System.currentTimeMillis()
@@ -62,6 +63,23 @@ internal fun JSONObject.plant(id:String):Plant{
  Row(verticalAlignment=Alignment.CenterVertically){
  Text("Grow over time",Modifier.weight(1f))
  Switch(plant.growing,{on->save{it.copy(growing=on)}})
+ }
+ if(pothos){
+ val pile=fallenLeaves(id)
+ if(pile.count>0)TextButton({pile.change(true)}){Text("Sweep fallen leaves ("+pile.count+")",color=androidx.compose.ui.graphics.Color.White)}
+ }
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text("Shelf wildlife",Modifier.weight(1f))
+ Switch(plant.wildlife,{on->save{it.copy(wildlife=on)}})
+ }
+ if(pothos&&(plant.growing||plant.shootDays>0f||!plant.spreading)){
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text(if(!plant.spreading)"Shoot removed" else if(plant.shootDays<2f)"New shoot" else "Shelf shoot",Modifier.weight(1f))
+ if(plant.spreading){
+ TextButton({save{it.pruneShoot(false)}},enabled=plant.shootDays>.05f){Text("Trim")}
+ TextButton({save{it.pruneShoot(true)}}){Text("Remove")}
+ }else TextButton({save{it.copy(spreading=true,growing=true)}}){Text("Regrow")}
+ }
  }
  if(plant.growing){
  LinearProgressIndicator(progress={plant.moisture},modifier=Modifier.fillMaxWidth())

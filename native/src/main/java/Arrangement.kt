@@ -1,5 +1,6 @@
 package app.q04ti.shelf.compose
 import androidx.activity.compose.*
+import kotlinx.coroutines.flow.first
 import androidx.activity.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -373,6 +374,51 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  androidx.compose.animation.core.tween(lib.data.optInt("motionMs",310).coerceIn(0,180)),label="Shelf arrival")
  var homeRow by remember{mutableIntStateOf(0)}
  val height=if(expand)androidx.compose.ui.platform.LocalView.current.height else constraints.maxHeight
+ val timing=motionDuration.current
+ val drop=remember(name,max,sorted,row){Animatable(0f)}
+ var built by remember(name,max,sorted){mutableIntStateOf(row)}
+ var count by remember(name,max,sorted){mutableIntStateOf(lib.books.size)}
+ var activeRow by remember(name,max,sorted){mutableIntStateOf(-1)}
+ // Reserve the row in the same composition that introduces it. Waiting until
+ // the coroutine starts flashes one fully assembled frame on fast displays.
+ val pending=!editing&&shouldUnfold(built,row,count,lib.books.size,!expand&&!historical&&timing>0)&&lib.tab==1
+ val building=if(pending)row else activeRow
+ LaunchedEffect(row,lib.books.size,editing,name,max,sorted,timing){
+  if(!editing){
+   val grow=pending
+   built=row;count=lib.books.size
+   if(grow){
+    activeRow=row
+    try{
+     drop.snapTo(0f)
+     withFrameNanos{}
+     // A distant new shelf waits for the reader to scroll to it.
+     val target=(row*213*unit).toInt().coerceAtMost(scroller.maxValue)
+     if(target-scroller.value>213*unit){
+      snapshotFlow{scroller.value+height>=unit*(row*213+32)}.first{it}
+     }
+     // With a long library, scrolling through every intermediate row evicts
+     // the very textures that are about to appear on screen.
+     val first=(row-kotlin.math.ceil(height/(213f*unit)).toInt()).coerceAtLeast(0)
+     withContext(Dispatchers.Default){
+      for(slot in items){
+       val place=places[slot.key]?:continue
+       if(place.y+place.height<first*213f)continue
+       for(id in slot.ids){
+        kotlinx.coroutines.yield()
+        val book=byId[id]?:continue
+        art.face(book,if(slot.face)"image" else "spine").prepareToDraw()
+       }
+      }
+     }
+     withFrameNanos{}
+     if(!scroller.isScrollInProgress&&target>scroller.value&&target-scroller.value<=213*unit)
+      scroller.animateScrollTo(target,tween(timing))
+     drop.animateTo(1f,tween(timing*4,easing=LinearEasing))
+    }finally{activeRow=-1}
+   }
+  }
+ }
  fun move(){
  val p=cursor+Offset(0f,scroller.value.toFloat())
  drag=p-start
@@ -430,10 +476,17 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  Box(Modifier.fillMaxWidth().height(((row+1)*213).dp)){
  val finish=remember(scene,name){scene.shelfFinish(name)}
  // Keep adjacent rows and the held item mounted, even during autoscroll.
- val libraryRow by remember(scroller,unit){derivedStateOf{(scroller.value/(213f*unit)).toInt()}}
- val firstVisible=if(row<6)0 else if(expand)homeRow else libraryRow
- val visible=if(row<6)0..row else
- (firstVisible-1).coerceIn(0,row)..(firstVisible+1+kotlin.math.ceil(height/(213f*unit)).toInt()).coerceAtMost(row)
+ val viewport=remember(scroller,unit,height,expand){
+  derivedStateOf{
+   val start=if(expand)homeRow else (scroller.value/(213f*unit)).toInt()
+   start..(start+kotlin.math.ceil(height/(213f*unit)).toInt())
+  }
+ }
+ val window=remember(viewport,row){derivedStateOf{
+  val range=viewport.value
+  if(row<6)0..row else (range.first-1).coerceIn(0,row)..(range.last+1).coerceAtMost(row)
+ }}
+ val visible by window
  // Static rows are reusable GPU layers. Editing and history retain a continuous
  // coordinate space because items must be able to move between rows.
  val layered=!editing&&!historical
@@ -461,19 +514,24 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val supports=remember(rails){rails.flatMap{rail->rail.keys.map{it to rail}}.toMap()}
  val example=if(localTour.current!=null&&!expand&&!historical)items.firstOrNull{it.ids.size==1}?.key else null
  val intro=openingClock.current
- val groups=if(layered)visible else 0..0
+ // Small, independent restart scopes keep scroll reads out of Bookcase.
+ // Bound the number of scopes as well for very large collections.
+ val groups=if(!layered)0..0 else if(row<32)0..row else visible
  for(group in groups)key(group){
+ ShelfRowWindow(group,window,layered,!art.constrained&&row<12&&items.size<=90){
  val baseY=group*213f
  val rowModifier=if(layered)Modifier.offset(y=baseY.dp).fillMaxWidth().height(213.dp)
  .graphicsLayer{
  compositingStrategy=CompositingStrategy.Offscreen
  }
  else Modifier.matchParentSize()
+ val growing=group==building&&layered
  Box(rowModifier){
- if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD))
+ if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).then(
+ if(growing)Modifier.unfoldShelf{drop.value} else Modifier))
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
- if(((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
+ if(!layered&&((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
  key(slot.key){
  val held=grabbed==slot.key
  val rail=supports[slot.key]
@@ -529,7 +587,28 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
- val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY)}.then(
+ val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY)}.then(if(!growing)Modifier else Modifier.graphicsLayer{
+ compositingStrategy=CompositingStrategy.ModulateAlpha
+ val p=((drop.value-.45f-.045f*r.x/max)/.505f).coerceIn(0f,1f)
+ // A lone volume lands feet first, then tips outward until the wall catches it.
+ val solo=slot.ids.size==1&&!slot.face&&rows[group]?.size==1
+ val tip=openingStep(p,.44f,.91f)
+ val tilt=if(solo)lean.value else 0f
+ val approach=openingStep(p,0f,.64f)
+ alpha=openingStep(p,0f,.28f)
+ transformOrigin=TransformOrigin(.5f,1f)
+ val fall=(p/.54f).coerceAtMost(1f)
+ val rebound=((p-.54f)/.46f).coerceIn(0f,1f)
+ val impact=sin(rebound*3.1415927f)*(1-rebound)
+ val angle=tilt*.017453293f
+ translationX=-sin(angle)*size.height*.22f*(1-approach)
+ translationY=-min(18f*density,size.height*.105f)*(1-fall*fall)-impact*3f*density/weight+
+ size.width*.5f*(abs(sin(angle))-abs(sin(angle*tip)))
+ scaleX=1f+.025f*(1-approach);scaleY=scaleX
+ rotationY=(if(r.x<max*.5f)9f else -9f)*(1-approach)
+ rotationZ=tilt*(tip-1f)+impact*.85f/weight
+ cameraDistance=size.height*6
+ }).then(
  if(rail==null)Modifier else Modifier.graphicsLayer{translationX=(rail.position(slot.key)-r.x)*density}
  ).size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.015f).coerceIn(-2f,2f) else kick.value
@@ -590,23 +669,67 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
+ }
+ ShelfLife(lib,expand){activeShelf->
+ if(layered&&!still&&timing>0&&intro==null&&building<0&&activeShelf){
+  val alive=remember(items,scene){items.any{studioByCode[it.decor]?.plantDecor==true&&scene.plant(it.key).wildlife}}
+  if(alive)ShelfVisitors(remember(items,scene){items.filter{it.decor.isBlank()||scene.plant(it.key).wildlife}},places,contacts,max,viewport,scroller,expand,height,unit)
+ }
  // Cross the shelf lip without changing the book hit boxes.
  for(slot in items)if(slot.decor=="studio:pothos")key("vine",slot.key){
  val pot=places.getValue(slot.key)
  val rowIndex=((pot.y+pot.height)/213f).toInt()
  val popup=lifted.value
- if((slot.key==grabbed||rowIndex in (visible.first-4)..visible.last)&&!(popup?.owner===owner&&popup?.slotKey==slot.key)){
+ val pile=fallenLeaves(slot.key)
+ val vineMounted by remember(rowIndex,window){derivedStateOf{rowIndex in (window.value.first-4)..window.value.last}}
+ val habitatVisible by remember(pot,scroller,expand,viewport,unit,height){
+ derivedStateOf{
+ if(expand)rowIndex in viewport.value
+ else {
+ val y=(pot.y+pot.height*.65f)*unit-scroller.value
+ y>=0f&&y<=height
+ }
+ }
+ }
+ if(vineMounted&&pile.count>0&&rowIndex!=building){
+ val fallen=remember(pot,row,max){Habitat(pot,null,rowIndex<row,0f,null,max)}
+ val leaf=art.leafTexture
+ val img by produceState<Bitmap?>(if(leaf.isInitialized())leaf.value else null,leaf){
+ if(value==null)value=withContext(Dispatchers.IO){leaf.value}
+ }
+ val brush=remember{android.graphics.Paint(3)}
+ val box=remember{android.graphics.RectF()}
+ Canvas(Modifier.fillMaxWidth().offset(y=(pot.y+pot.height+(if(rowIndex<row)213f else 0f)-16f).dp).height(32.dp).zIndex(4f)){
+ val h=pot.height*density
+ img?.let{picture->for(i in 0 until pile.count){
+ restingLeaf(drawContext.canvas.nativeCanvas,brush,box,picture,pot.x*density+fallen.landingX(i,h,slot.key.hashCode()),size.height*.5f,h,i)
+ }}
+ }
+ }
+ if(rowIndex!=building&&(slot.key==grabbed||vineMounted)&&!(popup?.owner===owner&&popup?.slotKey==slot.key)&&rememberDecor(decor,slot.decor)!=null){
  val held=grabbed==slot.key
  val plant=plantNow(scene,slot.key)
   Pothos(Modifier.offset{
  drawPosition(slot.key,pot.x,pot.y)
  }.size(pot.width.dp,pot.height.dp).zIndex(5f).then(if(intro==null)Modifier else Modifier.graphicsLayer{
  alpha=openingStep(intro.value,.54f,.60f)
- }),plant,(pot.x+pot.width*.49f-15f)/pot.height,(max-pot.x-pot.width*.49f)/pot.height,213f/pot.height,slot.key.hashCode()){runner->
+ }),plant,(pot.x+pot.width*.49f-15f)/pot.height,(max-pot.x-pot.width*.49f)/pot.height,213f/pot.height,slot.key.hashCode(),habitat=if((plant.growing||plant.wildlife||plant.shootDays>0f)&&!historical&&!editing&&intro==null)
+ remember(pot,places,items,contacts,row){
+ val closest=items.asSequence().filter{it.ids.size==1}.filter{val r=places.getValue(it.key);abs(r.y+r.height-pot.y-pot.height)<12f}
+ .minByOrNull{abs(places.getValue(it.key).x-pot.x)}
+ val pose=closest?.let{contacts[it.key]}
+ val neighbor=closest?.let{places.getValue(it.key)}
+ val decorEdge=items.asSequence().filter{it.key!=slot.key&&it.decor.isNotBlank()}
+ .mapNotNull{places[it.key]}.filter{abs(it.y+it.height-pot.y-pot.height)<12f}
+ .minByOrNull{abs(it.x-pot.x)}
+ Habitat(pot,if(neighbor!=null&&pose!=null)neighbor.copy(x=pose.left) else neighbor,rowIndex<row,pose?.degrees?:0f,decorEdge,max)
+ }
+ else null,pile=pile,flightArea=Modifier.fillMaxWidth().offset(y=(pot.y-pot.height*1.65f).dp).height((pot.height*3.1f+if(rowIndex<row)213f else 0f).dp).zIndex(7f),visiting=plant.wildlife&&!editing&&!still&&activeShelf&&intro==null&&habitatVisible){runner->
  when{
  held->VineLoad(anchor=drag.x/(unit*pot.height))
  grabbed.isNotBlank()->vineContact(pot,base[grabbed]?.let{it.copy(x=it.x+drag.x/unit,y=it.y+drag.y/unit)},runner.nodes(plant.length),runner=runner)
  else->vineContact(pot,gap,runner.nodes(plant.length),((flight?.second?.value?:0f)*4f).coerceIn(0f,1f),runner)
+ }
  }
  }
  }
@@ -898,4 +1021,20 @@ internal fun restingAngles(items:List<Slot>,places:Map<String,Place>,edge:Float)
  produceState(decor.cached(code)){
   if(value==null)value=withContext(Dispatchers.IO){decor.image(code)}
  }.value
+}
+
+
+// Keep tab and wildlife invalidations out of the shelf layout and book layers.
+@Composable private fun ShelfLife(lib:Library,home:Boolean,content:@Composable (Boolean)->Unit){
+ val active by remember(lib,home){derivedStateOf{lib.tab==(if(home)0 else 1)}}
+ content(active)
+}
+
+@Composable private fun ShelfRowWindow(index:Int,window:State<IntRange>,layered:Boolean,retain:Boolean,content:@Composable ()->Unit){
+ val near by remember(window,index){derivedStateOf{index in window.value}}
+ var seen by remember(window,layered,retain){mutableStateOf(false)}
+ if(!layered||seen||near){
+  if(layered&&retain&&!seen)SideEffect{seen=true}
+  content()
+ }
 }

@@ -6,8 +6,11 @@ import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.nativeCanvas
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.*
 import kotlin.math.*
@@ -147,7 +150,10 @@ internal class Tendril{
  }
 }
 
-@Composable internal fun Pothos(mod:Modifier,plant:Plant,left:Float=1.45f,right:Float=1.3f,drop:Float=10f,seed:Int=0,lift:()->Float={0f},contact:(Runner)->VineLoad){
+// Only one animal or falling leaf can be moving, even across adjacent pots.
+internal val wildlifeTurn=Mutex()
+
+@Composable internal fun Pothos(mod:Modifier,plant:Plant,left:Float=1.45f,right:Float=1.3f,drop:Float=10f,seed:Int=0,habitat:Habitat?=null,visiting:Boolean=false,pile:FallenLeaves?=null,flightArea:Modifier?=null,lift:()->Float={0f},contact:(Runner)->VineLoad){
  val texture=artLocal.current.leafTexture
  val leaf by produceState<Bitmap?>(if(texture.isInitialized())texture.value else null,texture){
  if(value==null)value=withContext(Dispatchers.IO){texture.value}
@@ -159,10 +165,31 @@ internal class Tendril{
  }
  val length=animateFloatAsState(plant.length,tween(if(motionDuration.current==0)0 else 420),label="New growth")
  for(runner in runners)key(runner.side){
- if(runner.side==0||runner.nodes(length.value)>0f)Shoot(mod,plant,runner,length,lift,contact,image)
+ if(runner.side==0||runner.nodes(length.value)>0f)Shoot(mod,plant,runner,length,lift,contact,image,if(runner.side==0)habitat else null,visiting,pile,flightArea)
  }
 }
-@Composable private fun Shoot(mod:Modifier,plant:Plant,runner:Runner,length:State<Float>,lift:()->Float,contact:(Runner)->VineLoad,image:Bitmap){
+@Composable private fun Shoot(mod:Modifier,plant:Plant,runner:Runner,length:State<Float>,lift:()->Float,contact:(Runner)->VineLoad,image:Bitmap,habitat:Habitat?,visiting:Boolean,pile:FallenLeaves?,flightArea:Modifier?){
+ val visitor=remember(habitat,runner){habitat?.let{Visitor(it,runner.seed)}}
+ val clock=remember{Animatable(0f)}
+ val focused=visiting&&androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+ val motion=motionDuration.current
+ LaunchedEffect(visitor,motion,focused){
+ clock.snapTo(0f)
+ if(visitor!=null&&motion>0&&focused){
+ delay(1800L+abs(runner.seed%2400))
+ while(isActive){
+ wildlifeTurn.withLock{
+ clock.snapTo(0f)
+ visitor.next(pile?.available()==true,pile?.count?:0)
+ clock.animateTo(1f,tween(visitor.duration,easing=LinearEasing))
+ if(visitor.falling)pile?.change(false)
+ clock.snapTo(0f)
+ delay(12000L)
+ }
+ delay(visitor.pause)
+ }
+ }
+ }
 
  val stem=remember{Tendril()}
  val paint=remember{Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)}
@@ -187,13 +214,22 @@ internal class Tendril{
  snapshotFlow{desired(runner)}.first{it!=target}
  }
  }
- Canvas(mod.roomPart(Part.VINE)){
+ // Android tracks damage inside a drawing node. The pot alone is much
+ // narrower than a flight, so use the entire travel region for this node.
+ val wide=habitat!=null&&flightArea!=null
+ val perched=remember{Perch()}
+ Canvas(if(wide)flightArea!! else mod.roomPart(Part.VINE)){
  frame
 
  val c=drawContext.canvas.nativeCanvas
- val h=size.height
+ val h=if(wide)habitat!!.pot.height*density else size.height
+ if(wide){
+  c.save()
+  c.translate(habitat!!.pot.x*density,h*1.65f)
+ }
  val airborne=lift()
- var x=size.width*.49f
+ if(plant.spreading&&plant.shootDays>0f)visitor?.shoot(c,h,plant.shootDays,image)
+ var x=(if(wide)habitat!!.pot.width*density else size.width)*.49f
  var y=h*.545f
  for(i in stem.bend.indices){
  val portion=(runner.nodes(length.value)-i).coerceIn(0f,1f)
@@ -245,13 +281,34 @@ internal class Tendril{
  }
  val length=h*(1f+.12f*sin(phase))*(.31f-.010f*min(i,10))*portion*(if(runner.side==0)1f else .89f+.11f*sin(i*1.4f))
  val swing=stem.flutter[i].coerceIn(-.55f,.55f)*support
- c.save();c.translate(x,y);c.rotate(swing*46f+side*(43f+14f*cos(phase)-min(10,i)*2f-22f*(1-plant.moisture))-angle*54f)
+ val time=if(visitor!=null&&focused&&i==3)clock.value else 0f
+ val pitch=swing*46f+side*(43f+14f*cos(phase)-min(10,i)*2f-22f*(1-plant.moisture))-angle*54f-side*(visitor?.deflection(time)?:0f)
+ c.save();c.translate(x,y);c.rotate(pitch)
  c.scale(side*cos(swing),1f)
  rect.set(-length*.42f,0f,length*.42f,length)
  paint.color=android.graphics.Color.WHITE
  c.drawBitmap(image,null,rect,paint)
  c.restore()
+ if(i==3&&wide){
+  perched.x=x;perched.y=y;perched.pitch=pitch;perched.length=length
+ }
  x=nextX;y=nextY
  }
+ if(wide)c.restore()
+ }
+ // Independent foreground pass spans the entire row, above every plant.
+ if(visitor!=null&&habitat!=null&&flightArea!=null&&focused){
+  Canvas(flightArea.zIndex(40f)){
+   val t=clock.value
+   frame
+   if(t>0f&&t<1f&&perched.length>0f){
+    val c=drawContext.canvas.nativeCanvas
+    val h=habitat.pot.height*density
+    c.save()
+    c.translate(habitat.pot.x*density,h*1.65f)
+    visitor.draw(c,perched.x,perched.y,perched.pitch,perched.length,t,h,image)
+    c.restore()
+   }
+  }
  }
 }

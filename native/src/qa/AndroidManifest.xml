@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 <instrumentation android:name="app.q04ti.shelf.compose.ShelfDeviceChecks" android:targetPackage="app.q04ti.shelf.compose.uitest" />
+<instrumentation android:name="app.q04ti.shelf.compose.InteractionChecks" android:targetPackage="app.q04ti.shelf.compose.uitest" />
 <application android:label="Shelf QA" xmlns:tools="http://schemas.android.com/tools" tools:replace="android:label" />
 </manifest>

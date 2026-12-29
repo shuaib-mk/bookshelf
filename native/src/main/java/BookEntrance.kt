@@ -37,6 +37,16 @@ internal class LeafPainter(val rtl:Boolean) {
         val perspective=1f/(1f-.13f*lift)
         val x=rim ?: (width*cos(angle)*perspective)
         outline.rewind()
+        // A closed board has a cloth-wrapped edge even when seen edge-on.
+        if(board&&rim==null&&lift>.001f){
+            val thick=width*.014f*lift
+            val over=height*(perspective-1f)*.5f
+            paint.shader=null
+            paint.color=0xff493a2e.toInt()
+            canvas.drawRect(x-thick*.5f,-over,x+thick*.5f,height+over,paint)
+            paint.color=0xffb39c76.toInt()
+            canvas.drawRect(x-thick*.46f,-over,x-thick*.28f,height+over,paint)
+        }
         if(abs(x)<.25f)return
         val dy=height*(perspective-1f)*.5f
         target[2]=x;target[3]=top ?: -dy
@@ -62,7 +72,17 @@ internal class LeafPainter(val rtl:Boolean) {
             paint.color=Color.BLACK
             paint.alpha=(255*depth*lift).roundToInt()
             canvas.drawPath(outline,paint)
-            if(x>0f && rim==null){
+            if(board&&rim==null){
+                canvas.save()
+                canvas.clipPath(outline)
+                val seam=width*.064f*lift
+                paint.shader=LinearGradient(0f,0f,if(x>0f)seam else -seam,0f,0x99000000.toInt(),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+                paint.alpha=190
+                canvas.drawPath(outline,paint)
+                paint.shader=null
+                canvas.restore()
+            }
+            if(x>0f && rim==null&&x<width){
                 val length=width*.13f*lift
                 paint.color=Color.BLACK
                 paint.alpha=(72*lift).roundToInt()
@@ -77,8 +97,9 @@ internal class LeafPainter(val rtl:Boolean) {
 // Oldest leaf lifts first. Slightly uneven spacing gives a fast middle
 // flutter and a slower final landing. At most three leaves bend together.
 internal object OpeningLeaves{
- val starts=floatArrayOf(.12f,.265f,.398f,.526f,.663f)
- val durations=floatArrayOf(.324f,.296f,.272f,.283f,.302f)
+ fun cover(t:Float)=easeBook(t/.405f)
+ val starts=floatArrayOf(.185f,.31f,.431f,.548f,.67f)
+ val durations=floatArrayOf(.316f,.291f,.274f,.281f,.315f)
  val corners=floatArrayOf(-.64f,.84f,-.38f,-.76f,1f)
  fun phase(i:Int,t:Float)=easeBook((t-starts[i])/durations[i])
 }
@@ -86,6 +107,7 @@ internal object OpeningLeaves{
 @Composable internal fun BoxScope.BookEntrance(book:JSONObject,motion:ReadingMotion,pages:Pages,index:Int){
     val art=artLocal.current
     val cover=remember(book.id(),motion.ending){art.face(book,if(motion.ending)"back" else "image")}
+    val completionSeal=remember{CompletionSeal()}
     val inscription=remember(book.str("lastLetter"),pages,motion.ending){
         if(!motion.ending||book.str("lastLetter").isBlank())null else {
             val ink=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply{
@@ -125,7 +147,7 @@ internal object OpeningLeaves{
         canvas.save()
         if(pages.flow<0)canvas.scale(-1f,1f,w*.5f,0f)
         if(motion.ending){
-            val close=easeBook((1f-t)/.57f)
+            val close=easeBook((1f-t)/.39f)
             // The last leaf must reveal blank endpaper, not a second copy of itself.
             renderer.paint.shader=null
             renderer.paint.color=pages.paper
@@ -139,11 +161,17 @@ internal object OpeningLeaves{
                 canvas.restore()
             }
             if(close<1f)sheets.draw(canvas,pages.at(index),w,h,pages.paper,close)
-            renderer.draw(canvas,cover,w,h,pages.paper,easeBook(t/.53f),true)
+            if(t<.61f){
+                canvas.save()
+                if(pages.flow<0)canvas.scale(-1f,1f,w*.5f,0f)
+                completionSeal(canvas,w,h,easeBook((.61f-t)/.14f))
+                canvas.restore()
+            }
+            renderer.draw(canvas,cover,w,h,pages.paper,easeBook(t/.36f),true)
             canvas.restore()
             return@Canvas
         }
-        val board=easeBook(t/.48f)
+        val board=sequence.cover(t)
         var landed=-1
         var waiting=count
         for(i in 0 until count){

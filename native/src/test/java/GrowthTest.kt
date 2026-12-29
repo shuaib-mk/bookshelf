@@ -3,6 +3,32 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.json.JSONObject
 class GrowthTest{
+ @Test fun leavesAccumulateSlowly(){
+  assertTrue(canDrop(0,0,1))
+  assertFalse(canDrop(0,10,dayMs/4))
+  assertFalse(canDrop(1,10,2*dayMs))
+  assertTrue(canDrop(0,10,2*dayMs))
+  assertFalse(canDrop(3,10,dayMs))
+ }
+ @Test fun pruningAndDrySoilStopSpread(){
+  val start=Plant(true,stamp=1)
+  val a=start.at(1+dayMs)
+  assertEquals(1f,a.shootDays,.001f)
+  val b=a.at(1+dayMs*50)
+  assertEquals(8f,b.shootDays,.001f)
+  assertEquals(2f,b.pruneShoot(false).shootDays,.001f)
+  val removed=b.pruneShoot(true).copy(moisture=1f).at(1+dayMs*52)
+  assertEquals(0f,removed.shootDays,0f)
+  assertFalse(JSONObject().put("plants",JSONObject().put("a",removed.json())).plant("a").spreading)
+ }
+ @Test fun wildlifeDoesNotDependOnGrowth(){
+  val old=JSONObject().put("plants",JSONObject().put("a",JSONObject().put("growing",false)))
+  assertTrue(old.plant("a").wildlife)
+  val quiet=Plant(true,stamp=1L,wildlife=false).at(dayMs+1)
+  assertTrue(quiet.length>10f)
+  assertFalse(JSONObject().put("plants",JSONObject().put("a",quiet.json())).plant("a").wildlife)
+ }
+
  @Test fun independentPotsRemainStable(){
  val seeds=(0..31).map{"pot-$it".hashCode()}
  val vines=seeds.map{Runner(0,-2f,2.4f,it)}

@@ -147,7 +147,7 @@ internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutabl
  ObjectView(item,flight.picture,Modifier.fillMaxSize().then(if(flight.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),true,if(item.plantDecor)plant else null,{flight.hinge}){travel.value}
  if(item.key=="pothos")Pothos(Modifier.fillMaxSize(),plant,flight.roomLeft,flight.roomRight,flight.drop,flight.slotKey.orEmpty().hashCode(),lift={travel.value}){VineLoad(anchor=displacement.x/hostWidth+.26f*kotlin.math.sin(travel.value*3.141593f))}
  }
- if(item.plantDecor&&!closing)PlantControls(lib,flight.slotKey.orEmpty(),Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).widthIn(max=360.dp).fillMaxWidth().graphicsLayer{alpha=travel.value})
+ if(item.plantDecor&&!closing)PlantControls(lib,flight.slotKey.orEmpty(),Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).widthIn(max=360.dp).fillMaxWidth().graphicsLayer{alpha=travel.value},pothos=item.key=="pothos")
  }
  if(timer)ShelfDialog(onDismissRequest={timer=false},title={Title("Reading timer",22)},text={
  Column(horizontalAlignment=Alignment.CenterHorizontally){SandClock(lib){timer=false;closing=true}}

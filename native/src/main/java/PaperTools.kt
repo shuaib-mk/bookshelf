@@ -77,13 +77,34 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  pen.color=when(type){"Highlight"->if(night)0x66ffce43 else 0x60ffbc00;"Thread"->0xffb94c42.toInt();else->if(night)0xffb1cff5.toInt() else 0xff25466c.toInt()}
  pen.strokeWidth=density*when(type){"Highlight"->17f;"Thread"->2f;else->1.9f}
  val path=InkPath().apply{moveTo(first.x,first.y)}
- if(type=="Pen"){
+ if(type=="Pen"||type=="Pencil"){
+ var pressure=pts.getJSONArray(0).optDouble(3,1.0).toFloat().coerceIn(.08f,1.5f)
  var a=first
  for(j in 1 until pts.length()){
  val pt=pts.getJSONArray(j)
  val z=if(pt.length()>=6)first+Offset(pt.optDouble(4).toFloat(),pt.optDouble(5).toFloat())*density else decode(pt)
- pen.strokeWidth=density*(.65f+1.35f*pt.optDouble(3,1.0).toFloat().coerceIn(.08f,1.5f))
- if(pt.length()>=6||(z-a).getDistance()<density*42)c.drawLine(a.x,a.y,z.x,z.y,pen)
+ pressure+=.45f*(pt.optDouble(3,1.0).toFloat().coerceIn(.08f,1.5f)-pressure)
+ if(pt.length()>=6||(z-a).getDistance()<density*42){
+ val width=density*(.46f+1.43f*pressure)
+ if(type=="Pencil"){
+ pen.color=if(night)0xffebe8dd.toInt() else 0xff302f2b.toInt()
+ pen.strokeWidth=width*.78f
+ pen.alpha=(65+42*pressure).toInt()
+ c.drawLine(a.x,a.y,z.x,z.y,pen)
+ pen.strokeWidth=density*.36f
+ for(k in 0..2){
+ val grain=trait(j,k)
+ pen.alpha=(53+grain*30+pressure*24).toInt()
+ val off=width*grain*.54f
+ c.drawLine(a.x+off,a.y+off,z.x+off,z.y+off,pen)
+ }
+ }else{
+ pen.strokeWidth=width+density*.83f;pen.alpha=32
+ c.drawLine(a.x,a.y,z.x,z.y,pen)
+ pen.strokeWidth=width;pen.alpha=250
+ c.drawLine(a.x,a.y,z.x,z.y,pen)
+ }
+ }
  a=z
  }
  continue
@@ -95,7 +116,9 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  for(point in listOf(first,last))c.drawCircle(point.x,point.y,4*density,pen)
  pen.style=Paint.Style.STROKE
  }else for(j in 1 until pts.length()){val p=decode(pts.getJSONArray(j));path.lineTo(p.x,p.y)}
+ if(type=="Highlight"&&!night)pen.xfermode=android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DARKEN)
  c.drawPath(path,pen)
+ pen.xfermode=null
  }
  }
  }
@@ -157,7 +180,7 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  }
  }else if((p.position-last).getDistance()>density*1.4f){
  val sample=map.encode(p.position).put(p.pressure.toDouble())
- if(tool=="Pen"){
+ if(tool=="Pen"||tool=="Pencil"){
  val dx=(p.position-down.position)/density
  sample.put(dx.x.toDouble()).put(dx.y.toDouble())
  }
@@ -188,7 +211,7 @@ class InkMap(val block:StaticLayout,val pad:Int,val top:Int,val density:Float,va
  LaunchedEffect(Unit){enter.animateTo(1f,tween(330))}
  Column(Modifier.align(if(atTop)Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding().fillMaxWidth().graphicsLayer{translationY=(1-enter.value)*size.height;alpha=enter.value}.background(bg,RoundedCornerShape(16.dp)).padding(8.dp)){
  Row(Modifier.horizontalScroll(rememberScrollState())){
- for(name in listOf("Highlight","Pen","Sticky","Thread","Erase"))TextButton({tool=name}){Text(name,color=if(tool==name)Color.White else Color.Gray)}
+ for(name in listOf("Highlight","Pen","Pencil","Sticky","Thread","Erase"))TextButton({tool=name}){Text(name,color=if(tool==name)Color.White else Color.Gray)}
  }
  Row(verticalAlignment=Alignment.CenterVertically){
  TextButton({updateBook(book.with("marks" to JSONArray(undo.last())));undo=undo.dropLast(1)},enabled=undo.isNotEmpty()){Text("Undo")}
