@@ -7,7 +7,7 @@ assert raw==paths[1].read_bytes()
 f=TTFont(BytesIO(raw),recalcTimestamp=False,lazy=True)
 assert 'DSIG' not in f
 if 'meta' not in f:f['meta']=newTable('meta')
-notice=b'Readify application license only. This notice does not license the typeface or change its ownership.\n\n'+Path('LICENSE').read_text(encoding='utf-8-sig').encode()
+notice=b'Readvyn application license only. This notice does not license the typeface or change its ownership.\n\n'+Path('LICENSE').read_text(encoding='utf-8-sig').encode()
 f['meta'].data['Q04T']=notice
 out=BytesIO()
 f.save(out)

@@ -7,7 +7,7 @@ def save(p,text):
     Path(p).write_text(text.strip()+"\n",encoding="utf8",newline="\n")
 assets=Path("native/src/main/assets")
 sections={}
-sections["Readify • q04ti"]=read("LICENSE")
+sections["Readvyn • q04ti"]=read("LICENSE")
 sections["Fonts"]= """q04ti Text Regular 11.4
 Embedded notice: Copyright 2026 q04ti
 Declared license: Apache License 2.0 (full text below).

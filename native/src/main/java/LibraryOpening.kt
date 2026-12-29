@@ -243,7 +243,7 @@ internal class OpeningBook(font:Typeface,resources:android.content.res.Resources
  page.drawRect(96f,179f,264f,303f,pen)
  pen.style=Paint.Style.FILL;pen.typeface=font;pen.textAlign=Paint.Align.CENTER
  pen.textSize=11f;page.drawText("E X   L I B R I S",180f,213f,pen)
- pen.textSize=29f;page.drawText("Readify",180f,256f,pen)
+ pen.textSize=29f;page.drawText("Readvyn",180f,256f,pen)
  page.drawLine(157f,277f,203f,277f,pen)
 
  }
@@ -252,7 +252,7 @@ internal class OpeningBook(font:Typeface,resources:android.content.res.Resources
 
  private val cast=LinearGradient(0f,0f,1f,0f,intArrayOf(0x960f0904.toInt(),0x530f0904,0x120f0904,0),null,Shader.TileMode.CLAMP)
  private val boardLight=LinearGradient(0f,0f,1f,0f,intArrayOf(0x44000000,0x00ffffff,0x33ffffff,0x00000000,0x44000000),null,Shader.TileMode.CLAMP)
- val cover=BitmapFactory.decodeResource(resources,R.drawable.bound_readify,BitmapFactory.Options().apply{inMutable=true}).apply{
+ val cover=BitmapFactory.decodeResource(resources,R.drawable.bound_readvyn,BitmapFactory.Options().apply{inMutable=true}).apply{
   // Keep the original weave and die relief in a neutral cloth finish.
   if(android.os.Build.VERSION.SDK_INT>=29)Canvas(this).drawColor(Color.GRAY,android.graphics.BlendMode.SATURATION)
   else {
@@ -290,9 +290,9 @@ internal class OpeningBook(font:Typeface,resources:android.content.res.Resources
  }
  pen.textAlign=Paint.Align.CENTER;pen.typeface=font;pen.textSize=46f
  canvas.save();canvas.translate(74f,568f);canvas.rotate(-90f)
- pen.color=0xff121315.toInt();canvas.drawText("Readify",1f,24f,pen)
+ pen.color=0xff121315.toInt();canvas.drawText("Readvyn",1f,24f,pen)
  pen.shader=LinearGradient(0f,-30f,0f,26f,intArrayOf(0xff888c90.toInt(),0xffe1e4e6.toInt(),0xff989da1.toInt()),null,Shader.TileMode.CLAMP)
- canvas.drawText("Readify",0f,22f,pen)
+ canvas.drawText("Readvyn",0f,22f,pen)
  canvas.restore();pen.shader=null
  // Reuse the oak sprig from the front die at the head and tail.
  for(y in intArrayOf(124,1025)){
@@ -323,10 +323,10 @@ internal class OpeningBook(font:Typeface,resources:android.content.res.Resources
  "This is your library. Put the books in the order that feels right. There is no last page here, only another place to begin."
  )
  val chapters=listOf(
- "A place for books" to "Readify begins with an empty stretch of wood. Set down a book and the shelf starts to tell a story about you. Place a favourite beside a book you have always meant to read. Leave a little room for the one you will find tomorrow.",
- "The reading room" to "Open a cover and take a moment. Follow the grain of the paper into the fold. Readify keeps your place when the light fades and the rest of the day calls you away.",
+ "A place for books" to "Readvyn begins with an empty stretch of wood. Set down a book and the shelf starts to tell a story about you. Place a favourite beside a book you have always meant to read. Leave a little room for the one you will find tomorrow.",
+ "The reading room" to "Open a cover and take a moment. Follow the grain of the paper into the fold. Readvyn keeps your place when the light fades and the rest of the day calls you away.",
  "In the margins" to "Some lines ask to be read twice. Keep a passage, make a note, or leave a thought for the next time you open the book. Years later, the handwriting in the margin may be the part you remember.",
- "A little time" to "Turn the hourglass. A handful of quiet minutes can carry you across a chapter. Readify gathers these small intervals into a history of the time you have spent among your books.",
+ "A little time" to "Turn the hourglass. A handful of quiet minutes can carry you across a chapter. Readvyn gathers these small intervals into a history of the time you have spent among your books.",
  "A living library" to "Let a vine wander down from the shelf. Move a book to catch the light. Every cover, every small object and every space between them belongs to the room you make here."
  )
  fun print(image:Bitmap,i:Int,verso:Boolean){

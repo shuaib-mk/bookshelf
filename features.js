@@ -347,7 +347,7 @@ function addNote(i = -1) {
 function download(data, kind) {
   if (native) return native.postMessage(JSON.stringify({ export: kind, data }));
   let a = document.createElement("a");
-  a.download = "q04ti Shelf." + kind;
+  a.download = "Readvyn." + kind;
   a.href = kind === "png" ? data : URL.createObjectURL(new Blob([data]));
   a.click();
   if (kind !== "png") setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -548,7 +548,7 @@ function poster(text = "", b, books = chosenBooks()) {
   x.fillRect(0, 0, 1080, 1350);
   x.fillStyle = "#e9ba72";
   x.font = "48px Georgia";
-  x.fillText("❧ q04ti Shelf", 72, 110);
+  x.fillText("❧ Readvyn", 72, 110);
   x.fillStyle = "#fff2db";
   x.font = "60px Georgia";
   let y = 245,

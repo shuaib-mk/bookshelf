@@ -1,6 +1,10 @@
-# q04ti Shelf
+# Readvyn
 
-Readify © 2026 q04ti. All rights reserved for original work. See the [personal-use license](LICENSE), [credits and third-party terms](native/src/main/assets/credits.txt), and [file inventory and review notes](licensing/README.md).
+Your personal library with interactive shelves, page turns, notes and reading goals.
+
+[Latest Android release](https://github.com/shuaib-mk/bookshelf/releases/latest) · [Play Store materials](Play-Store/README.md) · [Privacy](native/PRIVACY.md) · [Web deployment](web/DEPLOY.md)
+
+Readvyn © 2026 q04ti. All rights reserved for original work. See the [personal-use license](LICENSE), [credits and third-party terms](native/src/main/assets/credits.txt), and [file inventory and review notes](licensing/README.md).
 
 ## Web preview
 
@@ -8,20 +12,17 @@ Run `npm run package:web` and use [the deployment instructions](web/DEPLOY.md). 
 
 ## Signed Android releases
 
-Download the release APK from [GitHub Releases](https://github.com/shuaib-mk/bookshelf/releases/latest). Android 10 or later is required.
+Download the release APK from [GitHub Releases](https://github.com/shuaib-mk/bookshelf/releases/latest). Requires Android 8.0 or later. Install the signed APK over your existing Standard release to keep your library.
 
 If you have the debug preview, export your library in Settings and verify the backup outside the app before uninstalling. Preserve any separate local files too. Android requires a one-time uninstall because the signing certificate changed. Install the release and use Import library in Settings.
 
-On the original Windows signing account, run `./native/release.ps1` with JDK 17 and Android SDK Build Tools 36.0.0. The script builds the release variant, runs the debug unit test suite, signs and verifies `q04ti-Shelf-release.apk`. Keep the original PKCS12 key and its password backed up securely outside Git. The local encrypted password file is tied to the Windows account. Never generate a replacement key for updates.
+On the original Windows signing account, run `./native/release.ps1` with JDK 17 and Android SDK Build Tools 36.0.0. The script builds the release variant, runs the debug unit test suite, signs and verifies `Readvyn-release.apk`. Keep the original PKCS12 key and its password backed up securely outside Git. The local encrypted password file is tied to the Windows account. Never generate a replacement key for updates.
 
-## Native Android preview
-The separate q04ti Shelf Native app uses Kotlin, Compose, Android Canvas, StaticLayout and SQLite. It contains no WebView or React Native shell. Build with PowerShell using ./native/build.ps1. The build uses the Gradle wrapper in android and produces q04ti-Shelf-Native.apk.
+## Native Android
 
-The preview installs alongside the original under app.q04ti.shelf.compose. Its library starts with samples. Use Settings → Export library for a backup. To load an existing library, export JSON from the original app and import it through native Settings. Import replaces the preview library after confirmation. The two apps do not sync with each other.
+Readvyn uses Kotlin, Compose, Android Canvas and SQLite. Run ./native/build.ps1 for Readvyn-debug.apk. The debug build uses the same application ID as the signed release. Use a separate QA build for testing on a device that has a personal library.
 
-The native debug build includes shelf layouts, stacking, ornaments, collections, sorting, room customization, title and ISBN lookup, camera scanning, perspective correction, separate jacket photos and 3D inspection. Reading tools include text import, corner turns, page navigation, a timer, ambient sound, logs, photo notes, progress and statistics. The reader draws paper behind visible system bars. Tap the center for controls. The middle of either edge still supports Android Back.
-
-The native build also includes CSV and Kindle import, sharing, widgets, notifications and optional Supabase sync. Real camera accuracy, launcher widgets, notifications and live cloud sync need separate device validation. The original app's QA results below apply only to that build.
+The GitHub release for 0.4.28 retains the previous tag prefix and a duplicate APK filename so older installations can discover the update. Both APK files are identical. For future releases use readvyn-v followed by the version, Readvyn-VERSION.apk and SHA256SUMS.txt.
 
 ## Original Android 0.3.0
 The original app uses React Native with an embedded WebView for the interface. Android handles storage, camera capture and system UI.
@@ -37,7 +38,7 @@ The isolated QA build uses a separate application ID and a disposable library. R
 
 The A54 QA build exercised a live ISBN lookup, navigation, 100 synthetic spines, stacking and splitting, face-out, decorations, 3D controls, undo, a synthetic spine scan, notes, goal changes, rereads, collections, duplicate CSV import and timer recovery across a force-stop. See Android-QA.png. Physical camera accuracy, background notifications, real launcher widget placement, sustained rendering speed and live cloud sync remain unverified.
 
-Install **q04ti-Shelf.apk** on Android. The standalone HTML is a development preview. Run `npm ci` and `npm run preview` to regenerate it. The generated page and the mobile app use the same reading interface. The source template index.html needs the build step.
+Install **Readvyn-0.4.28.apk** on Android. The standalone HTML is a development preview. Run `npm ci` and `npm run preview` to regenerate it. The generated page and the mobile app use the same reading interface. The source template index.html needs the build step.
 
 ## Getting started
 

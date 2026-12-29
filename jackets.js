@@ -43,7 +43,7 @@ function jacket(b, key) {
       b.description ||
       ((b.demo || b.id?.startsWith("sample")) && classicBlurbs[b.title]) ||
       "";
-    html = `<div class="blurb"><small>${esc(b.series || b.category || "q04ti Shelf")}</small><strong>${title}</strong><i>${author}</i><p>${description ? esc(description.slice(0, 230)) : '<span class="printerMark">❦</span>'}</p><footer>${esc(info)}${b.isbn ? "<div class=code></div>" + esc(b.isbn) : ""}</footer></div>`;
+    html = `<div class="blurb"><small>${esc(b.series || b.category || "Readvyn")}</small><strong>${title}</strong><i>${author}</i><p>${description ? esc(description.slice(0, 230)) : '<span class="printerMark">❦</span>'}</p><footer>${esc(info)}${b.isbn ? "<div class=code></div>" + esc(b.isbn) : ""}</footer></div>`;
   } else html = `<span class=spineLabel>${title}</span>`;
   if (!b[key]) return html;
   return (

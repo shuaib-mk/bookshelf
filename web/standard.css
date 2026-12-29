@@ -17,12 +17,12 @@
 dialog:has(.readerBoard) #showTools{visibility:hidden} .readerBoard.model{max-height:none;max-width:none;transition:none;filter:none;animation:none}
 @media(prefers-reduced-motion:no-preference){
  body:not(.still) dialog[open]:not(:has(.stage,.flight,.overview,#leaf)):not(.objectView,.notice){
-  animation:readifyPopup var(--motion,310ms) cubic-bezier(0,0,.2,1);
+  animation:readvynPopup var(--motion,310ms) cubic-bezier(0,0,.2,1);
  }
  body:not(.still) #readingPrefs:not([hidden]){
-  animation:readifyTools var(--motion,310ms) cubic-bezier(.4,0,.2,1);
+  animation:readvynTools var(--motion,310ms) cubic-bezier(.4,0,.2,1);
  }
  body:not(.still) .noteExtras{transition-duration:var(--motion,310ms)}
 }
-@keyframes readifyPopup{from{opacity:0;transform:translateY(16px) scale(.93)}to{opacity:1;transform:none}}
-@keyframes readifyTools{from{transform:translateY(calc(100% + 60px))}to{transform:none}}
+@keyframes readvynPopup{from{opacity:0;transform:translateY(16px) scale(.93)}to{opacity:1;transform:none}}
+@keyframes readvynTools{from{transform:translateY(calc(100% + 60px))}to{transform:none}}

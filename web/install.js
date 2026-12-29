@@ -5,7 +5,7 @@ function installButtons(){
  const installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
  for(const button of document.querySelectorAll("[data-install]")){
   button.hidden=!!installed||!!statusLine&&!shelfInstallEvent;
-  button.textContent=shelfInstallEvent?"Install Readify":"How to install";
+  button.textContent=shelfInstallEvent?"Install Readvyn":"How to install";
  }
 }
 async function installShelf(){
@@ -19,7 +19,7 @@ async function installShelf(){
 window.addEventListener("beforeinstallprompt",e=>{
  e.preventDefault();shelfInstallEvent=e;installButtons();
 });
-window.addEventListener("appinstalled",()=>{shelfInstallEvent=null;installButtons();statusMessage("Readify installed.")});
+window.addEventListener("appinstalled",()=>{shelfInstallEvent=null;installButtons();statusMessage("Readvyn installed.")});
 installButtons();
 if("serviceWorker" in navigator){
  statusMessage("Saving the library for offline reading…");

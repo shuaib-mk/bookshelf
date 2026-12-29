@@ -41,7 +41,7 @@ private fun onlineBlocks(url:String?,page:suspend ()->String)=flow<String>{
  if(url==null){page().reader().use{readBlocks(it){block->emit(block)}};return@flow}
  val c=URL(url).openConnection() as HttpURLConnection
  c.connectTimeout=9000;c.readTimeout=15000;c.useCaches=false
- c.setRequestProperty("User-Agent","Readify/1.0 (Android book reader)")
+ c.setRequestProperty("User-Agent","Readvyn/1.0 (Android book reader)")
  try{
   if(c.responseCode!=200||c.contentType.orEmpty().startsWith("text/html",true))
    throw ArchiveProblem("Public text unavailable. Try another edition.")

@@ -1,6 +1,6 @@
-# Readify web preview
+# Readvyn web preview
 
-The website builds on the existing reader and uses Android Standard 0.4.21 as its reference. The web build reads its 50 editions, cover images, sound cues and Studio artwork. The private Android build has its own storage and remains installed separately.
+The website builds on the existing reader and uses Android Standard as its reference. The web build reads its 50 editions, cover images, sound cues and Studio artwork. The Android build has its own storage and remains installed separately.
 
 ## Run locally
 

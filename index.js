@@ -66,7 +66,7 @@ async function notify(data) {
       options: { opensAppToForeground: true },
     },
   ]);
-  const title = data.books.find((b) => b.id === t.id)?.title || "q04ti Shelf";
+  const title = data.books.find((b) => b.id === t.id)?.title || "Readvyn";
   await N.scheduleNotificationAsync({
     identifier: "session",
     content: {
@@ -181,7 +181,7 @@ function ShelfScreen() {
       }
       let msg = JSON.parse(data);
       if (["png", "json", "csv", "md"].includes(msg.export)) {
-        let path = FS.cacheDirectory + "q04ti-shelf." + msg.export;
+        let path = FS.cacheDirectory + "Readvyn." + msg.export;
         await FS.writeAsStringAsync(
           path,
           msg.export === "png" ? msg.data.split(",")[1] : msg.data,

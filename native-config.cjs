@@ -45,7 +45,7 @@ update("android/app/src/main/res/values/strings.xml", (s) =>
   s.replace(
     /<string name="app_name">[^<]*<\/string>/,
     '<string name="app_name">' +
-      (process.env.SHELF_QA === "1" ? "Shelf QA" : "q04ti Shelf") +
+      (process.env.SHELF_QA === "1" ? "Shelf QA" : "Readvyn") +
       "</string>",
   ),
 );

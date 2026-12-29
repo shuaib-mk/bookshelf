@@ -12,6 +12,8 @@ Explore.md	LICENSE • q04ti original portions only
 LICENSE	LICENSE • q04ti original portions only
 Play-Store/Alt-text.txt	LICENSE • q04ti original portions only
 Play-Store/Feature-graphic.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Full-description.txt	LICENSE • q04ti original portions only
+Play-Store/Icon.png	Original portions under LICENSE • verify underlying assets
 Play-Store/Phone/01-library.png	Original portions under LICENSE • verify underlying assets
 Play-Store/Phone/02-bindings.png	Original portions under LICENSE • verify underlying assets
 Play-Store/Phone/03-page-turn.png	Original portions under LICENSE • verify underlying assets
@@ -21,7 +23,11 @@ Play-Store/Phone/06-timer.png	Original portions under LICENSE • verify underly
 Play-Store/Phone/07-stats.png	Original portions under LICENSE • verify underlying assets
 Play-Store/Phone/08-plants.png	Original portions under LICENSE • verify underlying assets
 Play-Store/Preview.jpg	Original portions under LICENSE • verify underlying assets
-Play-Store/Readify-Play-Store.zip	LICENSE • q04ti original portions only
+Play-Store/README.md	LICENSE • q04ti original portions only
+Play-Store/Readvyn-Play-Store.zip	LICENSE • q04ti original portions only
+Play-Store/Release-notes.txt	LICENSE • q04ti original portions only
+Play-Store/Short-description.txt	LICENSE • q04ti original portions only
+Play-Store/Title.txt	LICENSE • q04ti original portions only
 README.md	LICENSE • q04ti original portions only
 ReaderWindow.kt	LICENSE • q04ti original portions only
 Shelf-comparison.html	Mixed • LICENSE and individual notices
@@ -63,6 +69,7 @@ native/build.gradle	LICENSE • q04ti original portions only
 native/build.ps1	LICENSE • q04ti original portions only
 native/glass-mesh.cjs	LICENSE • q04ti original portions only
 native/gradle.properties	LICENSE • q04ti original portions only
+native/play-release.ps1	LICENSE • q04ti original portions only
 native/refresh_catalog.py	LICENSE • q04ti original portions only
 native/release.ps1	LICENSE • q04ti original portions only
 native/settings.gradle	LICENSE • q04ti original portions only
@@ -266,7 +273,7 @@ native/src/main/java/Walkthrough.kt	LICENSE • q04ti original portions only
 native/src/main/java/WeeklyShelf.kt	LICENSE • q04ti original portions only
 native/src/main/java/WidgetCards.kt	LICENSE • q04ti original portions only
 native/src/main/res/drawable-nodpi/bookends.webp	Original portions under LICENSE • verify underlying assets
-native/src/main/res/drawable-nodpi/bound_readify.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/bound_readvyn.webp	Original portions under LICENSE • verify underlying assets
 native/src/main/res/drawable-nodpi/classics.jpg	Original portions under LICENSE • verify underlying assets
 native/src/main/res/drawable-nodpi/note_clip.webp	Original portions under LICENSE • verify underlying assets
 native/src/main/res/drawable-nodpi/note_paper.webp	Original portions under LICENSE • verify underlying assets
@@ -293,6 +300,7 @@ native/src/main/res/values-v31/styles.xml	LICENSE • q04ti original portions on
 native/src/main/res/values/styles.xml	LICENSE • q04ti original portions only
 native/src/main/res/xml/files.xml	LICENSE • q04ti original portions only
 native/src/main/res/xml/widget_info.xml	LICENSE • q04ti original portions only
+native/src/play/AndroidManifest.xml	LICENSE • q04ti original portions only
 native/src/qa/AndroidManifest.xml	LICENSE • q04ti original portions only
 native/src/qa/kotlin/ShelfDeviceChecks.kt	LICENSE • q04ti original portions only
 native/src/snapshots/kotlin/DocumentStorageTest.kt	LICENSE • q04ti original portions only

@@ -1,8 +1,8 @@
-# Readify rights and credits
+# Readvyn rights and credits
 
-[Readify license](../LICENSE) · [App credits](../native/src/main/assets/credits.txt) · [Books and covers](../Archive-sources.md) · [Sound sources](../native/SOUNDS.md) · [npm inventory](npm.tsv) · [File coverage](files.tsv)
+[Readvyn license](../LICENSE) · [App credits](../native/src/main/assets/credits.txt) · [Books and covers](../Archive-sources.md) · [Sound sources](../native/SOUNDS.md) · [npm inventory](npm.tsv) · [File coverage](files.tsv)
 
-© 2026 q04ti. Original Readify work is reserved under the personal-use license. The file inventory identifies the applicable notice or review route for each tracked path. It is not proof of ownership. Embedded third-party material keeps its own terms, including in screenshots, promotional images and generated builds.
+© 2026 q04ti. Original Readvyn work is reserved under the personal-use license. The file inventory identifies the applicable notice or review route for each tracked path. It is not proof of ownership. Embedded third-party material keeps its own terms, including in screenshots, promotional images and generated builds.
 
 ## Items to verify before distribution
 

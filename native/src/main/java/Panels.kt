@@ -202,7 +202,7 @@ import androidx.core.content.FileProvider
  if(busy)LinearProgressIndicator()
  when(name){
  "Settings"->{
- SupportDeveloper(lib)
+ if(!BuildConfig.PLAY_STORE)SupportDeveloper(lib)
  PrivacyPanel(lib)
  Disclosure("Licenses & credits"){
   val notices by produceState<List<String>>(emptyList(),ctx){
@@ -217,11 +217,11 @@ import androidx.core.content.FileProvider
   }
  }
  val updatesContext=LocalContext.current
- TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
+ if(!BuildConfig.PLAY_STORE)TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f).padding(end=12.dp)){
    Text("Play opening on every cold start")
-   Hint("When you fully close and reopen Readify. Resuming skips it.")
+   Hint("When you fully close and reopen Readvyn. Resuming skips it.")
   }
   Switch(lib.everyOpening,lib::chooseOpening,Modifier.semantics{contentDescription="Play opening on every cold start"})
  }
@@ -245,10 +245,10 @@ import androidx.core.content.FileProvider
  Box(Modifier.guide("imports")){Disclosure("Backups & imports"){
  RecoveryPanel(lib)
  Transfers(lib)
- Action("Export library"){export.launch("Readify.json")}
+ Action("Export library"){export.launch("Readvyn.json")}
  Action("Import library"){file.launch(arrayOf("application/json","text/*","application/gzip","application/x-gzip","application/octet-stream"))}
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
- Hint("Choose a Readify JSON or compressed backup. Restoring replaces this library.")
+ Hint("Choose a Readvyn JSON or compressed backup. Restoring replaces this library.")
  }}
  if(lib.showGuide)Spacer(Modifier.height(84.dp))
  }

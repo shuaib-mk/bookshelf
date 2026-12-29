@@ -1,6 +1,6 @@
 {
-  "name": "Readify",
-  "short_name": "Readify",
+  "name": "Readvyn",
+  "short_name": "Readvyn",
   "display": "standalone",
   "start_url": "./",
   "scope": "./",

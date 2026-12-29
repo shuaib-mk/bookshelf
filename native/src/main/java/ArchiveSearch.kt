@@ -35,7 +35,7 @@ internal suspend fun fetchBook(url:String,limit:Int):ByteArray=withContext(archi
  val connection=URL(url).openConnection() as HttpURLConnection
  connection.connectTimeout=9000
  connection.readTimeout=15000
- connection.setRequestProperty("User-Agent","Readify/1.0 (Android book reader)")
+ connection.setRequestProperty("User-Agent","Readvyn/1.0 (Android book reader)")
  try{
  if(connection.url.host!="archive.org"&&connection.responseCode !in 200..299)
  throw ArchiveProblem("This source returned ${connection.responseCode}. Try again or choose another edition.")

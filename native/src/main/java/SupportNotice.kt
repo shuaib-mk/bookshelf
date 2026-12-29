@@ -89,9 +89,9 @@ internal fun openCoffee(ctx:Context,browser:UriHandler,lib:Library){
  containerColor=card,contentColor=androidx.compose.ui.graphics.Color.White,
  scrimColor=androidx.compose.ui.graphics.Color.Black.copy(alpha=.18f),tonalElevation=0.dp){
  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(bottom=12.dp)){
- Title("Enjoying Readify?",26)
+ Title("Enjoying Readvyn?",26)
  Spacer(Modifier.height(10.dp))
- Text("I build Readify independently. If you enjoy your library, buying me a coffee helps me keep improving it.",color=muted,lineHeight=22.sp)
+ Text("I build Readvyn independently. If you enjoy your library, buying me a coffee helps me keep improving it.",color=muted,lineHeight=22.sp)
  Text("— q04ti",Modifier.padding(vertical=12.dp),fontFamily=serif,fontStyle=FontStyle.Italic,fontSize=17.sp)
  Button({finish(coffee=true)},Modifier.fillMaxWidth(),enabled=!closing){Text("Buy me a coffee")}
  TextButton({finish(later=true)},Modifier.fillMaxWidth(),enabled=!closing){Text("Maybe later")}

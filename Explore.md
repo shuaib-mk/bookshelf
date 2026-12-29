@@ -1,4 +1,4 @@
-# q04ti Shelf · Explore
+# Readvyn · Explore
 
 Open **Library → Explore**. Your existing shelves stay in place.
 

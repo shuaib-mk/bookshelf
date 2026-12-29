@@ -161,7 +161,7 @@ patch('<div class=model style="--depth:', '<div class=model data-rtl="${(b.bindi
 patch("GLASS_VERTEX_SOURCE",JSON.stringify(fs.readFileSync(assets+"glass.vert","utf8")));
 patch("GLASS_FRAGMENT_SOURCE",JSON.stringify(fs.readFileSync(assets+"glass.frag","utf8")));
 require("./standard.cjs")(patch,read);
-html=html.replaceAll("q04ti Shelf","Readify").replaceAll("Install Shelf","Install Readify");
+html=html.replaceAll("Install Shelf","Install Readvyn");
 emit("index.html",html);
 emit("reader.html",html);
 for(const file of ["app.webmanifest","install.js","icon.png","icon192.png"])emit(file,fs.readFileSync("web/"+file));

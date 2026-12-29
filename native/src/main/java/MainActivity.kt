@@ -73,7 +73,7 @@ class MainActivity:ComponentActivity(){
  if(android.os.Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
  if(state==null){
   if(!intent.hasExtra("tab")&&intent.action==android.content.Intent.ACTION_MAIN){
-   lib.supportEligible=beginSupportVisit(this,lib.logs,lib.showGuide)
+   lib.supportEligible=!BuildConfig.PLAY_STORE && beginSupportVisit(this,lib.logs,lib.showGuide)
   }
   val destination=lib.data.optInt("launchTab",1).coerceIn(0,4)
   lib.tab=destination
@@ -87,16 +87,16 @@ class MainActivity:ComponentActivity(){
  val art=BookArt(this)
  val firstShelf=FirstShelf(window.decorView,lifecycleScope,art)
  firstShelf.begin(lib)
- ReadifyUpdates.schedule(this)
+ if(!BuildConfig.PLAY_STORE)ReadvynUpdates.schedule(this)
  setContent{
- MaterialTheme(colorScheme=readifyColors){
+ MaterialTheme(colorScheme=readvynColors){
  val bridge=remember{ReadingMotion()}
  CompositionLocalProvider(handlingLocal provides rememberHandling(lib.data.optBoolean("bookSounds",false)),shelfLaunch provides firstShelf,artLocal provides art,readingMotion provides bridge,motionDuration provides lib.data.optInt("motionMs",310).coerceIn(0,600)){OnlineHost(lib){ShelfApp(lib)}}
  }
  }
  }
 }
-internal val readifyColors=darkColorScheme(onSurface=Color(0xffeeeeee),onBackground=Color(0xffeeeeee),primary=Color.White,onPrimary=bg,background=bg,surface=card,surfaceContainer=card)
+internal val readvynColors=darkColorScheme(onSurface=Color(0xffeeeeee),onBackground=Color(0xffeeeeee),primary=Color.White,onPrimary=bg,background=bg,surface=card,surfaceContainer=card)
 @Composable fun Title(s:String,n:Int=28,mod:Modifier=Modifier){Text(s,mod,fontFamily=serif,fontSize=n.sp,lineHeight=(n+5).sp)}
 @Composable fun Hint(s:String){Text(s,color=muted,fontSize=14.sp)}
 @Composable fun Action(label:String,click:()->Unit){
@@ -456,9 +456,9 @@ private class CoverPosition {
  }
  }
  val free=overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide
- val updating=UpdateNotice(free)
+ val updating=!BuildConfig.PLAY_STORE && UpdateNotice(free)
  if(updating&&lib.supportEligible)SideEffect{lib.supportEligible=false}
- SupportNotice(lib,free&&!updating&&lib.tab==0&&!opening&&lifted.value==null&&explore.isEmpty()&&
+ if(!BuildConfig.PLAY_STORE)SupportNotice(lib,free&&!updating&&lib.tab==0&&!opening&&lifted.value==null&&explore.isEmpty()&&
  !editing&&lib.error.isEmpty()&&snack.currentSnackbarData==null&&shelfLaunch.current?.ready!=false&&
  lib.data.optLong("timerStart")==0L)
  SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight))

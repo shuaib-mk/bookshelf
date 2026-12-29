@@ -1,17 +1,17 @@
-Readify • q04ti
+Readvyn • q04ti
 Copyright © 2026 q04ti. All rights reserved.
 
-Readify personal-use license
+Readvyn personal-use license
 
 q04ti grants you a non-exclusive, non-transferable license to install and
-use official Readify builds on your devices for personal, noncommercial
+use official Readvyn builds on your devices for personal, noncommercial
 purposes. You may keep a backup copy for that use.
 
-This license covers only original work owned by q04ti, including Readify
+This license covers only original work owned by q04ti, including Readvyn
 source code, interface designs, animations, graphics, sound design,
 documentation, branding and promotional material. No permission is granted
 to redistribute, modify, sell, sublicense or publish that work or to use
-Readify branding to imply endorsement, except as applicable law or the
+Readvyn branding to imply endorsement, except as applicable law or the
 terms of the hosting platform permit. All other rights are reserved.
 
 Third-party code, fonts, books, covers, data and other materials retain
@@ -19,7 +19,7 @@ their own terms and notices. This license does not restrict public-domain
 material or claim ownership of users' content. See the accompanying
 credits and original files for their terms.
 
-To the extent permitted by law, Readify is provided as is, without warranty.
+To the extent permitted by law, Readvyn is provided as is, without warranty.
 Nothing here limits rights that cannot legally be waived.
 ====
 Fonts

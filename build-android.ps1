@@ -24,5 +24,5 @@ if ($LASTEXITCODE) {exit $LASTEXITCODE}
 Push-Location android
 try { .\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a" "-Pandroid.enableMinifyInReleaseBuilds=false" "-Pandroid.enableShrinkResourcesInReleaseBuilds=false" --max-workers=2 -x lintVitalRelease *> ../android-build.log } finally {Pop-Location}
 if ($LASTEXITCODE) {exit $LASTEXITCODE}
-$file=if($QA){'test-results/isolated.apk'}else{'q04ti-Shelf.apk'}
+$file=if($QA){'test-results/isolated.apk'}else{'Readvyn-legacy.apk'}
 Copy-Item -LiteralPath android/app/build/outputs/apk/release/app-release.apk -Destination $file

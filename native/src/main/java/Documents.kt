@@ -25,10 +25,10 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
-private const val origin="https://readify.invalid/"
+private const val origin="https://readvyn.invalid/"
 internal fun publicationPath(base:String,href:String):String{
  val uri=java.net.URI(origin+Uri.encode(base,"/")).resolve(href.replace(" ","%20")).normalize()
- require(uri.host=="readify.invalid"&&uri.scheme=="https")
+ require(uri.host=="readvyn.invalid"&&uri.scheme=="https")
  return uri.path.removePrefix("/")
 }
 private fun ZipFile.xml(name:String,visit:(XmlPullParser)->Unit){

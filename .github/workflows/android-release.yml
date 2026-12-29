@@ -41,12 +41,12 @@ jobs:
           printf '%s' "$STORE" | base64 -d > "$key"
           unset STORE
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$signer" sign --ks "$key" --ks-key-alias q04ti-shelf --ks-pass env:SHELF_RELEASE_PASSWORD --out Readify-release.apk ShelfNative-release-unsigned.apk
+          "$signer" sign --ks "$key" --ks-key-alias q04ti-shelf --ks-pass env:SHELF_RELEASE_PASSWORD --out Readvyn-release.apk ShelfNative-release-unsigned.apk
           unset SHELF_RELEASE_PASSWORD
-          "$signer" verify --print-certs Readify-release.apk | grep -F 'Signer #1 certificate SHA-256 digest: a609873cb76d0e7a10b33ed3e8de5e8b37185cb8d9705f8b1ad168077ceb7a56'
-          sha256sum Readify-release.apk
+          "$signer" verify --print-certs Readvyn-release.apk | grep -F 'Signer #1 certificate SHA-256 digest: a609873cb76d0e7a10b33ed3e8de5e8b37185cb8d9705f8b1ad168077ceb7a56'
+          sha256sum Readvyn-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: signed-apk
-          path: Readify-release.apk
+          path: Readvyn-release.apk
           if-no-files-found: error

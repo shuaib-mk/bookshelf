@@ -205,7 +205,7 @@ leaf.beginOpening=()=>{
   webStock(p,opts,b.id,n,W/leaf.clientWidth);
   p.fillStyle=opts.night?"#eee":"#28241e";p.textAlign="center";
   p.font=Math.round(W*.055)+"px Georgia";
-  p.fillText([b.title,b.author,"Readify",b.title,b.author][i]||b.title,W/2,H*(.32+i*.04),W*.78);
+  p.fillText([b.title,b.author,"Readvyn",b.title,b.author][i]||b.title,W/2,H*(.32+i*.04),W*.78);
   return images[i]=c;
  }
  // Project connected strips from the fixed binding. The tip trails the root.

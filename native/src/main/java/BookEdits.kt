@@ -152,12 +152,12 @@ internal fun sectionEdges(body:String):IntArray {
  }
  }
  Disclosure("Download book artwork"){
- Hint("Saves the available image or a Readify rendering where the source has no scan.")
+ Hint("Saves the available image or a Readvyn rendering where the source has no scan.")
  for((field,label) in listOf("image" to "Front","spine" to "Spine","back" to "Back")){
  TextButton({
  side=field
  export.launch(b.str("title").take(64).replace('/','-')+"-"+label+".png")
- }){Text(label+if(b.str(field).isBlank())" · Readify rendering" else " · Saved image")}
+ }){Text(label+if(b.str(field).isBlank())" · Readvyn rendering" else " · Saved image")}
  }
  if(result.isNotBlank())Hint(result)
  }

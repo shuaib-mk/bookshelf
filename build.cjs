@@ -25,7 +25,7 @@ const html = read("index.html")
           '")',
       ),
   )
-  .replace("/*READER*/", () => "const readifyCredits="+JSON.stringify(credits)+";\n"+read("reader.js"))
+  .replace("/*READER*/", () => "const readvynCredits="+JSON.stringify(credits)+";\n"+read("reader.js"))
   .replace("/*SHELF*/", () => read("shelf.js"))
   .replace("<script>", () => libs + "<script>")
   .replace("/*MODULES*/", () =>

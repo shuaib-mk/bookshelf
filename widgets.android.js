@@ -48,7 +48,7 @@ function render({ widgetName: name, width, height }) {
         : name === "Notes" && data.notes?.length
           ? data.notes[Math.floor(Date.now() / 86400000) % data.notes.length]
               .text
-          : "Open q04ti Shelf";
+          : "Open Readvyn";
   if (name === "Bookshelf" && image)
     return (
       <ImageWidget

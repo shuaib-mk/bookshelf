@@ -50,7 +50,7 @@ class DailyReminder:BroadcastReceiver(){
  context.scheduleReading()
  if(intent.action!=CHANNEL||!context.canRemind())return
  val notice=Notification.Builder(context,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_agenda)
- .setContentTitle("Time to read").setContentText("Pick up where you left off in Readify.")
+ .setContentTitle("Time to read").setContentText("Pick up where you left off in Readvyn.")
  .setContentIntent(launchTab(context,2)).setAutoCancel(true).build()
  context.getSystemService(NotificationManager::class.java).notify(NUMBER,notice)
  }
@@ -85,7 +85,7 @@ class DailyReminder:BroadcastReceiver(){
  Text("Add a home screen widget")
  val manager=remember{AppWidgetManager.getInstance(ctx)}
  var manual by remember{mutableStateOf(!manager.isRequestPinAppWidgetSupported)}
- if(manual)Hint("Hold a blank area on your home screen, choose Widgets, then Readify.")
+ if(manual)Hint("Hold a blank area on your home screen, choose Widgets, then Readvyn.")
  else listOf("Shelf" to ShelfWidget::class.java,"Progress" to ProgressWidget::class.java,"Notes" to NotesWidget::class.java,"Streak" to StreakWidget::class.java).forEach{(label,type)->
  PickerButton(label){manual=!runCatching{manager.requestPinAppWidget(ComponentName(ctx,type),null,null)}.getOrDefault(false)}
  }

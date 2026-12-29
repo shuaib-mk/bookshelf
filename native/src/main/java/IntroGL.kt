@@ -26,7 +26,7 @@ internal fun openingStack(phases:FloatArray,flip:Float,cycle:Float):Int{
 
 internal class IntroView(context:android.content.Context,val book:OpeningBook,
  val ready:()->Unit,val failed:()->Unit):TextureView(context),TextureView.SurfaceTextureListener {
- private val worker=HandlerThread("Readify binding").apply{start()}
+ private val worker=HandlerThread("Readvyn binding").apply{start()}
  private val queue=Handler(worker.looper)
  private var renderer:IntroGpu?=null
  @Volatile private var clock=0f
@@ -37,7 +37,7 @@ internal class IntroView(context:android.content.Context,val book:OpeningBook,
   if(!stopped)try{renderer?.frame(clock,book)}catch(e:Exception){errorFrame(e)}
  }
  private fun errorFrame(e:Exception){
-  android.util.Log.e("ReadifyIntro","Failed to render",e)
+  android.util.Log.e("ReadvynIntro","Failed to render",e)
   post{if(!stopped)failed()}
  }
  fun seek(t:Float){if(clock==t)return;clock=t;queue.removeCallbacks(draw);queue.post(draw)}

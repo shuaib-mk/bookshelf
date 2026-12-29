@@ -20,8 +20,10 @@ private const val updateChannel="readify-releases"
 private const val jobId=45609
 private const val interval=12*60*60*1000L
 private val versionPattern=Regex("""[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}""")
+// Keep the original tag and a second APK filename for the first rebrand update.
+private fun releaseTag(version:String)=if(version=="0.4.28")"readify-v$version" else "readvyn-v$version"
 internal data class ReleaseApk(val version:String,val bytes:Long,val digest:String){
- val url get()="https://github.com/$repository/releases/download/readify-v$version/Readify-$version.apk"
+ val url get()="https://github.com/$repository/releases/download/${releaseTag(version)}/Readvyn-$version.apk"
 }
 internal fun newerVersion(a:String,b:String):Boolean{
  if(!versionPattern.matches(a)||!versionPattern.matches(b))return false
@@ -34,13 +36,13 @@ internal fun releaseFor(list:JSONArray,current:String):ReleaseApk?{
  for(i in 0 until list.length()){
   val r=list.optJSONObject(i)?:continue
   val tag=r.optString("tag_name")
-  if(!tag.startsWith("readify-v")||r.optBoolean("draft",true)||r.optBoolean("prerelease",true))continue
-  val v=tag.removePrefix("readify-v")
+  if((!tag.startsWith("readvyn-v")&&tag!="readify-v0.4.28")||r.optBoolean("draft",true)||r.optBoolean("prerelease",true))continue
+  val v=tag.substringAfter("-v")
   if(!newerVersion(v,best?.version?:current))continue
   val files=r.optJSONArray("assets")?:continue
   for(j in 0 until files.length()){
    val f=files.optJSONObject(j)?:continue
-   if(f.optString("name")!="Readify-$v.apk"||f.optString("state")!="uploaded")continue
+   if(f.optString("name")!="Readvyn-$v.apk"||f.optString("state")!="uploaded")continue
    val size=f.optLong("size")
    val hash=f.optString("digest")
    if(size !in 1L..300_000_000L||!hash.matches(Regex("sha256:[a-f0-9]{64}")))continue
@@ -62,7 +64,7 @@ private fun connection(url:String,head:Boolean=false):HttpsURLConnection{
    if(head)c.requestMethod="HEAD"
    c.setRequestProperty("Accept-Encoding","identity")
    c.connectTimeout=10000;c.readTimeout=20000;c.useCaches=false;c.instanceFollowRedirects=false
-   c.setRequestProperty("User-Agent","Readify-Android")
+   c.setRequestProperty("User-Agent","Readvyn-Android")
    when(val code=c.responseCode){
     200->return c
     301,302,303,307,308->target=URL(target,c.getHeaderField("Location")?:throw IOException())
@@ -75,7 +77,7 @@ private fun connection(url:String,head:Boolean=false):HttpsURLConnection{
  throw IOException()
 }
 internal fun releaseChecksum(line:String):Pair<String,String>{
- val match=Regex("""([a-f0-9]{64})[ \t]+Readify-([0-9.]+)\.apk""").matchEntire(line.trim())
+ val match=Regex("""([a-f0-9]{64})[ \t]+(?:Readvyn|Readify)-([0-9.]+)\.apk""").matchEntire(line.trim())
   ?:throw IOException("Invalid release checksum")
  val version=match.groupValues[2]
  if(!versionPattern.matches(version))throw IOException("Invalid release version")
@@ -122,7 +124,7 @@ internal fun Exception.updateMessage()=when(this){
 
 internal fun Context.updatePrefs()=getSharedPreferences("release_checks",Context.MODE_PRIVATE)
 internal fun Context.currentRelease()=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
-internal fun Context.updatesAllowed()=updatePrefs().getBoolean("enabled",true) &&
+internal fun Context.updatesAllowed()=!BuildConfig.PLAY_STORE && updatePrefs().getBoolean("enabled",true) &&
  packageManager.getInstallerPackageName(packageName)!="com.android.vending"
 internal fun promptDue(version:String,installed:String,ignored:String,deferred:String,until:Long,now:Long)=
  newerVersion(version,installed)&&version!=ignored&&(version!=deferred||now>=until)
@@ -130,7 +132,7 @@ internal fun promptDue(version:String,installed:String,ignored:String,deferred:S
 private fun SharedPreferences.mutedRelease(version:String,now:Long)=
  getString("ignored","")==version||(getString("deferred","")==version&&now<getLong("until",0))
 
-internal object ReadifyUpdates{
+internal object ReadvynUpdates{
  fun respond(ctx:Context,version:String,ignore:Boolean){
   val edit=ctx.updatePrefs().edit()
   if(ignore)edit.putString("ignored",version)
@@ -146,7 +148,7 @@ internal object ReadifyUpdates{
    val installed=ctx.currentRelease()
    File(ctx.cacheDir,"updates").listFiles()?.forEach{ f ->
     if(System.currentTimeMillis()-f.lastModified()>86400000L ||
-      (f.extension=="apk"&&!newerVersion(f.nameWithoutExtension.removePrefix("Readify-"),installed)))f.delete()
+      (f.extension=="apk"&&!newerVersion(f.nameWithoutExtension.removePrefix("Readvyn-"),installed)))f.delete()
    }
    val jobs=ctx.getSystemService(JobScheduler::class.java)
    if(!ctx.updatesAllowed()){
@@ -194,7 +196,7 @@ internal object ReadifyUpdates{
   if(Build.VERSION.SDK_INT>=33&&ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return false
   val pending=PendingIntent.getActivity(ctx,jobId,Intent(ctx,UpdateActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   manager.notify(jobId,Notification.Builder(ctx,updateChannel).setSmallIcon(android.R.drawable.stat_sys_download_done)
-   .setContentTitle("Readify ${apk.version} is available").setContentText("Tap to review and download the signed update.")
+   .setContentTitle("Readvyn ${apk.version} is available").setContentText("Tap to review and download the signed update.")
    .setContentIntent(pending).setAutoCancel(true).build())
   return true
  }
@@ -203,7 +205,7 @@ class ReleaseJob:JobService(){
  private var task:Job?=null
  override fun onStartJob(params:JobParameters):Boolean{
   task=CoroutineScope(Dispatchers.Main).launch{
-   try{ReadifyUpdates.checkFeed(applicationContext,false)}catch(e:CancellationException){throw e}catch(_:Exception){}
+   try{ReadvynUpdates.checkFeed(applicationContext,false)}catch(e:CancellationException){throw e}catch(_:Exception){}
    jobFinished(params,false)
   }
   return true
@@ -224,7 +226,7 @@ internal fun verifyArchive(ctx:Context,file:File,release:ReleaseApk){
 }
 internal suspend fun fetchUpdate(ctx:Context,apk:ReleaseApk,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
  val folder=File(ctx.cacheDir,"updates").apply{mkdirs()}
- val file=File(folder,"Readify-${apk.version}.apk")
+ val file=File(folder,"Readvyn-${apk.version}.apk")
  val temp=File.createTempFile("release",".part",folder)
  try{
   val hash=MessageDigest.getInstance("SHA-256")

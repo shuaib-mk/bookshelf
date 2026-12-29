@@ -24,7 +24,7 @@ class DocumentStorageTest{
  Publication(ctx,Uri.fromFile(file),false).use{
  check(it.rtl&&it.title=="حكاية"&&it.count==2)
  check(it.chapters.first()=="OPS/B 2.xhtml")
- check(it.response(Uri.parse("https://readify.invalid/OPS/A.xhtml")).data.bufferedReader().readText()=="<p>One</p>")
+ check(it.response(Uri.parse("https://readvyn.invalid/OPS/A.xhtml")).data.bufferedReader().readText()=="<p>One</p>")
  check(it.response(Uri.parse("https://other.invalid/OPS/A.xhtml")).data.read()==-1)
  }
  }

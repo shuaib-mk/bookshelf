@@ -6,8 +6,8 @@ $dir = "$HOME/.android/q04ti-shelf-release"
 $key = "$dir/signing.p12"
 $secret = "$dir/signing.secret"
 $aliasName = 'q04ti-shelf'
-$apk = "$PSScriptRoot/../Readify-release.apk"
-if ($Candidate) { $apk = "$PSScriptRoot/build/Readify-candidate.apk" }
+$apk = "$PSScriptRoot/../Readvyn-release.apk"
+if ($Candidate) { $apk = "$PSScriptRoot/build/Readvyn-candidate.apk" }
 $unsigned = "$PSScriptRoot/build/outputs/apk/release/ShelfNative-release-unsigned.apk"
 & "$PSScriptRoot/../android/gradlew.bat" -p $PSScriptRoot assembleRelease testDebugUnitTest
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
@@ -24,7 +24,7 @@ $password = Get-Content $secret | ConvertTo-SecureString
 try {
     $env:SHELF_RELEASE_PASSWORD = [Net.NetworkCredential]::new('', $password).Password
     if ($CreateKey) {
-        & "$env:JAVA_HOME/bin/keytool.exe" -genkeypair -storetype PKCS12 -keystore $key -storepass:env SHELF_RELEASE_PASSWORD -alias $aliasName -keyalg RSA -keysize 4096 -validity 15000 -dname 'CN=Readify'
+        & "$env:JAVA_HOME/bin/keytool.exe" -genkeypair -storetype PKCS12 -keystore $key -storepass:env SHELF_RELEASE_PASSWORD -alias $aliasName -keyalg RSA -keysize 4096 -validity 15000 -dname 'CN=Readvyn'
         if ($LASTEXITCODE -ne 0) { throw 'Key creation failed' }
     }
     & "$tools/apksigner.bat" sign --ks $key --ks-key-alias $aliasName --ks-pass env:SHELF_RELEASE_PASSWORD --out $apk $unsigned

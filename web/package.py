@@ -9,7 +9,7 @@ worker = (root / "worker.js").read_text(encoding="utf8")
 files = json.loads(re.search(r"^const files=(\[.*?\]);", worker, re.M)[1]) + ["worker.js"]
 if not {"index.html","reader.html","install.html","app.webmanifest","icon192.png","icon.png"} <= set(files):
     raise ValueError("Incomplete app")
-out = root / "Shelf-web-preview.zip"
+out = root / "Readvyn-web.zip"
 tmp = out.with_suffix(".tmp")
 with ZipFile(tmp, "w") as z:
     for name in sorted(files):

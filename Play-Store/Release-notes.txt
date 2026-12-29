@@ -1,0 +1,1 @@
+Welcome to Readvyn. Explore 50 classics, arrange your shelves and track your reading. This version includes smaller Android packaging, improved widget refreshes, a corrected offline catalog index and a new opening cover.

@@ -1,5 +1,5 @@
 01-library.png
-Readify library with illustrated books, a trailing plant and a globe on wooden shelves.
+Readvyn library with illustrated books, a trailing plant and a globe on wooden shelves.
 
 02-bindings.png
 A three-dimensional edition of Pride and Prejudice showing its blue and gold peacock cover and spine.
@@ -23,4 +23,4 @@ A weekly chart of seven book spines shows daily reading times and a list of most
 A climbing plant spreads over a wooden shelf among books, a globe and a mantel clock.
 
 Feature-graphic.png
-Readify, your personal library. Books and a trailing plant on wooden shelves.
+Readvyn, your personal library. Books and a trailing plant on wooden shelves.

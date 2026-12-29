@@ -50,7 +50,7 @@ internal fun readBackup(stream:InputStream):String=stream.buffered().use{input->
  val parent=Docs.buildDocumentUriUsingTree(uri,Docs.getTreeDocumentId(uri))
  val slot=1-prefs.getInt("slot",0)
  val old=prefs.getString("copy$slot",null)
- val dst=checkNotNull(Docs.createDocument(resolver,parent,"application/gzip","Readify-${System.currentTimeMillis()}.json.gz"))
+ val dst=checkNotNull(Docs.createDocument(resolver,parent,"application/gzip","Readvyn-${System.currentTimeMillis()}.json.gz"))
  try{
  GZIPOutputStream(checkNotNull(resolver.openOutputStream(dst))).bufferedWriter().use{it.write(db.toString())}
  check(folder==prefs.getString("folder",null))
@@ -70,7 +70,7 @@ internal fun readBackup(stream:InputStream):String=stream.buffered().use{input->
  active=true;lib.backupStatus="Preparing backup…";lib.scheduleBackup(lib.data)
  }.onFailure{lib.backupStatus="Choose a writable folder."}
  }
- Hint("While Readify runs, changes are backed up after a short delay. Automatic backups keep two compressed copies in your chosen folder. Anyone with access can read them. Linked files stay separate. After reinstalling, use Import library and reconnect those files.")
+ Hint("While Readvyn runs, changes are backed up after a short delay. Automatic backups keep two compressed copies in your chosen folder. Anyone with access can read them. Linked files stay separate. After reinstalling, use Import library and reconnect those files.")
  if(active){
  val last=prefs.getLong("last",0L)
  if(last>0)Hint("Last saved "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last)))
@@ -88,7 +88,7 @@ internal fun readBackup(stream:InputStream):String=stream.buffered().use{input->
  val ctx=LocalContext.current
  val scope=rememberCoroutineScope()
  Disclosure("Privacy & storage"){
- Hint("Readify keeps your library, photos, notes and reading history on this device. Scanning uses your camera. Reminders use notifications. Tilt and light sensors adjust the artwork.")
+ Hint("Readvyn keeps your library, photos, notes and reading history on this device. Scanning uses your camera. Reminders use notifications. Tilt and light sensors adjust the artwork.")
  Hint("Searches can send titles, ISBNs and queries to Google Books, Open Library, Internet Archive or Wikisource. Downloads and covers also contact Project Gutenberg and image hosts. These services can see your IP address. Optional sync sends library records to your Supabase project. Disconnecting stops future sync and leaves remote records in place.")
  Hint("A local recovery copy may retain earlier records after sync. Automatic folder backups and exports remain until you delete them. To erase all private app data, clear storage in Android settings.")
  Hint("Export your library under Backups & imports. Remove books from their details. Deleting a linked book leaves its original file in place.")

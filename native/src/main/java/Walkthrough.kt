@@ -40,7 +40,7 @@ private val tips=listOf(
  Tip("pencil",3,"Capture a thought","Use the pencil to save a note or quote. Long-press a note to pin or unpin it."),
  Tip("goal",4,"See your progress","Check reading time, streaks and finished books. Set your goals in Home settings."),
  Tip("settings",0,"Bring your library","Open Settings for imports, backups and the option to replay this tour."),
- Tip("imports",0,"Import from another app","Open Backups & imports for CSV book lists, Kindle clippings or a Readify backup.","Settings")
+ Tip("imports",0,"Import from another app","Open Backups & imports for CSV book lists, Kindle clippings or a Readvyn backup.","Settings")
 )
 
 @Composable internal fun Walkthrough(tour:TourTargets,hasBooks:Boolean,barHeight:Dp,show:(Tip)->Unit,close:()->Unit){
