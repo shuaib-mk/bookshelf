@@ -116,7 +116,7 @@ internal val onlineLaunch=staticCompositionLocalOf<(OnlineSession)->Unit>{error(
 
 @Composable internal fun OnlineHost(lib:Library,content:@Composable ()->Unit){
  var session by remember{mutableStateOf<OnlineSession?>(null)}
- val launch=remember{{next:OnlineSession->session=next}}
+ val launch=remember{{next:OnlineSession->lib.supportEligible=false;session=next}}
  Box(Modifier.fillMaxSize()){
   CompositionLocalProvider(onlineLaunch provides launch){content()}
   session?.let{live->key(live){

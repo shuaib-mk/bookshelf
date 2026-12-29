@@ -20,7 +20,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import java.io.File
 
-@Composable internal fun UpdateNotice(ready:Boolean){
+@Composable internal fun UpdateNotice(ready:Boolean):Boolean{
  val ctx=LocalContext.current
  val prefs=remember{ctx.updatePrefs()}
  val lifecycle=(LocalActivity.current as ComponentActivity).lifecycle
@@ -38,7 +38,7 @@ import java.io.File
   refresh()
   onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener);lifecycle.removeObserver(observer)}
  }
- if(!ready||version.isEmpty())return
+ if(!ready||version.isEmpty())return false
  val target=version
  val until=prefs.getLong("until",0)
  var now by remember(target,until){mutableLongStateOf(System.currentTimeMillis())}
@@ -46,7 +46,7 @@ import java.io.File
   if(until>now){delay(until-System.currentTimeMillis());now=System.currentTimeMillis()}
  }
  if(!promptDue(target,installed,prefs.getString("ignored","").orEmpty(),
-  prefs.getString("deferred","").orEmpty(),until,now))return
+  prefs.getString("deferred","").orEmpty(),until,now))return false
  fun dismiss(ignore:Boolean=false){
   version=""
   ReadifyUpdates.respond(ctx,target,ignore)
@@ -68,6 +68,7 @@ import java.io.File
    }
   }
  }
+ return true
 }
 
 class UpdateActivity:ComponentActivity(){

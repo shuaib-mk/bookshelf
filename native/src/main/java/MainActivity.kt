@@ -61,12 +61,20 @@ val movingCover=compositionLocalOf<androidx.compose.runtime.State<Rect?>>{mutabl
 val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
 class MainActivity:ComponentActivity(){
  private val lib by viewModels<Library>()
- private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.showGuide=false;lib.introduction=false;lib.afterOpening=null;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
+ internal var lastTouch=0L
+ override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean{
+ lastTouch=if(event.actionMasked==android.view.MotionEvent.ACTION_UP||event.actionMasked==android.view.MotionEvent.ACTION_CANCEL)android.os.SystemClock.uptimeMillis() else Long.MAX_VALUE
+ return super.dispatchTouchEvent(event)
+ }
+ private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.supportEligible=false;lib.showGuide=false;lib.introduction=false;lib.afterOpening=null;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
  override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);navigate(intent)}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(0),navigationBarStyle=SystemBarStyle.dark(0))
  window.isNavigationBarContrastEnforced=false
  if(state==null){
+  if(!intent.hasExtra("tab")&&intent.action==android.content.Intent.ACTION_MAIN){
+   lib.supportEligible=beginSupportVisit(this,lib.logs,lib.showGuide)
+  }
   val destination=lib.data.optInt("launchTab",1).coerceIn(0,4)
   lib.tab=destination
   if(playOpening(lib.showGuide,lib.everyOpening,intent.hasExtra("tab"),lib.data.optInt("motionMs",310))){
@@ -447,7 +455,12 @@ private class CoverPosition {
  Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
  }
  }
- UpdateNotice(overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide)
+ val free=overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide
+ val updating=UpdateNotice(free)
+ if(updating&&lib.supportEligible)SideEffect{lib.supportEligible=false}
+ SupportNotice(lib,free&&!updating&&lib.tab==0&&!opening&&lifted.value==null&&explore.isEmpty()&&
+ !editing&&lib.error.isEmpty()&&snack.currentSnackbarData==null&&shelfLaunch.current?.ready!=false&&
+ lib.data.optLong("timerStart")==0L)
  SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight))
  val ms=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val sheetMs=ms

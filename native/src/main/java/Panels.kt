@@ -41,13 +41,9 @@ import androidx.core.content.FileProvider
 
 @Composable private fun SupportDeveloper(lib:Library){
  val browser=LocalUriHandler.current
- val url="https://buymeacoffee.com/q04ti"
+ val context=LocalContext.current
  Surface(
-  onClick={
-   try{browser.openUri(url)}
-   catch(_:IllegalArgumentException){lib.error="Open $url in your browser."}
-   catch(_:SecurityException){lib.error="Open $url in your browser."}
-  },
+  onClick={openCoffee(context,browser,lib)},
   modifier=Modifier.fillMaxWidth(),
   shape=RoundedCornerShape(18.dp),
   color=Color(0xff10281d),
