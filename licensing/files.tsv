@@ -1,0 +1,402 @@
+File	Notice or review route
+.gitattributes	LICENSE • q04ti original portions only
+.github/workflows/android-release.yml	LICENSE • q04ti original portions only
+.gitignore	LICENSE • q04ti original portions only
+Android-Book.png	Original portions under LICENSE • verify underlying assets
+Android-Edges.png	Original portions under LICENSE • verify underlying assets
+Android-Library.png	Original portions under LICENSE • verify underlying assets
+Android-QA.png	Original portions under LICENSE • verify underlying assets
+Android-Reader.png	Original portions under LICENSE • verify underlying assets
+Archive-sources.md	LICENSE • q04ti original portions only
+Explore.md	LICENSE • q04ti original portions only
+LICENSE	LICENSE • q04ti original portions only
+Play-Store/Alt-text.txt	LICENSE • q04ti original portions only
+Play-Store/Feature-graphic.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/01-library.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/02-bindings.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/03-page-turn.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/04-spread.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/05-notes.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/06-timer.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/07-stats.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Phone/08-plants.png	Original portions under LICENSE • verify underlying assets
+Play-Store/Preview.jpg	Original portions under LICENSE • verify underlying assets
+Play-Store/Readify-Play-Store.zip	LICENSE • q04ti original portions only
+README.md	LICENSE • q04ti original portions only
+ReaderWindow.kt	LICENSE • q04ti original portions only
+Shelf-comparison.html	Mixed • LICENSE and individual notices
+android/gradle/wrapper/gradle-wrapper.jar	Gradle wrapper • upstream terms
+android/gradle/wrapper/gradle-wrapper.properties	Gradle wrapper • upstream terms
+android/gradlew	Gradle wrapper • upstream terms
+android/gradlew.bat	Gradle wrapper • upstream terms
+app.json	LICENSE • q04ti original portions only
+assets/classics.jpg	Original portions under LICENSE • verify underlying assets
+assets/q04tiText-Regular.ttf	q04ti Text • verify grant • Q04T applies to app only
+assets/reading.jpg	Original portions under LICENSE • verify underlying assets
+assets/walnut.jpg	Original portions under LICENSE • verify underlying assets
+build-android.ps1	LICENSE • q04ti original portions only
+build.cjs	LICENSE • q04ti original portions only
+check.cjs	LICENSE • q04ti original portions only
+cloud.js	LICENSE • q04ti original portions only
+compare-native.cjs	LICENSE • q04ti original portions only
+controls.js	LICENSE • q04ti original portions only
+controls.test.cjs	LICENSE • q04ti original portions only
+features.js	LICENSE • q04ti original portions only
+index.html	LICENSE • q04ti original portions only
+index.js	LICENSE • q04ti original portions only
+jackets.js	LICENSE • q04ti original portions only
+jackets.test.cjs	LICENSE • q04ti original portions only
+licensing/README.md	LICENSE • q04ti original portions only
+licensing/files.tsv	LICENSE • q04ti original portions only
+licensing/font_notice.py	LICENSE • q04ti original portions only
+licensing/generate.py	LICENSE • q04ti original portions only
+licensing/libyuv.txt	BSD-3-Clause • upstream notice
+licensing/npm.tsv	Dependency metadata • licensing/npm.tsv
+licensing/runtime.gradle	LICENSE • q04ti original portions only
+licensing/zint-bsd.txt	BSD-3-Clause • upstream notice
+more.cjs	LICENSE • q04ti original portions only
+motion.test.cjs	LICENSE • q04ti original portions only
+native-config.cjs	LICENSE • q04ti original portions only
+native/PRIVACY.md	LICENSE • q04ti original portions only
+native/SOUNDS.md	LICENSE • q04ti original portions only
+native/build.gradle	LICENSE • q04ti original portions only
+native/build.ps1	LICENSE • q04ti original portions only
+native/glass-mesh.cjs	LICENSE • q04ti original portions only
+native/gradle.properties	LICENSE • q04ti original portions only
+native/refresh_catalog.py	LICENSE • q04ti original portions only
+native/release.ps1	LICENSE • q04ti original portions only
+native/settings.gradle	LICENSE • q04ti original portions only
+native/src/main/AndroidManifest.xml	LICENSE • q04ti original portions only
+native/src/main/assets/EBGaramond-OFL.txt	SIL OFL 1.1 • credits.txt
+native/src/main/assets/Noto-OFL.txt	SIL OFL 1.1 • credits.txt
+native/src/main/assets/archive.json	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/105.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/105.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/11.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/11.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/113.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/113.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1184.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1184.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/120.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/120.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/121.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/121.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1257.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1257.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1260.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1260.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1342.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1342.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/135.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/135.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1399.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1399.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1400.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1400.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/141.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/141.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/158.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/158.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/159.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/159.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/16.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/16.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/161.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/161.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1661.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/1661.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/174.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/174.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/205.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/205.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/209.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/209.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/215.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/215.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2265.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2265.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/236.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/236.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/244.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/244.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2554.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2554.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2600.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2600.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2701.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2701.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/28054.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/28054.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2852.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/2852.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/345.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/345.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/35.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/35.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/36.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/36.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/43.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/43.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/45.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/45.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/46.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/46.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/514.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/514.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/521.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/521.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/5230.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/5230.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/55.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/55.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/60.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/60.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/730.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/730.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/74.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/74.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/76.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/76.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/766.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/766.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/768.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/768.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/829.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/829.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/84.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/84.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/98.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/98.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/996.jpg	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/books/996.txt	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/credits.txt	Mixed • LICENSE and individual notices
+native/src/main/assets/decor/bonsai.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/bust.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/camera.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/candle.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/cat.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/clock.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/echeveria.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/elephant.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/fern.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/globe.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/hourglass.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/jade.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/knight.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/lamp.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/land.geojson	Natural Earth • public domain
+native/src/main/assets/decor/microscope.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/mug.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/pothos.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/vase.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/decor/vine_leaf.png	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/glass.bin	Original portions under LICENSE • verify underlying assets
+native/src/main/assets/glass.frag	LICENSE • q04ti original portions only
+native/src/main/assets/glass.vert	LICENSE • q04ti original portions only
+native/src/main/assets/gutenberg.tsv.gz	Edition or catalog • Archive-sources.md and credits.txt
+native/src/main/assets/ornaments.json	Original portions under LICENSE • verify underlying assets
+native/src/main/java/AndroidTools.kt	LICENSE • q04ti original portions only
+native/src/main/java/ArchiveSearch.kt	LICENSE • q04ti original portions only
+native/src/main/java/Arrangement.kt	LICENSE • q04ti original portions only
+native/src/main/java/BindingBench.kt	LICENSE • q04ti original portions only
+native/src/main/java/BookArt.kt	LICENSE • q04ti original portions only
+native/src/main/java/BookEdits.kt	LICENSE • q04ti original portions only
+native/src/main/java/BookEntrance.kt	LICENSE • q04ti original portions only
+native/src/main/java/Bookends.kt	LICENSE • q04ti original portions only
+native/src/main/java/Camera.kt	LICENSE • q04ti original portions only
+native/src/main/java/Catalog.kt	LICENSE • q04ti original portions only
+native/src/main/java/Clock.kt	LICENSE • q04ti original portions only
+native/src/main/java/Cloud.kt	LICENSE • q04ti original portions only
+native/src/main/java/DailyReminder.kt	LICENSE • q04ti original portions only
+native/src/main/java/Details.kt	LICENSE • q04ti original portions only
+native/src/main/java/Discovery.kt	LICENSE • q04ti original portions only
+native/src/main/java/Documents.kt	LICENSE • q04ti original portions only
+native/src/main/java/EdgeLeaves.kt	LICENSE • q04ti original portions only
+native/src/main/java/Explore.kt	LICENSE • q04ti original portions only
+native/src/main/java/FirstShelf.kt	LICENSE • q04ti original portions only
+native/src/main/java/FloatingDecor.kt	LICENSE • q04ti original portions only
+native/src/main/java/Glass3D.kt	LICENSE • q04ti original portions only
+native/src/main/java/GlassDock.kt	LICENSE • q04ti original portions only
+native/src/main/java/Gravity.kt	LICENSE • q04ti original portions only
+native/src/main/java/Handling.kt	LICENSE • q04ti original portions only
+native/src/main/java/Insights.kt	LICENSE • q04ti original portions only
+native/src/main/java/Inspect.kt	LICENSE • q04ti original portions only
+native/src/main/java/Instruments.kt	LICENSE • q04ti original portions only
+native/src/main/java/Interface.kt	LICENSE • q04ti original portions only
+native/src/main/java/IntroGL.kt	LICENSE • q04ti original portions only
+native/src/main/java/IntroRoom.kt	LICENSE • q04ti original portions only
+native/src/main/java/Jackets.kt	LICENSE • q04ti original portions only
+native/src/main/java/Library.kt	LICENSE • q04ti original portions only
+native/src/main/java/LibraryOpening.kt	LICENSE • q04ti original portions only
+native/src/main/java/Light.kt	LICENSE • q04ti original portions only
+native/src/main/java/MainActivity.kt	LICENSE • q04ti original portions only
+native/src/main/java/Manuscripts.kt	LICENSE • q04ti original portions only
+native/src/main/java/Memory.kt	LICENSE • q04ti original portions only
+native/src/main/java/Objects.kt	LICENSE • q04ti original portions only
+native/src/main/java/OnlineReading.kt	LICENSE • q04ti original portions only
+native/src/main/java/Overlays.kt	LICENSE • q04ti original portions only
+native/src/main/java/PageShader.kt	LICENSE • q04ti original portions only
+native/src/main/java/PageStats.kt	LICENSE • q04ti original portions only
+native/src/main/java/Panels.kt	LICENSE • q04ti original portions only
+native/src/main/java/PaperStock.kt	LICENSE • q04ti original portions only
+native/src/main/java/PaperTools.kt	LICENSE • q04ti original portions only
+native/src/main/java/PlantCare.kt	LICENSE • q04ti original portions only
+native/src/main/java/Pothos.kt	LICENSE • q04ti original portions only
+native/src/main/java/PrintLayout.kt	LICENSE • q04ti original portions only
+native/src/main/java/ProgressRecovery.kt	LICENSE • q04ti original portions only
+native/src/main/java/Reader.kt	LICENSE • q04ti original portions only
+native/src/main/java/ReadingDesk.kt	LICENSE • q04ti original portions only
+native/src/main/java/Recovery.kt	LICENSE • q04ti original portions only
+native/src/main/java/ReleaseUpdates.kt	LICENSE • q04ti original portions only
+native/src/main/java/Room.kt	LICENSE • q04ti original portions only
+native/src/main/java/Scan.kt	LICENSE • q04ti original portions only
+native/src/main/java/ShelfMove.kt	LICENSE • q04ti original portions only
+native/src/main/java/ShelfPhoto.kt	LICENSE • q04ti original portions only
+native/src/main/java/Spread.kt	LICENSE • q04ti original portions only
+native/src/main/java/SpreadBinding.kt	LICENSE • q04ti original portions only
+native/src/main/java/SpreadMesh.kt	LICENSE • q04ti original portions only
+native/src/main/java/Starter.kt	LICENSE • q04ti original portions only
+native/src/main/java/Storage.kt	LICENSE • q04ti original portions only
+native/src/main/java/SupportNotice.kt	LICENSE • q04ti original portions only
+native/src/main/java/Transfer.kt	LICENSE • q04ti original portions only
+native/src/main/java/Typesetting.kt	LICENSE • q04ti original portions only
+native/src/main/java/UpdateActivity.kt	LICENSE • q04ti original portions only
+native/src/main/java/Walkthrough.kt	LICENSE • q04ti original portions only
+native/src/main/java/WeeklyShelf.kt	LICENSE • q04ti original portions only
+native/src/main/java/WidgetCards.kt	LICENSE • q04ti original portions only
+native/src/main/res/drawable-nodpi/bookends.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/bound_readify.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/classics.jpg	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/note_clip.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/note_paper.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/reading.jpg	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/shelf_collection.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/support_forest.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/walnut.jpg	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable-nodpi/week_bindings.webp	Original portions under LICENSE • verify underlying assets
+native/src/main/res/drawable/shelf_icon.xml	Original portions under LICENSE • verify underlying assets
+native/src/main/res/font/binding_caps.ttf	SIL OFL 1.1 • credits.txt
+native/src/main/res/font/fleurons.ttf	SIL OFL 1.1 • credits.txt
+native/src/main/res/font/serif.ttf	q04ti Text • verify grant • Q04T applies to app only
+native/src/main/res/layout/widget.xml	LICENSE • q04ti original portions only
+native/src/main/res/raw/board.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/cover_close.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/cover_open.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/flutter.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/hinge.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/paper.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/riffle.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/slide.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/raw/softcover.wav	Public domain or CC0 • native/SOUNDS.md
+native/src/main/res/values-v31/styles.xml	LICENSE • q04ti original portions only
+native/src/main/res/values/styles.xml	LICENSE • q04ti original portions only
+native/src/main/res/xml/files.xml	LICENSE • q04ti original portions only
+native/src/main/res/xml/widget_info.xml	LICENSE • q04ti original portions only
+native/src/qa/AndroidManifest.xml	LICENSE • q04ti original portions only
+native/src/qa/kotlin/ShelfDeviceChecks.kt	LICENSE • q04ti original portions only
+native/src/snapshots/kotlin/DocumentStorageTest.kt	LICENSE • q04ti original portions only
+native/src/snapshots/kotlin/OpeningTest.kt	LICENSE • q04ti original portions only
+native/src/snapshots/kotlin/SpreadRenderTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/ArchiveTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/BookendsTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/CatalogEditsTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/DiscoveryTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/FinishTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/GlassMotionTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/GrowthTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/HandlingTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/InteractionTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/IntroFlightTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/LibraryTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/MemoryTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/OnlineReadingTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/OrnamentTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/PaperStockTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/QualityTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/QueueOpeningTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/ReadingWeekTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/RecoveryTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/ReleaseUpdateTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/RightEdgeTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/SheetMeshTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/SpreadMeshTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/StarterTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/TabDragTest.kt	LICENSE • q04ti original portions only
+native/src/test/java/VolumeTest.kt	LICENSE • q04ti original portions only
+output/imagegen/shelf-objects.png	Original portions under LICENSE • verify underlying assets
+package-lock.json	Dependency metadata • licensing/npm.tsv
+package.json	LICENSE • q04ti original portions only
+paper.js	LICENSE • q04ti original portions only
+phone-test.js	LICENSE • q04ti original portions only
+reader.js	LICENSE • q04ti original portions only
+scan.js	LICENSE • q04ti original portions only
+screens.cjs	LICENSE • q04ti original portions only
+shelf.js	LICENSE • q04ti original portions only
+styles.css	LICENSE • q04ti original portions only
+supabase.sql	LICENSE • q04ti original portions only
+web/DEPLOY.md	LICENSE • q04ti original portions only
+web/README.md	LICENSE • q04ti original portions only
+web/app.webmanifest	LICENSE • q04ti original portions only
+web/archive.js	LICENSE • q04ti original portions only
+web/bench.js	LICENSE • q04ti original portions only
+web/binding.js	LICENSE • q04ti original portions only
+web/build.cjs	LICENSE • q04ti original portions only
+web/collection.js	LICENSE • q04ti original portions only
+web/cover-test.cjs	LICENSE • q04ti original portions only
+web/desk.js	LICENSE • q04ti original portions only
+web/discovery-test.cjs	LICENSE • q04ti original portions only
+web/documents.js	LICENSE • q04ti original portions only
+web/edition.cjs	LICENSE • q04ti original portions only
+web/editions.cjs	LICENSE • q04ti original portions only
+web/entrance.js	LICENSE • q04ti original portions only
+web/explore.js	LICENSE • q04ti original portions only
+web/gallery.js	LICENSE • q04ti original portions only
+web/gestures.js	LICENSE • q04ti original portions only
+web/glass.js	LICENSE • q04ti original portions only
+web/gravity.js	LICENSE • q04ti original portions only
+web/handling.js	LICENSE • q04ti original portions only
+web/icon.png	Original portions under LICENSE • verify underlying assets
+web/icon192.png	Original portions under LICENSE • verify underlying assets
+web/index.html	LICENSE • q04ti original portions only
+web/ink.js	LICENSE • q04ti original portions only
+web/inspection-test.cjs	LICENSE • q04ti original portions only
+web/inspection.cjs	LICENSE • q04ti original portions only
+web/install-test.cjs	LICENSE • q04ti original portions only
+web/install.js	LICENSE • q04ti original portions only
+web/instruments.js	LICENSE • q04ti original portions only
+web/jackets.js	LICENSE • q04ti original portions only
+web/living.js	LICENSE • q04ti original portions only
+web/margins.js	LICENSE • q04ti original portions only
+web/memories.js	LICENSE • q04ti original portions only
+web/mesh-test.cjs	LICENSE • q04ti original portions only
+web/motion-test.cjs	LICENSE • q04ti original portions only
+web/motion.js	LICENSE • q04ti original portions only
+web/notebook.js	LICENSE • q04ti original portions only
+web/notes-test.cjs	LICENSE • q04ti original portions only
+web/objects.js	LICENSE • q04ti original portions only
+web/opening.js	LICENSE • q04ti original portions only
+web/package-lock.json	Dependency metadata • licensing/npm.tsv
+web/package.json	LICENSE • q04ti original portions only
+web/package.py	LICENSE • q04ti original portions only
+web/patina.js	LICENSE • q04ti original portions only
+web/photo.js	LICENSE • q04ti original portions only
+web/portable.js	LICENSE • q04ti original portions only
+web/print.js	LICENSE • q04ti original portions only
+web/room.css	LICENSE • q04ti original portions only
+web/room.js	LICENSE • q04ti original portions only
+web/screens.cjs	LICENSE • q04ti original portions only
+web/sources.js	LICENSE • q04ti original portions only
+web/spread.js	LICENSE • q04ti original portions only
+web/standard-test.cjs	LICENSE • q04ti original portions only
+web/standard.cjs	LICENSE • q04ti original portions only
+web/standard.css	LICENSE • q04ti original portions only
+web/standard.js	LICENSE • q04ti original portions only
+web/starter.js	LICENSE • q04ti original portions only
+web/stock.js	LICENSE • q04ti original portions only
+web/stream.js	LICENSE • q04ti original portions only
+web/test.cjs	LICENSE • q04ti original portions only
+web/upgrade.js	LICENSE • q04ti original portions only
+web/volume-test.cjs	LICENSE • q04ti original portions only
+web/worker.js	LICENSE • q04ti original portions only
+widgets.android.js	LICENSE • q04ti original portions only

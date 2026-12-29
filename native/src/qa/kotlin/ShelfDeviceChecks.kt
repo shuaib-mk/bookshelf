@@ -15,6 +15,7 @@ class ShelfDeviceChecks:Instrumentation(){
  try{
  val ctx=targetContext
  check(ctx.packageName=="app.q04ti.shelf.compose.uitest")
+ check(ctx.assets.open("gutenberg.tsv").bufferedReader().use{it.readLine()}.startsWith("1\t"))
  val art=BookArt(ctx)
  val decor=Decor(art)
  check(studioByCode.size==21)

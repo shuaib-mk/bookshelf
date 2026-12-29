@@ -106,7 +106,7 @@ function openPaper(b, edit = false) {
     step = (size * opts.leading) / 10 * (preview ? 1.18 : 1);
     if(preview) inset=Math.max(inset,(W-(opts.point*34+40)*ratio)/2+opts.inset*ratio);
     rows = Math.max(1, Math.floor((H - 82 * ratio) / step));
-    face = size + 'px "Anthropic Serif",Georgia,serif';
+    face = size + 'px "q04ti Text",Georgia,serif';
     ctx.font = face;
     lines = [];
     const limit = W - 2 * inset,
@@ -213,7 +213,7 @@ function openPaper(b, edit = false) {
           W - 2 * inset,
         ),
       );
-    c.font = '24px "Anthropic Serif"';
+    c.font = '24px "q04ti Text"';
     c.textAlign = "center";
     c.globalAlpha = 0.65;
     c.fillText(n + 1 + "   /   " + count, W / 2, H - 31);

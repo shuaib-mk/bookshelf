@@ -552,6 +552,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val moving=lifted.value?.anchor===anchor
  if(ornament.key=="lamp"&&!held&&!moving){
  Canvas(Modifier.offset(left.dp,(top-baseY).dp).size(r.width.dp,r.height.dp).zIndex(3f)){
+ if(lit<=0f)return@Canvas
  val point=Offset(size.width*.5f,size.height*.32f)
  val radius=size.height*1.42f
  drawCircle(Brush.radialGradient(listOf(Color(0x77ffdd83),Color.Transparent),point,radius),radius,point,alpha=lit,blendMode=BlendMode.Screen)
@@ -580,7 +581,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  else if(slot.ids.size>1)Column(tile.clickable(interactionSource=null,indication=null){choose()}){slot.ids.forEach{id->
  val b=byId.getValue(id)
  val loader=shelfLaunch.current
- val bitmap=key(b){produceState(remember(b){art.cachedFace(b,"spine")?.asImageBitmap()}){
+ val cached=remember(art,b){art.cachedFace(b,"spine")?.asImageBitmap()}
+ val bitmap=cached?:key(art,b){produceState<androidx.compose.ui.graphics.ImageBitmap?>(cached){
   if(value==null)value=(loader?.obtain(b,"spine")?:withContext(Dispatchers.Default){art.face(b,"spine")}).asImageBitmap()
  }.value}
  Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}

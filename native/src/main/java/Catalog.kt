@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.json.*
-import java.util.zip.GZIPInputStream
 
 internal val sources=listOf("My library","Internet Archive","Gutenberg","Open Library","Wikisource","ويكي مصدر")
 private fun wiki(provider:Int)="https://"+(if(provider==5)"ar" else "en")+".wikisource.org"
@@ -26,7 +25,7 @@ private suspend fun remote(url:String,limit:Int=3_000_000):JSONObject{
 // Keep just one contiguous string, never a JSON object for every catalog entry.
 private var catalog=java.lang.ref.SoftReference<String>(null)
 @Synchronized private fun titles(assets:AssetManager):String=catalog.get()?:
- GZIPInputStream(assets.open("gutenberg.tsv.gz")).bufferedReader().use{it.readText()}.also{catalog=java.lang.ref.SoftReference(it)}
+ assets.open("gutenberg.tsv").bufferedReader().use{it.readText()}.also{catalog=java.lang.ref.SoftReference(it)}
 
 internal suspend fun gutenberg(text:String,q:String,page:Int):JSONObject {
  val terms=q.trim().split(Regex("\\s+"))

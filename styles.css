@@ -800,8 +800,8 @@ details[open]{padding-bottom:12px}
 .hero .face{max-height:220px}
 @media(max-width:520px){dialog:not(:has(.stage)){margin:auto 0 0;max-width:100%;border-radius:22px 22px 0 0;padding-bottom:26px}header strong{font-size:18px}}
 
-@font-face{font-family:"Anthropic Serif";src:url(data:font/ttf;base64,USER_SERIF) format('truetype');font-weight:100 900;font-display:swap}
-:root{--paper:#ededed;--sub:#aaa;--surface:#1c1c1c;--rule:#333;--serif:"Anthropic Serif",Georgia,serif;color-scheme:dark;accent-color:#e2e2e2}
+@font-face{font-family:"q04ti Text";src:url(data:font/ttf;base64,USER_SERIF) format('truetype');font-weight:100 900;font-display:swap}
+:root{--paper:#ededed;--sub:#aaa;--surface:#1c1c1c;--rule:#333;--serif:"q04ti Text",Georgia,serif;color-scheme:dark;accent-color:#e2e2e2}
 body,body[data-theme]{background:#141414;color:var(--paper);--green:#fafafa;font:15px/1.45 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 body[data-theme=slate]{background:#222}
 body[data-theme=ink]{background:#050505}

@@ -24,7 +24,7 @@ open class ShelfWidget:AppWidgetProvider(){
  }
  override fun onUpdate(context:Context,manager:AppWidgetManager,ids:IntArray){
  val pending=goAsync()
- executor.execute{try{refreshWidgets(context,readLibrary(context))}finally{pending.finish()}}
+ executor.execute{try{refreshWidgets(context,readLibrary(context),javaClass,ids)}finally{pending.finish()}}
  }
 }
 class ProgressWidget:ShelfWidget()
@@ -95,10 +95,11 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  books.values.take(45).forEach{draw(listOf(it),it.optBoolean("face"))}
  return bitmap
 }
-fun refreshWidgets(ctx:Context,db:JSONObject){
+fun refreshWidgets(ctx:Context,db:JSONObject,provider:Class<out ShelfWidget>?=null,requested:IntArray?=null){
  val manager=AppWidgetManager.getInstance(ctx)
  listOf(ShelfWidget::class.java,ProgressWidget::class.java,NotesWidget::class.java,StreakWidget::class.java).forEachIndexed{i,cls->
- val ids=manager.getAppWidgetIds(ComponentName(ctx,cls))
+ if(provider!=null&&provider!=cls)return@forEachIndexed
+ val ids=requested?:manager.getAppWidgetIds(ComponentName(ctx,cls))
  if(ids.isNotEmpty()){
  val shelf=if(i==0)widgetImage(ctx,db) else null
  for(id in ids){

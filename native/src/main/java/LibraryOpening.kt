@@ -254,7 +254,13 @@ internal class OpeningBook(font:Typeface,resources:android.content.res.Resources
  private val boardLight=LinearGradient(0f,0f,1f,0f,intArrayOf(0x44000000,0x00ffffff,0x33ffffff,0x00000000,0x44000000),null,Shader.TileMode.CLAMP)
  val cover=BitmapFactory.decodeResource(resources,R.drawable.bound_readify,BitmapFactory.Options().apply{inMutable=true}).apply{
   // Keep the original weave and die relief in a neutral cloth finish.
-  Canvas(this).drawColor(Color.GRAY,android.graphics.BlendMode.SATURATION)
+  if(android.os.Build.VERSION.SDK_INT>=29)Canvas(this).drawColor(Color.GRAY,android.graphics.BlendMode.SATURATION)
+  else {
+   val original=copy(Bitmap.Config.ARGB_8888,false)
+   val gray=android.graphics.ColorMatrix().apply{setSaturation(0f)}
+   Canvas(this).drawBitmap(original,0f,0f,Paint().apply{colorFilter=android.graphics.ColorMatrixColorFilter(gray)})
+   original.recycle()
+  }
  }
  private val silk=LinearGradient(0f,0f,1f,0f,intArrayOf(0xff390d17.toInt(),0xff872536.toInt(),0xffab4350.toInt(),0xff571424.toInt()),null,Shader.TileMode.CLAMP)
 

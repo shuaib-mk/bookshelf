@@ -30,7 +30,7 @@ setTimeout(async () => {
     for (let i = 0; i < 5; i++) go(i);
     go(1);
     assert(
-      $(".case") && document.fonts.check('16px "Anthropic Serif"'),
+      $(".case") && document.fonts.check('16px "q04ti Text"'),
       "Navigation",
     );
     edit();

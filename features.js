@@ -775,7 +775,7 @@ function queueBitmap() {
         ctx.translate(left + w * 0.65, y - 7);
         ctx.rotate(-Math.PI / 2);
         ctx.fillStyle = "#ffeab8";
-        ctx.font = '15px "Anthropic Serif"';
+        ctx.font = '15px "q04ti Text"';
         ctx.fillText(b.title, 0, 0, h - 14);
         ctx.restore();
       }

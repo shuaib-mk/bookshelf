@@ -17,7 +17,13 @@ import java.io.File
 import java.security.MessageDigest
 
 private val workers=Dispatchers.Default.limitedParallelism(2)
-private val writes=Dispatchers.IO.limitedParallelism(1)
+// Lossless compression can run during the first gestures. Keep it off foreground cores.
+private val writes=java.util.concurrent.ThreadPoolExecutor(0,1,10L,
+ java.util.concurrent.TimeUnit.SECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>(),
+ java.util.concurrent.ThreadFactory{job->Thread({
+ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+ job.run()
+ },"ShelfCache")}).asCoroutineDispatcher()
 internal val shelfLaunch=staticCompositionLocalOf<FirstShelf?>{null}
 
 // Show the app immediately. Reveal the shelves together once visible faces are ready.

@@ -213,11 +213,14 @@ class ReleaseJob:JobService(){
 
 internal fun verifyArchive(ctx:Context,file:File,release:ReleaseApk){
  val pm=ctx.packageManager
- val installed=pm.getPackageInfo(ctx.packageName,PackageManager.GET_SIGNING_CERTIFICATES)
- val apk=pm.getPackageArchiveInfo(file.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES)?:throw SecurityException()
- val expected=installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
+ val flags=if(Build.VERSION.SDK_INT>=28)PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+ val installed=pm.getPackageInfo(ctx.packageName,flags)
+ val apk=pm.getPackageArchiveInfo(file.absolutePath,flags)?:throw SecurityException()
+ fun android.content.pm.PackageInfo.signers()=if(Build.VERSION.SDK_INT>=28)signingInfo?.apkContentsSigners?.toSet().orEmpty() else signatures?.toSet().orEmpty()
+ fun android.content.pm.PackageInfo.code()=if(Build.VERSION.SDK_INT>=28)longVersionCode else versionCode.toLong()
+ val expected=installed.signers()
  if(file.length()!=release.bytes||apk.packageName!=ctx.packageName||apk.versionName!=release.version||
-  apk.longVersionCode<=installed.longVersionCode||expected.isEmpty()||expected!=apk.signingInfo?.apkContentsSigners?.toSet())throw SecurityException()
+  apk.code()<=installed.code()||expected.isEmpty()||expected!=apk.signers())throw SecurityException()
 }
 internal suspend fun fetchUpdate(ctx:Context,apk:ReleaseApk,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
  val folder=File(ctx.cacheDir,"updates").apply{mkdirs()}

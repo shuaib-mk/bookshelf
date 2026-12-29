@@ -204,6 +204,18 @@ import androidx.core.content.FileProvider
  "Settings"->{
  SupportDeveloper(lib)
  PrivacyPanel(lib)
+ Disclosure("Licenses & credits"){
+  val notices by produceState<List<String>>(emptyList(),ctx){
+   value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+    ctx.assets.open("credits.txt").bufferedReader().use{it.readText()}.replace("\r\n","\n").split("\n====\n")
+   }
+  }
+  for(notice in notices)Disclosure(notice.substringBefore('\n')){
+   androidx.compose.foundation.text.selection.SelectionContainer{
+    Text(notice.substringAfter('\n'),fontSize=14.sp,lineHeight=21.sp)
+   }
+  }
+ }
  val updatesContext=LocalContext.current
  TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){

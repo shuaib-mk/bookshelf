@@ -1,5 +1,7 @@
 # q04ti Shelf
 
+Readify © 2026 q04ti. All rights reserved for original work. See the [personal-use license](LICENSE), [credits and third-party terms](native/src/main/assets/credits.txt), and [file inventory and review notes](licensing/README.md).
+
 ## Web preview
 
 Run `npm run package:web` and use [the deployment instructions](web/DEPLOY.md). The root HTML demo is obsolete.
@@ -27,7 +29,7 @@ The original app uses React Native with an embedded WebView for the interface. A
 
 This ARM64 build draws behind visible system bars and respects the safe areas. The Android Back gesture closes the camera, dialogs and edit mode before leaving Library. The pencil opens edit mode, the list icon switches views and the overflow menu contains collections, room customization and image sharing.
 
-The monochrome design uses the supplied Anthropic Serif font with system sans for controls. Shelf, reading-room and sample-cover artwork is bundled locally. Book covers and spines retain their colors. Tap a shelf book to rotate it. Photos lets you set the front, spine and back separately. Front covers can also be looked up by ISBN or title.
+The monochrome design uses the supplied q04ti Text font with system sans for controls. Shelf, reading-room and sample-cover artwork is bundled locally. Book covers and spines retain their colors. Tap a shelf book to rotate it. Photos lets you set the front, spine and back separately. Front covers can also be looked up by ISBN or title.
 
 Tap Read in the 3D view to paste or import UTF-8 plain text (up to one million characters). While reading, the system bars hide. Drag inward from either edge or corner to turn. Tap the center for navigation and text controls. Tap Aa for font size, line spacing, margins and light or dark paper. Back restores the system bars. This position is separate from physical page progress. The text is saved with the book and included in library backups and configured sync.
 

@@ -1,0 +1,757 @@
+Readify • q04ti
+Copyright © 2026 q04ti. All rights reserved.
+
+Readify personal-use license
+
+q04ti grants you a non-exclusive, non-transferable license to install and
+use official Readify builds on your devices for personal, noncommercial
+purposes. You may keep a backup copy for that use.
+
+This license covers only original work owned by q04ti, including Readify
+source code, interface designs, animations, graphics, sound design,
+documentation, branding and promotional material. No permission is granted
+to redistribute, modify, sell, sublicense or publish that work or to use
+Readify branding to imply endorsement, except as applicable law or the
+terms of the hosting platform permit. All other rights are reserved.
+
+Third-party code, fonts, books, covers, data and other materials retain
+their own terms and notices. This license does not restrict public-domain
+material or claim ownership of users' content. See the accompanying
+credits and original files for their terms.
+
+To the extent permitted by law, Readify is provided as is, without warranty.
+Nothing here limits rights that cannot legally be waived.
+====
+Fonts
+q04ti Text Regular 11.4
+Embedded notice: Copyright 2026 q04ti
+Declared license: Apache License 2.0 (full text below).
+
+EB Garamond 12 All SC — Copyright 2010–2013 Georg A. Duffner.
+Noto Sans Symbols 2 — Copyright 2022 The Noto Project Authors.
+The following SIL Open Font License notices apply to the latter two fonts only.
+====
+EB Garamond
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: fonts-ebgaramond
+Source: http://www.georgduffner.at/ebgaramond/
+
+Files: *
+Copyright: 2010-2012 Georg Duffner (http://www.georgduffner.at)
+License: OFL-1.1
+    -----------------------------------------------------------
+    SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+    -----------------------------------------------------------
+ .
+    PREAMBLE
+    The goals of the Open Font License (OFL) are to stimulate worldwide
+    development of collaborative font projects, to support the font creation
+    efforts of academic and linguistic communities, and to provide a free and
+    open framework in which fonts may be shared and improved in partnership
+    with others.
+ .
+    The OFL allows the licensed fonts to be used, studied, modified and
+    redistributed freely as long as they are not sold by themselves. The
+    fonts, including any derivative works, can be bundled, embedded,
+    redistributed and/or sold with any software provided that any reserved
+    names are not used by derivative works. The fonts and derivatives,
+    however, cannot be released under any other type of license. The
+    requirement for fonts to remain under this license does not apply
+    to any document created using the fonts or their derivatives.
+ .
+    DEFINITIONS
+    "Font Software" refers to the set of files released by the Copyright
+    Holder(s) under this license and clearly marked as such. This may
+    include source files, build scripts and documentation.
+ .
+    "Reserved Font Name" refers to any names specified as such after the
+    copyright statement(s).
+ .
+    "Original Version" refers to the collection of Font Software components as
+    distributed by the Copyright Holder(s).
+ .
+    "Modified Version" refers to any derivative made by adding to, deleting,
+    or substituting -- in part or in whole -- any of the components of the
+    Original Version, by changing formats or by porting the Font Software to a
+    new environment.
+ .
+    "Author" refers to any designer, engineer, programmer, technical
+    writer or other person who contributed to the Font Software.
+ .
+    PERMISSION & CONDITIONS
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of the Font Software, to use, study, copy, merge, embed, modify,
+    redistribute, and sell modified and unmodified copies of the Font
+    Software, subject to the following conditions:
+ .
+    1) Neither the Font Software nor any of its individual components,
+    in Original or Modified Versions, may be sold by itself.
+ .
+    2) Original or Modified Versions of the Font Software may be bundled,
+    redistributed and/or sold with any software, provided that each copy
+    contains the above copyright notice and this license. These can be
+    included either as stand-alone text files, human-readable headers or
+    in the appropriate machine-readable metadata fields within text or
+    binary files as long as those fields can be easily viewed by the user.
+ .
+    3) No Modified Version of the Font Software may use the Reserved Font
+    Name(s) unless explicit written permission is granted by the corresponding
+    Copyright Holder. This restriction only applies to the primary font name as
+    presented to the users.
+ .
+    4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+    Software shall not be used to promote, endorse or advertise any
+    Modified Version, except to acknowledge the contribution(s) of the
+    Copyright Holder(s) and the Author(s) or with their explicit written
+    permission.
+ .
+    5) The Font Software, modified or unmodified, in part or in whole,
+    must be distributed entirely under this license, and must not be
+    distributed under any other license. The requirement for fonts to
+    remain under this license does not apply to any document created
+    using the Font Software.
+ .
+    TERMINATION
+    This license becomes null and void if any of the above conditions are
+    not met.
+ .
+    DISCLAIMER
+    THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+    OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+    COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+    INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+    DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+    OTHER DEALINGS IN THE FONT SOFTWARE.
+====
+Noto Sans Symbols 2
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+====
+Sounds
+# Book interaction sounds
+
+- paper.wav and riffle.wav are trimmed and filtered excerpts of [Turning a page](https://commons.wikimedia.org/wiki/File:Turning_a_page.ogg), recorded by planish for PDSounds, record 304. Public domain.
+- cover_open, cover_close, flutter, board, softcover, hinge and slide use bookOpen, bookClose, bookFlip2, bookPlace2, bookPlace3, handleSmallLeather and cloth2 respectively from [RPG Audio by Kenney](https://kenney.nl/assets/rpg-audio), [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Source Ogg files from [the mirrored pack](https://github.com/Nazarwadim/School-Hooligan/tree/main/assets/kenney_rpgaudio/Audio). Trimmed, filtered, faded and converted to 32 kHz mono PCM for offline playback.
+====
+Books, covers and catalog
+Each edition keeps its individual terms. Check the original text for edition notices.
+Project Gutenberg catalog • https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz
+https://www.gutenberg.org/policy/permission.html
+Online sources and user imports remain subject to their own terms.
+Globe land outlines • Natural Earth ne_110m_land, public domain • https://www.naturalearthdata.com/
+Artwork without a documented grant is excluded from the personal-use license unless owned by q04ti.
+
+# Internet Archive collection
+
+The app includes 50 English-language editions from the Internet Archive Project Gutenberg collection. Line wrapping is adjusted for the reader. The reader starts after front matter when a header is detected. The original notices remain in the text. Cover art comes from the corresponding Project Gutenberg editions.
+
+| Book | Author | Edition | Artwork |
+|---|---|---|---|
+| Alice’s Adventures in Wonderland | Lewis Carroll | [Internet Archive](https://archive.org/details/alicesadventures00011gut) · [Text](https://archive.org/download/alicesadventures00011gut/alice30.txt) | [Cover](https://www.gutenberg.org/files/11/11-h/images/cover.jpg) |
+| Pride and Prejudice | Jane Austen | [Internet Archive](https://archive.org/details/prideandprejudic01342gut) · [Text](https://archive.org/download/prideandprejudic01342gut/pandp12.txt) | [Cover](https://www.gutenberg.org/files/1342/1342-h/images/cover.jpg) |
+| Frankenstein | Mary Shelley | [Internet Archive](https://archive.org/details/frankenstein00084gut) · [Text](https://archive.org/download/frankenstein00084gut/pg84.txt) | [Cover](https://www.gutenberg.org/files/84/84-h/images/cover.jpg) |
+| The Adventures of Sherlock Holmes | Arthur Conan Doyle | [Internet Archive](https://archive.org/details/theadventuresofs01661gut) · [Text](https://archive.org/download/theadventuresofs01661gut/1661-8.txt) | [Cover](https://www.gutenberg.org/files/1661/1661-h/images/cover.jpg) |
+| Dracula | Bram Stoker | [Internet Archive](https://archive.org/details/dracula00345gut) · [Text](https://archive.org/download/dracula00345gut/dracu13.txt) | [Cover](https://www.gutenberg.org/files/345/345-h/images/cover.jpg) |
+| Moby-Dick | Herman Melville | [Internet Archive](https://archive.org/details/mobydickorthewha02701gut) · [Text](https://archive.org/download/mobydickorthewha02701gut/pg2701.txt) | [Cover](https://www.gutenberg.org/files/2701/2701-h/images/cover.jpg) |
+| A Tale of Two Cities | Charles Dickens | [Internet Archive](https://archive.org/details/ataleoftwocities00098gut) · [Text](https://archive.org/download/ataleoftwocities00098gut/old/2city12.txt) | [Cover](https://www.gutenberg.org/files/98/98-h/images/cover.jpg) |
+| The Adventures of Tom Sawyer | Mark Twain | [Internet Archive](https://archive.org/details/theadventuresoft00074gut) · [Text](https://archive.org/download/theadventuresoft00074gut/old/sawyr11.txt) | [Cover](https://www.gutenberg.org/files/74/74-h/images/cover.jpg) |
+| Adventures of Huckleberry Finn | Mark Twain | [Internet Archive](https://archive.org/details/theadventuresofh00076gut) · [Text](https://archive.org/download/theadventuresofh00076gut/old/hfinn12.txt) | [Cover](https://www.gutenberg.org/files/76/76-h/images/cover.jpg) |
+| The Picture of Dorian Gray | Oscar Wilde | [Internet Archive](https://archive.org/details/thepictureofdori00174gut) · [Text](https://archive.org/download/thepictureofdori00174gut/dgray10.txt) | [Cover](https://www.gutenberg.org/files/174/174-h/images/cover.jpg) |
+| Jane Eyre | Charlotte Brontë | [Internet Archive](https://archive.org/details/janeeyre01260gut) · [Text](https://archive.org/download/janeeyre01260gut/janey11.txt) | [Cover](https://www.gutenberg.org/files/1260/1260-h/images/cover.jpg) |
+| Wuthering Heights | Emily Brontë | [Internet Archive](https://archive.org/details/wutheringheights00768gut) · [Text](https://archive.org/download/wutheringheights00768gut/wuthr10.txt) | [Cover](https://www.gutenberg.org/files/768/768-h/images/cover.jpg) |
+| Great Expectations | Charles Dickens | [Internet Archive](https://archive.org/details/greatexpectation01400gut) · [Text](https://archive.org/download/greatexpectation01400gut/1400-8.txt) | [Cover](https://www.gutenberg.org/files/1400/1400-h/images/cover.jpg) |
+| A Christmas Carol | Charles Dickens | [Internet Archive](https://archive.org/details/achristmascarol00046gut) · [Text](https://archive.org/download/achristmascarol00046gut/46-8.txt) | [Cover](https://www.gutenberg.org/files/46/46-h/images/cover.jpg) |
+| Oliver Twist | Charles Dickens | [Internet Archive](https://archive.org/details/olivertwist00730gut) · [Text](https://archive.org/download/olivertwist00730gut/pg730.txt) | [Cover](https://www.gutenberg.org/files/730/730-h/images/cover.jpg) |
+| David Copperfield | Charles Dickens | [Internet Archive](https://archive.org/details/davidcopperfield00766gut) · [Text](https://archive.org/download/davidcopperfield00766gut/pg766.txt) | [Cover](https://www.gutenberg.org/files/766/766-h/images/cover.jpg) |
+| The War of the Worlds | H. G. Wells | [Internet Archive](https://archive.org/details/thewaroftheworld00036gut) · [Text](https://archive.org/download/thewaroftheworld00036gut/old/warw12.txt) | [Cover](https://www.gutenberg.org/files/36/36-h/images/cover.jpg) |
+| The Time Machine | H. G. Wells | [Internet Archive](https://archive.org/details/thetimemachine00035gut) · [Text](https://archive.org/download/thetimemachine00035gut/old/timem11.txt) | [Cover](https://www.gutenberg.org/files/35/35-h/images/cover.jpg) |
+| The Invisible Man | H. G. Wells | [Internet Archive](https://archive.org/details/theinvisibleman05230gut) · [Text](https://archive.org/download/theinvisibleman05230gut/old/nvsbl10.txt) | [Cover](https://www.gutenberg.org/files/5230/5230-h/images/cover.jpg) |
+| The Island of Doctor Moreau | H. G. Wells | [Internet Archive](https://archive.org/details/theislandofdocto00159gut) · [Text](https://archive.org/download/theislandofdocto00159gut/old/dmoro11.txt) | [Cover](https://www.gutenberg.org/files/159/159-h/images/cover.jpg) |
+| Strange Case of Dr Jekyll and Mr Hyde | Robert Louis Stevenson | [Internet Archive](https://archive.org/details/thestrangecaseof00043gut) · [Text](https://archive.org/download/thestrangecaseof00043gut/pg43.txt) | [Cover](https://www.gutenberg.org/files/43/43-h/images/cover.jpg) |
+| Treasure Island | Robert Louis Stevenson | [Internet Archive](https://archive.org/details/treasureisland00120gut) · [Text](https://archive.org/download/treasureisland00120gut/old/treas11.txt) | [Cover](https://www.gutenberg.org/files/120/120-h/images/cover.jpg) |
+| The Wonderful Wizard of Oz | L. Frank Baum | [Internet Archive](https://archive.org/details/thewonderfulwiza00055gut) · [Text](https://archive.org/download/thewonderfulwiza00055gut/wizoz10.txt) | [Cover](https://www.gutenberg.org/files/55/55-h/images/cover.jpg) |
+| Peter Pan | J. M. Barrie | [Internet Archive](https://archive.org/details/peterpan00016gut) · [Text](https://archive.org/download/peterpan00016gut/pg16.txt) | [Cover](https://www.gutenberg.org/files/16/16-h/images/cover.jpg) |
+| The Jungle Book | Rudyard Kipling | [Internet Archive](https://archive.org/details/thejunglebook00236gut) · [Text](https://archive.org/download/thejunglebook00236gut/old/jnglb10.txt) | [Cover](https://www.gutenberg.org/files/236/236-h/images/cover.jpg) |
+| The Turn of the Screw | Henry James | [Internet Archive](https://archive.org/details/theturnofthescre00209gut) · [Text](https://archive.org/download/theturnofthescre00209gut/tturn10.txt) | [Cover](https://www.gutenberg.org/files/209/209-h/images/cover.jpg) |
+| Little Women | Louisa May Alcott | [Internet Archive](https://archive.org/details/littlewomen00514gut) · [Text](https://archive.org/download/littlewomen00514gut/lwmen13.txt) | [Cover](https://www.gutenberg.org/files/514/514-h/images/cover.jpg) |
+| Emma | Jane Austen | [Internet Archive](https://archive.org/details/emma00158gut) · [Text](https://archive.org/download/emma00158gut/emma11.txt) | [Cover](https://www.gutenberg.org/files/158/158-h/images/cover.jpg) |
+| Sense and Sensibility | Jane Austen | [Internet Archive](https://archive.org/details/senseandsensibil00161gut) · [Text](https://archive.org/download/senseandsensibil00161gut/sense11.txt) | [Cover](https://www.gutenberg.org/files/161/161-h/images/cover.jpg) |
+| Persuasion | Jane Austen | [Internet Archive](https://archive.org/details/persuasion00105gut) · [Text](https://archive.org/download/persuasion00105gut/persu11.txt) | [Cover](https://www.gutenberg.org/files/105/105-h/images/cover.jpg) |
+| Mansfield Park | Jane Austen | [Internet Archive](https://archive.org/details/mansfieldpark00141gut) · [Text](https://archive.org/download/mansfieldpark00141gut/mansf10.txt) | [Cover](https://www.gutenberg.org/cache/epub/141/pg141.cover.medium.jpg) |
+| Northanger Abbey | Jane Austen | [Internet Archive](https://archive.org/details/northangerabbey00121gut) · [Text](https://archive.org/download/northangerabbey00121gut/nabby11.txt) | [Cover](https://www.gutenberg.org/files/121/121-h/images/cover.jpg) |
+| Walden | Henry David Thoreau | [Internet Archive](https://archive.org/details/walden00205gut) · [Text](https://archive.org/download/walden00205gut/waldn10.txt) | [Cover](https://www.gutenberg.org/files/205/205-h/images/cover.jpg) |
+| The Count of Monte Cristo | Alexandre Dumas | [Internet Archive](https://archive.org/details/thecountofmontec01184gut) · [Text](https://archive.org/download/thecountofmontec01184gut/crsto12.txt) | [Cover](https://www.gutenberg.org/files/1184/1184-h/images/cover.jpg) |
+| The Three Musketeers | Alexandre Dumas | [Internet Archive](https://archive.org/details/thethreemusketee01257gut) · [Text](https://archive.org/download/thethreemusketee01257gut/1musk12.txt) | [Cover](https://www.gutenberg.org/files/1257/1257-h/images/cover.jpg) |
+| Les Misérables | Victor Hugo | [Internet Archive](https://archive.org/details/lesmiserables00135gut) · [Text](https://archive.org/download/lesmiserables00135gut/lesms10.txt) | [Cover](https://www.gutenberg.org/files/135/135-h/images/cover.jpg) |
+| Anna Karenina | Leo Tolstoy | [Internet Archive](https://archive.org/details/annakarenina01399gut) · [Text](https://archive.org/download/annakarenina01399gut/1399-8.txt) | [Cover](https://www.gutenberg.org/files/1399/1399-h/images/cover.jpg) |
+| War and Peace | Leo Tolstoy | [Internet Archive](https://archive.org/details/warandpeace02600gut) · [Text](https://archive.org/download/warandpeace02600gut/wrnpc11.txt) | [Cover](https://www.gutenberg.org/files/2600/2600-h/images/cover.jpg) |
+| Crime and Punishment | Fyodor Dostoevsky | [Internet Archive](https://archive.org/details/crimeandpunishme02554gut) · [Text](https://archive.org/download/crimeandpunishme02554gut/2554-8.txt) | [Cover](https://www.gutenberg.org/files/2554/2554-h/images/cover.jpg) |
+| The Brothers Karamazov | Fyodor Dostoevsky | [Internet Archive](https://archive.org/details/thebrotherskaram28054gut) · [Text](https://archive.org/download/thebrotherskaram28054gut/28054-8.txt) | [Cover](https://www.gutenberg.org/files/28054/28054-h/images/cover.jpg) |
+| The Hound of the Baskervilles | Arthur Conan Doyle | [Internet Archive](https://archive.org/details/thehoundofthebas02852gut) · [Text](https://archive.org/download/thehoundofthebas02852gut/pg2852.txt) | [Cover](https://www.gutenberg.org/files/2852/2852-h/images/cover.jpg) |
+| A Study in Scarlet | Arthur Conan Doyle | [Internet Archive](https://archive.org/details/astudyinscarlet00244gut) · [Text](https://archive.org/download/astudyinscarlet00244gut/244-8.txt) | [Cover](https://www.gutenberg.org/files/244/244-h/images/cover.jpg) |
+| The Secret Garden | Frances Hodgson Burnett | [Internet Archive](https://archive.org/details/thesecretgarden00113gut) · [Text](https://archive.org/download/thesecretgarden00113gut/pg113.txt) | [Cover](https://www.gutenberg.org/files/113/113-h/images/cover.jpg) |
+| Gulliver’s Travels | Jonathan Swift | [Internet Archive](https://archive.org/details/gulliverstravels00829gut) · [Text](https://archive.org/download/gulliverstravels00829gut/829.txt) | [Cover](https://www.gutenberg.org/files/829/829-h/images/cover.jpg) |
+| Hamlet | William Shakespeare | [Internet Archive](https://archive.org/details/hamlet02265gut) · [Text](https://archive.org/download/hamlet02265gut/0ws2610.txt) | [Cover](https://www.gutenberg.org/cache/epub/2265/pg2265.cover.medium.jpg) |
+| The Call of the Wild | Jack London | [Internet Archive](https://archive.org/details/thecallofthewild00215gut) · [Text](https://archive.org/download/thecallofthewild00215gut/pg215.txt) | [Cover](https://www.gutenberg.org/files/215/215-h/images/cover.jpg) |
+| Robinson Crusoe | Daniel Defoe | [Internet Archive](https://archive.org/details/thelifeandadvent00521gut) · [Text](https://archive.org/download/thelifeandadvent00521gut/old/rbcru10.txt) | [Cover](https://www.gutenberg.org/cache/epub/521/pg521.cover.medium.jpg) |
+| Don Quixote | Miguel de Cervantes | [Internet Archive](https://archive.org/details/donquixote00996gut) · [Text](https://archive.org/download/donquixote00996gut/old/1donq10.txt) | [Cover](https://www.gutenberg.org/files/996/996-h/images/cover.jpg) |
+| The Scarlet Pimpernel | Baroness Orczy | [Internet Archive](https://archive.org/details/thescarletpimper00060gut) · [Text](https://archive.org/download/thescarletpimper00060gut/old/scarp10.txt) | [Cover](https://www.gutenberg.org/cache/epub/60/pg60.cover.medium.jpg) |
+| Anne of Green Gables | L. M. Montgomery | [Internet Archive](https://archive.org/details/anneofgreengable00045gut) · [Text](https://archive.org/download/anneofgreengable00045gut/anne11.txt) | [Cover](https://www.gutenberg.org/files/45/45-h/images/cover.jpg) |
+====
+Android libraries
+Apache License 2.0 • CameraX also includes libyuv under BSD-3-Clause.
+
+androidx.activity:activity-compose:1.11.0
+androidx.activity:activity-ktx:1.11.0
+androidx.activity:activity:1.11.0
+androidx.annotation:annotation-experimental:1.4.1
+androidx.annotation:annotation-jvm:1.9.1
+androidx.appcompat:appcompat-resources:1.1.0
+androidx.appcompat:appcompat:1.1.0
+androidx.arch.core:core-common:2.2.0
+androidx.arch.core:core-runtime:2.2.0
+androidx.autofill:autofill:1.0.0
+androidx.camera.featurecombinationquery:featurecombinationquery:1.6.0
+androidx.camera.viewfinder:viewfinder-core:1.5.1
+androidx.camera:camera-camera2-pipe:1.6.0
+androidx.camera:camera-camera2:1.6.0
+androidx.camera:camera-core:1.6.0
+androidx.camera:camera-lifecycle:1.6.0
+androidx.camera:camera-video:1.6.0
+androidx.camera:camera-view:1.6.0
+androidx.collection:collection-jvm:1.5.0
+androidx.collection:collection-ktx:1.5.0
+androidx.compose.animation:animation-android:1.9.4
+androidx.compose.animation:animation-core-android:1.9.4
+androidx.compose.foundation:foundation-android:1.9.4
+androidx.compose.foundation:foundation-layout-android:1.9.4
+androidx.compose.material3:material3-android:1.4.0
+androidx.compose.material:material-icons-core-android:1.7.8
+androidx.compose.material:material-icons-extended-android:1.7.8
+androidx.compose.material:material-ripple-android:1.9.4
+androidx.compose.runtime:runtime-android:1.9.4
+androidx.compose.runtime:runtime-annotation-android:1.9.4
+androidx.compose.runtime:runtime-saveable-android:1.9.4
+androidx.compose.ui:ui-android:1.9.4
+androidx.compose.ui:ui-geometry-android:1.9.4
+androidx.compose.ui:ui-graphics-android:1.9.4
+androidx.compose.ui:ui-text-android:1.9.4
+androidx.compose.ui:ui-unit-android:1.9.4
+androidx.compose.ui:ui-util-android:1.9.4
+androidx.concurrent:concurrent-futures-ktx:1.1.0
+androidx.concurrent:concurrent-futures:1.1.0
+androidx.core:core-backported-fixes:1.0.0
+androidx.core:core-ktx:1.15.0
+androidx.core:core-viewtree:1.0.0
+androidx.core:core:1.15.0
+androidx.cursoradapter:cursoradapter:1.0.0
+androidx.customview:customview-poolingcontainer:1.0.0
+androidx.customview:customview:1.0.0
+androidx.drawerlayout:drawerlayout:1.0.0
+androidx.emoji2:emoji2:1.4.0
+androidx.exifinterface:exifinterface:1.4.2
+androidx.fragment:fragment:1.1.0
+androidx.graphics:graphics-path:1.0.1
+androidx.interpolator:interpolator:1.0.0
+androidx.lifecycle:lifecycle-common-java8:2.9.4
+androidx.lifecycle:lifecycle-common-jvm:2.9.4
+androidx.lifecycle:lifecycle-livedata-core-ktx:2.9.4
+androidx.lifecycle:lifecycle-livedata-core:2.9.4
+androidx.lifecycle:lifecycle-livedata:2.9.4
+androidx.lifecycle:lifecycle-process:2.9.4
+androidx.lifecycle:lifecycle-runtime-android:2.9.4
+androidx.lifecycle:lifecycle-runtime-compose-android:2.9.4
+androidx.lifecycle:lifecycle-runtime-ktx-android:2.9.4
+androidx.lifecycle:lifecycle-viewmodel-android:2.9.4
+androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4
+androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.9.4
+androidx.lifecycle:lifecycle-viewmodel:2.9.4
+androidx.loader:loader:1.0.0
+androidx.media3:media3-common:1.9.0
+androidx.media3:media3-container:1.9.0
+androidx.media3:media3-muxer:1.9.0
+androidx.profileinstaller:profileinstaller:1.4.0
+androidx.savedstate:savedstate-android:1.3.3
+androidx.savedstate:savedstate-compose-android:1.3.3
+androidx.savedstate:savedstate-ktx:1.3.3
+androidx.startup:startup-runtime:1.1.1
+androidx.tracing:tracing-android:1.3.0
+androidx.tracing:tracing-ktx:1.3.0
+androidx.vectordrawable:vectordrawable-animated:1.1.0
+androidx.vectordrawable:vectordrawable:1.1.0
+androidx.versionedparcelable:versionedparcelable:1.1.1
+androidx.viewpager:viewpager:1.0.0
+com.caverock:androidsvg-aar:1.4
+com.google.auto.value:auto-value-annotations:1.6.3
+com.google.dagger:dagger:2.59
+com.google.guava:failureaccess:1.0.2
+com.google.guava:guava:33.3.1-android
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava
+com.google.zxing:core:3.5.3
+jakarta.inject:jakarta.inject-api:2.0.1
+javax.inject:javax.inject:1
+org.jetbrains.kotlin:kotlin-stdlib:2.2.10
+org.jetbrains.kotlinx:atomicfu-jvm:0.28.0
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3
+org.jetbrains:annotations:23.0.0
+org.jspecify:jspecify:1.0.0
+====
+Jakarta Dependency Injection
+# Notices for Eclipse Jakarta Dependency Injection
+
+This content is produced and maintained by the Eclipse Jakarta Dependency Injection project.
+
+* Project home: https://projects.eclipse.org/projects/cdi.batch
+
+## Trademarks
+
+Jakarta Dependency Injection is a trademark of the Eclipse Foundation.
+
+## Copyright
+
+All content is the property of the respective authors or their employers. For
+more information regarding authorship of content, please consult the listed
+source code repository logs.
+
+## Declared Project Licenses
+
+This program and the accompanying materials are made available under the terms
+of the Apache License, Version 2.0 which is available at
+https://www.apache.org/licenses/LICENSE-2.0.
+
+SPDX-License-Identifier: Apache-2.0
+
+## Source Code
+
+The project maintains the following source code repositories:
+
+https://github.com/eclipse-ee4j/injection-api
+https://github.com/eclipse-ee4j/injection-spec
+https://github.com/eclipse-ee4j/injection-tck
+
+## Third-party Content
+
+This project leverages the following third party content.
+
+None
+
+## Cryptography
+
+None
+====
+libyuv • CameraX
+Copyright 2011 The LibYuv Project Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+====
+Apache License 2.0
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+====
+Web libraries
+PDF.js, ZXing-C++ and ZXingWasm.cpp use Apache 2.0. Zint backend uses BSD-3-Clause. The wrapper has separate MIT terms.
+====
+papaparse 5.7.2
+The MIT License (MIT)
+
+Copyright (c) 2015 Matthew Holt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+====
+jsbarcode 3.12.3
+Copyright (c) 2016 Johan Lindell (johan@lindell.me)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+====
+zxing-wasm 3.1.9
+MIT License
+
+Copyright (c) 2023 Ze-Zheng Wu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+====
+fflate 0.8.4
+MIT License
+
+Copyright (c) 2026 Arjun Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+====
+pdfjs-dist 6.5.438
+See Apache License 2.0 above.
+====
+Zint backend
+libzint - the open source barcode library
+    Copyright (C) 2009-2026 Robin Stuart <rstuart114@gmail.com>
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+    3. Neither the name of the project nor the names of its contributors
+       may be used to endorse or promote products derived from this software
+       without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+    ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
+    FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+    OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+    HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+    LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+    OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+    SUCH DAMAGE.

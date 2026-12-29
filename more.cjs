@@ -134,7 +134,7 @@ const { chromium } = require("playwright"),
       await new Promise(r=>setTimeout(r,700))
       const ok=$('#clock').textContent==='00:30:00'
       settings();$('[name=books]').value=29;$('[name=books]').form.requestSubmit()
-      return ok&&yearGoal()===29&&document.fonts.check('16px "Anthropic Serif"')
+      return ok&&yearGoal()===29&&document.fonts.check('16px "q04ti Text"')
     }))
     console.log("Kindle and CSV notes, font, countdown and goals OK")
     assert.deepEqual(errors, []);

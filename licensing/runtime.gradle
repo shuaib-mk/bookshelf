@@ -1,0 +1,9 @@
+allprojects { plugins.withId('com.android.application'){
+ tasks.register("licenseList"){
+ doLast{
+ file('build/license-list.tsv').withWriter("UTF-8"){out ->
+ configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.each{art -> out.println(art.moduleVersion.id.toString()+"\t"+art.file)}
+ }
+ }
+ }
+}}

@@ -17,7 +17,7 @@ function renderPrintedSpine(b){
  const luminance=ink.slice(1).match(/../g).map(c=>parseInt(c,16)/255).reduce((sum,x,i)=>sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4),0);
  const paper="rgb("+(235-seed%16)+","+(230-seed%13)+","+(212-seed%18)+")",dark="#1b1d1f";
  const accent=luminance>.42?dark:paper;
- const sans="bold 100px Arial",serif='100px "Anthropic Serif",Georgia,serif',italic="italic 100px Georgia";
+ const sans="bold 100px Arial",serif='100px "q04ti Text",Georgia,serif',italic="italic 100px Georgia";
  const face=style%2? sans:serif;
  const parts=[];
  function block(a,z,color){parts.push('<rect y="'+a+'" width="100%" height="'+(z-a)+'" fill="'+color+'"/>')}

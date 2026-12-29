@@ -70,7 +70,7 @@ class MainActivity:ComponentActivity(){
  override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);navigate(intent)}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(0),navigationBarStyle=SystemBarStyle.dark(0))
- window.isNavigationBarContrastEnforced=false
+ if(android.os.Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
  if(state==null){
   if(!intent.hasExtra("tab")&&intent.action==android.content.Intent.ACTION_MAIN){
    lib.supportEligible=beginSupportVisit(this,lib.logs,lib.showGuide)
@@ -113,7 +113,7 @@ private class CoverPosition {
  val launch=shelfLaunch.current
  val side=if(spine)"spine" else "image"
  val cached=remember(art,b,side){art.cachedFace(b,side)?.asImageBitmap()}
- val bitmap=key(b,side){produceState(cached,art){
+ val bitmap=cached?:key(b,side){produceState<androidx.compose.ui.graphics.ImageBitmap?>(cached,art){
  if(value==null)value=launch?.obtain(b,side)?.asImageBitmap()?:withContext(coverWorkers){art.face(b,side).also{it.prepareToDraw()}.asImageBitmap()}
  }.value}
  if(bitmap==null){

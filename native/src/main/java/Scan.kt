@@ -35,9 +35,24 @@ import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import java.io.File
 
-fun decodePhoto(ctx:android.content.Context,uri:Uri)=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver,uri)){d,info,_->
+fun decodePhoto(ctx:android.content.Context,uri:Uri):Bitmap{
+ if(android.os.Build.VERSION.SDK_INT<28){
+  fun stream()=requireNotNull(ctx.contentResolver.openInputStream(uri))
+  val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+  stream().use{android.graphics.BitmapFactory.decodeStream(it,null,bounds)}
+  bounds.inJustDecodeBounds=false
+  bounds.inSampleSize=maxOf(1,maxOf(bounds.outWidth,bounds.outHeight)/1450)
+  val original=stream().use{requireNotNull(android.graphics.BitmapFactory.decodeStream(it,null,bounds))}
+  val orientation=runCatching{stream().use{androidx.exifinterface.media.ExifInterface(it)}}.getOrNull()?:return original
+  val matrix=android.graphics.Matrix()
+  if(orientation.isFlipped)matrix.postScale(-1f,1f)
+  matrix.postRotate(orientation.rotationDegrees.toFloat())
+  return Bitmap.createBitmap(original,0,0,original.width,original.height,matrix,true)
+ }
+ return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver,uri)){d,info,_->
  d.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
  d.setTargetSampleSize(maxOf(1,maxOf(info.size.width,info.size.height)/1450))
+}
 }
 internal fun detectIsbn(source:LuminanceSource):String?{
  val hints=mapOf(DecodeHintType.TRY_HARDER to true,DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.EAN_13))
