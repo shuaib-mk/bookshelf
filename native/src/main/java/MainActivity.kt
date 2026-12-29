@@ -324,7 +324,7 @@ private class CoverPosition {
  Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
  ShelfTabs(lib.tab,duration,glassDock,wall,shelfTouch.observe(Modifier.weight(1f).fillMaxWidth(),lamp)){tab->
  when(tab){
- 1->Column(Modifier.padding(horizontal=18.dp).libraryGestures({explore="Rooms"},{explore="Rewind"})){
+ 1->Column(Modifier.padding(horizontal=18.dp).then(if(editing)Modifier else Modifier.libraryGestures({explore="Rooms"},{explore="Rewind"}))){
  val revealClock=openingClock.current
  Row(if(revealClock==null)Modifier else Modifier.graphicsLayer{alpha=openingStep(revealClock.value,.83f,.985f)},verticalAlignment=Alignment.CenterVertically){
  Column(Modifier.weight(1f).clickable{overlay="Collections"}.padding(vertical=9.dp)){

@@ -19,6 +19,9 @@ internal fun launchTab(ctx:Context,tab:Int,action:String=""):PendingIntent{
  return PendingIntent.getActivity(ctx,tab+action.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }
 open class ShelfWidget:AppWidgetProvider(){
+ override fun onAppWidgetOptionsChanged(context:Context,manager:AppWidgetManager,id:Int,options:android.os.Bundle){
+ onUpdate(context,manager,intArrayOf(id))
+ }
  override fun onUpdate(context:Context,manager:AppWidgetManager,ids:IntArray){
  val pending=goAsync()
  executor.execute{try{refreshWidgets(context,readLibrary(context))}finally{pending.finish()}}
@@ -97,21 +100,17 @@ fun refreshWidgets(ctx:Context,db:JSONObject){
  listOf(ShelfWidget::class.java,ProgressWidget::class.java,NotesWidget::class.java,StreakWidget::class.java).forEachIndexed{i,cls->
  val ids=manager.getAppWidgetIds(ComponentName(ctx,cls))
  if(ids.isNotEmpty()){
+ val shelf=if(i==0)widgetImage(ctx,db) else null
+ for(id in ids){
  val views=RemoteViews(ctx.packageName,R.layout.widget)
- val books=db.getJSONArray("books").objects()
- val b=books.find{it.str("status")==states[1]}?:books.firstOrNull()
- if(i==0){
- views.setImageViewBitmap(R.id.image,widgetImage(ctx,db));views.setViewVisibility(R.id.caption,android.view.View.GONE)
- }else{
- views.setViewVisibility(R.id.image,android.view.View.GONE)
- views.setTextViewText(R.id.caption,when(i){
- 1->if(b==null)"Add a book" else b.str("title")+"\n"+b.optInt("page")+" / "+b.optInt("total")+" pages"
- 2->db.optJSONArray("notes")?.optJSONObject(0)?.str("text")?.take(170)?:"Your reading journal"
- else->streak(db.readingActivity()).first.toString()+" day reading streak"
- })
- }
+ val (bitmap,description)=if(shelf!=null)shelf to "Open library" else widgetCard(ctx,db,i,manager.getAppWidgetOptions(id))
+ views.setImageViewBitmap(R.id.image,bitmap)
+ views.setViewVisibility(R.id.image,android.view.View.VISIBLE)
+ views.setViewVisibility(R.id.caption,android.view.View.GONE)
+ views.setContentDescription(R.id.image,description)
  views.setOnClickPendingIntent(R.id.widgetRoot,launchTab(ctx,listOf(1,2,3,4)[i]))
- manager.updateAppWidget(ids,views)
+ manager.updateAppWidget(id,views)
+ }
  }
  }
 }

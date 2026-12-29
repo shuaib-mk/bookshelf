@@ -42,7 +42,9 @@ internal fun readingWeek(start:LocalDate,activity:List<JSONObject>,books:List<JS
  return ReadingWeek(start,List(7){days[start.plusDays(it.toLong()).toString()].orEmpty()},previous,finished)
 }
 
-private fun timeLabel(s:Long)=when{
+internal val weekLeft=intArrayOf(10,268,521,775,1026,1279,1527)
+internal val weekRight=intArrayOf(251,504,757,1009,1261,1511,1764)
+internal fun timeLabel(s:Long)=when{
  s<60->"${s}s"
  s<3600->"${s/60}m"
  else->"${s/3600}h ${s/60%60}m"
@@ -243,8 +245,8 @@ private var cachedChart:ChartArt?=null
       Canvas(Modifier.fillMaxWidth().height(chartHeight-47.dp).graphicsLayer{alpha=if(active)1f else .37f}){
        val img=art?.bindings?:return@Canvas
        val h=max(28.dp.toPx(),size.height*fraction)
-       val left=intArrayOf(10,268,521,775,1026,1279,1527)[i]*img.width/1776
-       val right=intArrayOf(251,504,757,1009,1261,1511,1764)[i]*img.width/1776
+       val left=weekLeft[i]*img.width/1776
+       val right=weekRight[i]*img.width/1776
        val w=size.width.roundToInt()
        val bottom=size.height.roundToInt()
        val top=bottom-h.roundToInt()

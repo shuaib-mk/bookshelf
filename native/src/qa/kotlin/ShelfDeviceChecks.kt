@@ -49,7 +49,20 @@ class ShelfDeviceChecks:Instrumentation(){
  val sample=db.with("books" to JSONArray(catalog.take(2)),"chosen" to "")
  val styled=sample.with("shelfFinishes" to JSONObject().put("",ShelfFinish("#673412",95,80).json()))
  check(!widgetImage(ctx,sample).sameAs(widgetImage(ctx,styled)))
- report.putString("widget","shelf style changes rendered widget")
+ for(kind in 1..3)for((w,h) in listOf(435 to 233,180 to 100,340 to 120)){
+ val options=Bundle()
+ for(key in listOf("appWidgetMinWidth","appWidgetMaxWidth"))options.putInt(key,w)
+ for(key in listOf("appWidgetMinHeight","appWidgetMaxHeight"))options.putInt(key,h)
+ val reading=catalog.first().with("status" to states[1],"page" to 94,"total" to 331)
+ val journal=JSONObject().with("id" to reading.id(),"text" to "A winter garden.","pinnedAt" to if(w==435)0 else 1)
+ val cards=sample.with("books" to JSONArray().put(reading),"notes" to JSONArray().put(journal))
+ val (card,desc)=widgetCard(ctx,cards,kind,options)
+ if(kind==1)check(desc.contains("94 / 331"))
+ if(kind==2)check(desc.contains("A winter garden."))
+ check(desc.isNotBlank()&&card.width<=1000&&card.height<=750)
+ ctx.openFileOutput("widget$kind-$w.png",0).use{card.compress(Bitmap.CompressFormat.PNG,100,it)}
+ }
+ report.putString("widget","shelf style and 9 cards")
  android.database.sqlite.SQLiteDatabase.create(null as android.database.sqlite.SQLiteDatabase.CursorFactory?).use{store->
  store.execSQL("CREATE TABLE state(id INTEGER PRIMARY KEY,data TEXT)")
  val large="字🌱".repeat(320000)

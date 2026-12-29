@@ -262,13 +262,18 @@ internal fun JSONObject.recordReadingDay(day:LocalDate=LocalDate.now()):JSONObje
  return with("readerDays" to JSONArray(dates+day.toString()))
 }
 
-// Day markers participate in calendar and streak calculations only.
+// Combine digital turns and manual sessions in the view only. A page
+// already entered manually must not count twice or modify the user's log.
 internal fun JSONObject.readingActivity():List<JSONObject>{
  val sessions=getJSONArray("logs").objects().filter{it.readSeconds()>0||it.optInt("pages")>0||it.optBoolean("done")}
- val logged=sessions.map{it.id() to it.str("date")}.toHashSet()
+ val logged=sessions.groupingBy{it.id() to it.str("date")}.fold(0){sum,l->sum+l.optInt("pages").coerceAtLeast(0)}
  return sessions+getJSONArray("books").objects().flatMap{book->
- book.optJSONArray("readerDays")?.strings().orEmpty().filter{(book.id() to it) !in logged}.map{
- JSONObject().with("id" to book.id(),"date" to it,"readerDay" to true)
+ val digital=book.optJSONObject("readPages")
+ book.optJSONArray("readerDays")?.strings().orEmpty().mapNotNull{date->
+ val entered=logged[book.id() to date]
+ val remaining=((digital?.optInt(date)?:0)-(entered?:0)).coerceAtLeast(0)
+ if(entered!=null&&remaining==0)null else
+ JSONObject().with("id" to book.id(),"date" to date,"readerDay" to true,"pages" to remaining)
  }
  }
 }

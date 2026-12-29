@@ -260,7 +260,7 @@ internal fun JSONObject.editHome(name:String,sequence:List<Slot>,booksMoved:Bool
 @Composable private fun HomeDecor(lib:Library,name:String,books:List<JSONObject>,close:()->Unit){
  androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
  Surface(Modifier.fillMaxSize(),color=bg){
- Column(Modifier.safeDrawingPadding().padding(horizontal=12.dp)){
+ Column(Modifier.safeDrawingPadding().padding(horizontal=19.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
  Title("Home shelf",24,Modifier.weight(1f))
  TextButton(close){Text("Done")}

@@ -71,6 +71,54 @@ class QualityTest {
  assertEquals("science fiction",book.genreLabel())
  assertEquals("adventure",book.put("genre","Adventure").genreLabel())
  }
+ @Test fun crowdedBoardsKeepDraggedObjectAndNeighbors(){
+ val catalog=(0..22).associate{i->"b$i" to JSONObject().put("id","b$i").put("title","Item $i").put("total",120+i*55)}
+ val sequence=catalog.keys.map{Slot(it,listOf(it),face=it=="b5")}+Slot("vase",decor="test",size=70)
+ for(edge in listOf(248f,341f,580f)){
+ val (base,last)=shelfLayout(sequence,catalog,edge)
+ for(item in sequence)for(board in 0..last)for(x in listOf(15f,edge/2,edge)){
+ val floor=194f+board*213
+ val order=reorderAt(sequence,base,item.key,x,floor,edge)
+ val moved=fitEdit(order,base,item.key,floor,catalog,edge)
+ assertEquals(sequence.size,moved.size)
+ assertEquals(base.keys,moved.map{it.key}.toSet())
+ val places=shelfLayout(moved,catalog,edge).first
+ val p=places.getValue(item.key)
+ val original=base.getValue(item.key)
+ val before=original.y+original.height
+ val emptied=before<floor-1&&base.values.count{kotlin.math.abs(it.y+it.height-before)<1}==1
+ assertEquals("$edge $board ${item.key} $x",if(emptied)floor-213 else floor,p.y+p.height,.1f)
+ for((a,b) in moved.zipWithNext()){
+ val l=places.getValue(a.key);val r=places.getValue(b.key)
+ if(kotlin.math.abs(l.y+l.height-r.y-r.height)<1)assertTrue(l.x+l.width<=r.x+.01f)
+ }
+ }
+ }
+ }
+ @Test fun visibleGapWinsWithoutRepacking(){
+ val base=positions+("c" to Place(22f,267f,30f,140f))
+ assertEquals(2,availableDecorGap(slots,base,60f,180f,0f,420f))
+ assertEquals(3,availableDecorGap(slots,base,60f,180f,205f,420f))
+ assertNull(availableDecorGap(slots,base,135f,180f,0f,420f))
+ }
+ @Test fun swapIntoVacatedSpace(){
+ val items=(0..8).map{Slot("$it",decor="test",size=50)}
+ val base=shelfLayout(items,emptyMap(),190f).first
+ val order=reorderAt(items,base,"0",159f,407f,190f)
+ val moved=fitEdit(order,base,"0",407f,emptyMap(),190f)
+ assertEquals(listOf("5","1","2","3","4","0","6","7","8"),moved.map{it.key})
+ assertEquals(2,shelfLayout(moved,emptyMap(),190f).second)
+ }
+ @Test fun weeklyAndDailyCountsAgree(){
+ val date=LocalDate.now()
+ val b=JSONObject().put("id","one").recordReadingDay(date).readPages(0,2,date)
+ for(n in listOf(0,1,2,4)){
+ val log=JSONObject().put("id","one").put("date",date.toString()).put("pages",n)
+ val db=JSONObject().put("books",JSONArray().put(b)).put("logs",JSONArray().put(log))
+ assertEquals(maxOf(2,n),db.readingActivity().sumOf{it.optInt("pages")})
+ assertEquals(n,log.optInt("pages"))
+ }
+ }
  @Test fun localSchedule(){
  val now=ZonedDateTime.parse("2026-03-07T21:00:00-05:00[America/New_York]")
  assertEquals(now.plusDays(1).withHour(20),nextReadingTime(now,1200))
