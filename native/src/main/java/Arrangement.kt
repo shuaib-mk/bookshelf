@@ -31,8 +31,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.window.Dialog
 
-data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f,val leftSide:Boolean=false,val atRight:Boolean=false,val placement:Float=-1f){
- fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge,"leftSide" to leftSide,"atRight" to atRight,"placement" to placement)
+data class Slot(val key:String,val ids:List<String> = emptyList(),val decor:String="",val size:Int=54,val face:Boolean=false,val opening:Float=.6f,val support:Boolean=false,val hinge:Float=0f,val leftSide:Boolean=false,val atRight:Boolean=false,val placement:Float=-1f,val rowStart:Boolean=false){
+ fun json()=JSONObject().with("key" to key,"ids" to JSONArray(ids),"d" to decor,"size" to size,"face" to face,"opening" to opening,"support" to support,"hinge" to hinge,"leftSide" to leftSide,"atRight" to atRight,"placement" to placement,"rowStart" to rowStart)
 }
 fun JSONArray.strings()=List(length()){optString(it)}
 fun JSONObject.belongs(name:String):Boolean{
@@ -51,7 +51,7 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
  }
  raw?.objects()?.forEach{o->
  val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
- if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f),o.optBoolean("leftSide"),o.optBoolean("atRight"),o.optDouble("placement",-1.0).toFloat()))
+ if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f),o.optBoolean("leftSide"),o.optBoolean("atRight"),o.optDouble("placement",-1.0).toFloat(),o.optBoolean("rowStart")))
  }
  remaining.values.forEach{units.add(Slot(it.id(),listOf(it.id()),face=it.optBoolean("face")||data.optBoolean("face")))}
  return units
@@ -104,6 +104,14 @@ internal fun alignRightEdges(items:List<Slot>,raw:Map<String,Place>,edge:Float):
  }
  val last=raw.getValue(items[end].key)
  val spare=max(0f,edge-3f-last.x-last.width)
+ // Honor later anchors by pushing their predecessors only as far as necessary.
+ val limits=FloatArray(end-start+1)
+ var cap=spare
+ for(i in end downTo start){
+ val item=items[i];val p=raw.getValue(item.key)
+ if(!item.atRight&&item.placement>=0f)cap=min(cap,(item.placement*(edge-3f-p.width)-p.x).coerceAtLeast(0f))
+ limits[i-start]=cap
+ }
  var shift=0f
  for(i in start..end){
  val slot=items[i]
@@ -111,6 +119,7 @@ internal fun alignRightEdges(items:List<Slot>,raw:Map<String,Place>,edge:Float):
  val desired=if(slot.atRight)spare else slot.placement*(edge-3f-place.width)
  shift=max(shift,desired-place.x).coerceAtMost(spare)
  if(slot.atRight)shift=spare
+ shift=min(shift,limits[i-start])
  if(shift>0f)out[slot.key]=place.copy(x=place.x+shift)
  }
  start=end+1
@@ -118,10 +127,24 @@ internal fun alignRightEdges(items:List<Slot>,raw:Map<String,Place>,edge:Float):
  return out
 }
 
+internal fun List<Slot>.withoutSlots(keys:Set<String>):List<Slot>{
+ var boundary=false
+ val kept=mutableListOf<Slot>()
+ for(item in this){
+ boundary=boundary||item.rowStart
+ if(item.key in keys)continue
+ kept.add(item.copy(rowStart=boundary&&kept.isNotEmpty()))
+ boundary=false
+ }
+ return kept
+}
+
 internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Float,floor:Float,edge:Float):List<Slot>{
  val from=items.indexOfFirst{it.key==key}
  if(from<0)return items
- val width=base.getValue(key).width
+ val origin=base[key]?:return items
+ if(items.any{it.key !in base})return items
+ val width=origin.width
  val row=base.values.minByOrNull{abs(it.y+it.height-floor)}?:return items
  val limit=max(1f,edge-3f-width)
  val right=x>=limit-4f
@@ -130,9 +153,26 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val target=next.indexOfFirst{
  val r=base.getValue(it.key)
  val dy=r.y+r.height-row.y-row.height
- dy>2f||(abs(dy)<=2f&&!right&&r.x+r.width*.5f>x+width*.5f)
+ dy>2f||(abs(dy)<=2f&&!right&&(x<=24f||r.x+r.width*.5f>x+width*.5f))
  }
- next.add(if(target<0)next.size else target,moving)
+ val to=if(target<0)next.size else target
+ val level=row.y+row.height
+ val source=origin.y+origin.height
+ // Keep row breaks around edited rows, including a new first item.
+ next.add(to,moving)
+ var previous=Float.NEGATIVE_INFINITY
+ for(i in next.indices){
+ val item=next[i]
+ val bounds=base.getValue(item.key)
+ val floorY=if(item.key==key)level else bounds.y+bounds.height
+ val first=abs(floorY-previous)>2f
+ val local=abs(floorY-level)<2f||abs(floorY-source)<2f
+ if(local||first&&(abs(previous-level)<2f||abs(previous-source)<2f)){
+ val displaced=i<to&&abs(floorY-level)<2f&&bounds.x+ bounds.width>x
+ next[i]=item.copy(rowStart=i>0&&first,atRight=item.atRight&&!displaced,placement=if(displaced)-1f else item.placement)
+ }
+ previous=floorY
+ }
  return next
 }
 
@@ -142,6 +182,15 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val order=remember(books){books.map{it.id()}.withIndex().associate{it.value to it.index}}
  var arrangement by remember(name,scene,sorted,books){val list=lib.slots(name,books,scene);mutableStateOf(if(homeEditor)scene.homeShelf(name,list,books,0f).ifEmpty{scene.homeAccents()} else if(sorted)list.sortedBy{slot->order[slot.ids.firstOrNull()]?:-1} else list)}
  val items=arrangement
+ var resizing by remember(name,editing){mutableStateOf(false)}
+ var scaleSize by remember(name,editing){mutableIntStateOf(0)}
+ var movingShelf by remember(name,editing){mutableStateOf(false)}
+ var undo by remember(name,editing){mutableStateOf<Pair<JSONObject,JSONObject>?>(null)}
+ fun snapshot(change:()->Unit){
+ val before=lib.data
+ change()
+ if(before!==lib.data)undo=before to lib.data
+ }
  var selected by remember(name,editing){mutableStateOf(setOf<String>())}
  val stackBounds=remember{mutableMapOf<String,Rect>()}
  var impulse by remember{mutableFloatStateOf(1f)}
@@ -162,20 +211,20 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val scope=rememberCoroutineScope()
  val snack=remember{SnackbarHostState()}
  fun commit(list:List<Slot>,booksMoved:Boolean=false){
- if(homeEditor)lib.save(lib.data.editHome(name,list,booksMoved)) else lib.commitShelf(name,list)
+ snapshot{if(homeEditor)lib.save(lib.data.editHome(name,list,booksMoved)) else lib.commitShelf(name,list)}
  selected=emptySet()
  }
  fun remove(keys:Set<String>){
  if(homeEditor){
  val old=lib.data
- commit(arrangement.filterNot{it.key in keys&&it.ids.isEmpty()})
+ commit(arrangement.withoutSlots(arrangement.filter{it.key in keys&&it.ids.isEmpty()}.map{it.key}.toSet()))
  val saved=lib.data
  scope.launch{if(snack.showSnackbar("Removed from Home","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&saved===lib.data)lib.save(old)}
  return
  }
  val initial=arrangement;val hidden=lib.layout(name).optJSONArray("hidden")?.strings()?:emptyList()
  val removed=arrangement.filter{it.key in keys}
- lib.commitShelf(name,arrangement-removed.toSet(),hidden+removed.flatMap{it.ids});selected=emptySet()
+ snapshot{lib.commitShelf(name,arrangement.withoutSlots(keys),hidden+removed.flatMap{it.ids})};selected=emptySet()
  val saved=lib.data
  scope.launch{if(snack.showSnackbar("Removed from shelf","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&saved===lib.data)lib.commitShelf(name,initial,hidden)}
  }
@@ -184,16 +233,32 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
  val unit=LocalDensity.current.density
  val max=maxWidth.value-21
- val items=if(expand)remember(name,arrangement,books,max,scene.optJSONArray("homeDecor"),scene.optJSONObject("homePositions"),scene.optJSONObject("homeStops")){
+ val items=if(expand)remember(name,arrangement,books,max,scene.optJSONArray("homeDecor"),scene.optJSONObject("homePositions"),scene.optJSONObject("homeStops"),scene.optJSONObject("homeOffsets"),scene.optJSONObject("homeBookOrder")){
   scene.homeShelf(name,arrangement,books,max-22f)
- }else arrangement
+ }else if(resizing)arrangement.map{if(it.key in selected&&it.decor.isNotBlank())it.copy(size=scaleSize) else it} else arrangement
  var grabbed by remember{mutableStateOf("")}
  var drag by remember{mutableStateOf(Offset.Zero)}
+ var base by remember{mutableStateOf(mapOf<String,Place>())}
+ var landing by remember(name,editing){mutableStateOf<Pair<String,Offset>?>(null)}
+ var progress by remember{mutableFloatStateOf(1f)}
+ LaunchedEffect(landing,dropCount){
+ if(landing!=null){
+ androidx.compose.animation.core.animate(0f,1f,animationSpec=spring(.92f,430f)){value,_->progress=value}
+ landing=null
+ }
+ }
+ fun drawPosition(key:String,x:Float,y:Float):IntOffset{
+ val release=landing
+ val from=if(grabbed==key)base[key]?.let{Offset(it.x*unit,it.y*unit)+drag} else if(release?.first==key)release.second else null
+ val u=if(grabbed==key)0f else progress
+ return if(from==null)IntOffset((x*unit).roundToInt(),(y*unit).roundToInt())
+ else IntOffset((from.x+(x*unit-from.x)*u).roundToInt(),(from.y+(y*unit-from.y)*u).roundToInt())
+ }
+ var downPoint by remember{mutableStateOf(Offset.Zero)}
  var cursor by remember{mutableStateOf(Offset.Zero)}
  var start by remember{mutableStateOf(Offset.Zero)}
  var pileTarget by remember{mutableStateOf("")}
  var original by remember{mutableStateOf(listOf<Slot>())}
- var base by remember{mutableStateOf(mapOf<String,Place>())}
  val (places,row)=remember(items,byId,max){
  var x=22f;var row=0
  val rawPlaces=items.mapIndexed{index,slot->
@@ -210,7 +275,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  slot.isBinding&&next?.isStop==true&&!next.leftSide->next.widthOf(null)+.8f+stopTravel
  else->0f
  }
- if(x+w+reserve>max&&x>22){x=22f;row++}
+ if((x+w+reserve>max||slot.rowStart&&(!sorted||expand))&&x>22){x=22f;row++}
  if(slot.isStop&&!slot.leftSide&&items.getOrNull(index-1)?.isBinding==true&&x>22)
  x+=min(stopTravel,(max-x-w).coerceAtLeast(0f))
  val place=Place(x,213f*row+194-h,w,h);x+=w+if(book==null)5f else .8f
@@ -243,16 +308,21 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }}
  SideEffect{editPositions.current=places}
  val latest by rememberUpdatedState(places)
+ val latestItems by rememberUpdatedState(items)
  Box(Modifier.fillMaxWidth().graphicsLayer{alpha=reveal.value}.then(if(expand)Modifier.height(((row+1)*213).dp).onGloballyPositioned{
  homeRow=(-it.positionInRoot().y/(213f*unit)).toInt().coerceAtLeast(0)
- } else Modifier.fillMaxHeight()).clip(RoundedCornerShape(11.dp)).pointerInput(editing,name,lib.data,books.map{it.id()}){
+ } else Modifier.fillMaxHeight()).clip(RoundedCornerShape(11.dp)).pointerInput(editing,resizing){
+ if(editing&&!resizing)awaitEachGesture{
+ downPoint=awaitFirstDown(false,androidx.compose.ui.input.pointer.PointerEventPass.Initial).position
+ }
+ }.pointerInput(editing,resizing,name,lib.data,books.map{it.id()}){
  val velocity=androidx.compose.ui.input.pointer.util.VelocityTracker()
- if(editing)detectDragGestures(onDragStart={point->
+ if(editing&&!resizing)detectDragGestures(onDragStart={point->
  velocity.resetTracking()
- val p=(point+Offset(0f,scroller.value.toFloat()))/unit
+ val p=(downPoint+Offset(0f,scroller.value.toFloat()))/unit
  cursor=point
- val hit=latest.entries.firstOrNull{(_,r)->p.x in r.x-3..r.x+r.width+3&&p.y in r.y-5..r.y+r.height+5}
- if(hit!=null){base=latest;original=items;grabbed=hit.key;start=p*unit;cursor=point;drag=Offset.Zero}
+ val hit=latest.entries.filter{(_,r)->p.x in r.x-3..r.x+r.width+3&&p.y in r.y-5..r.y+r.height+5}.minByOrNull{(_,r)->abs(p.x-r.x-r.width/2)}
+ if(hit!=null){landing=null;base=latest;original=latestItems;grabbed=hit.key;start=p*unit;cursor=point;drag=Offset.Zero}
  },onDragEnd={if(grabbed.isNotEmpty()){
  val speed=velocity.calculateVelocity()
  impulse=(.65f+hypot(speed.x,speed.y)/(unit*1150f)).coerceIn(.65f,1.9f)
@@ -260,12 +330,14 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(pileTarget!=""){
  val moving=original.first{it.key==grabbed}
  dropped=pileTarget
- commit(original.filter{it.key!=grabbed}.map{if(it.key==pileTarget)it.copy(ids=moving.ids+it.ids) else it})
- }else{dropped=grabbed;commit(arrangement,original.firstOrNull{it.key==grabbed}?.ids?.isNotEmpty()==true)}
+ commit(original.withoutSlots(setOf(grabbed)).map{if(it.key==pileTarget)it.copy(ids=moving.ids+it.ids) else it})
+ }else{
+ base[grabbed]?.let{progress=0f;landing=grabbed to (Offset(it.x*unit,it.y*unit)+drag)}
+ dropped=grabbed;commit(arrangement,original.firstOrNull{it.key==grabbed}?.ids?.isNotEmpty()==true)}
  pileTarget="";grabbed=""}},onDragCancel={if(grabbed.isNotEmpty()){arrangement=original;pileTarget="";grabbed=""}}){e,_->
  if(grabbed.isNotEmpty()){velocity.addPosition(e.uptimeMillis,e.position);e.consume();cursor=e.position;move()}else{scroller.dispatchRawDelta(cursor.y-e.position.y);cursor=e.position}
  }
- }.then(if(expand)Modifier else Modifier.verticalScroll(scroller,enabled=!editing).padding(bottom=if(editing)0.dp else tabClearance.current))){
+ }.then(if(expand)Modifier else Modifier.verticalScroll(scroller,enabled=!editing||resizing).padding(bottom=if(editing)0.dp else tabClearance.current))){
  Box(Modifier.fillMaxWidth().height(((row+1)*213).dp)){
  val finish=remember(scene,name){scene.shelfFinish(name)}
  // Keep a row above and below the viewport ready. During rearrangement every slot
@@ -315,8 +387,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  val contact=contacts[slot.key]
  val left by animateFloatAsState(contact?.left?:r.x,spring(.85f,270f),label="Shelf column")
  val top by animateFloatAsState(r.y,spring(.91f,245f),label="Shelf row")
- val initial=base[slot.key]?:r
- val sameLevel=gap!=null&&rail===supports[source]&&abs(gap.y+gap.height-r.y-r.height)<3f
+  val sameLevel=gap!=null&&rail===supports[source]&&abs(gap.y+gap.height-r.y-r.height)<3f
 
  val binding=byId[slot.ids.singleOrNull()]
  val weight=remember(binding,r.width,slot.decor,slot.ids.size){
@@ -352,7 +423,7 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(abs(distance)>195f)return@LaunchedEffect
  val strength=impulse*exp(-abs(distance)/78f)/sqrt(weight)
  delay((abs(distance)*.62f).toLong())
- if(dropped==slot.key){
+ if(dropped==slot.key&&landing==null){
  launch{
  bounce.snapTo(-min(17f,10f*strength))
  bounce.animateTo(0f,spring(.34f,355f/weight))
@@ -365,15 +436,16 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
- val tile=Modifier.offset{IntOffset(if(held)(initial.x*unit+drag.x).roundToInt() else ((if(rail!=null)r.x else left)*unit).roundToInt(),if(held)(initial.y*unit+drag.y).roundToInt() else ((top-baseY)*unit).roundToInt())}.then(
+ val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY)}.then(
  if(rail==null)Modifier else Modifier.graphicsLayer{translationX=(rail.position(slot.key)-r.x)*density}
  ).size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
- rotationZ=if(held)(drag.x/unit*.035f).coerceIn(-6f,6f) else kick.value
- scaleX=1f+.055f*lift
+ rotationZ=if(held)(drag.x/unit*.015f).coerceIn(-2f,2f) else kick.value
+ scaleX=1f+.025f*lift
  scaleY=scaleX*pressure
  shadowElevation=lift*10*density
  }.then(if(slot.ids.size==1)Modifier else Modifier.roomPart(if(slot.ids.isEmpty())Part.OBJECT else Part.BOOK)).then(if(slot.key in selected||slot.key==pileTarget)Modifier.border(2.dp,Color.White,RoundedCornerShape(4.dp)) else Modifier)
- fun choose(){if(editing)selected=if(slot.key in selected)selected-slot.key else selected+slot.key else if(slot.ids.size>1)stack=slot.key}
+ fun choose(){if(resizing)return
+ if(editing)selected=if(slot.key in selected)selected-slot.key else if(slot.ids.isEmpty()||items.any{it.key in selected&&it.ids.isEmpty()})setOf(slot.key) else selected+slot.key else if(slot.ids.size>1)stack=slot.key}
  val ornament=studioByCode[slot.decor]
  if(ornament!=null){
  val picture=rememberDecor(decor,ornament.code)
@@ -431,10 +503,8 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  if(rowIndex in (visible.first-4)..visible.last&&!(popup?.owner===owner&&popup?.slotKey==slot.key)){
  val held=grabbed==slot.key
  val plant=plantNow(scene,slot.key)
- val initial=base[slot.key]?:pot
- Pothos(Modifier.offset{
- if(held)IntOffset((initial.x*unit+drag.x).roundToInt(),(initial.y*unit+drag.y).roundToInt())
- else IntOffset((pot.x*unit).roundToInt(),(pot.y*unit).roundToInt())
+  Pothos(Modifier.offset{
+ drawPosition(slot.key,pot.x,pot.y)
  }.size(pot.width.dp,pot.height.dp).zIndex(5f).then(if(intro==null)Modifier else Modifier.graphicsLayer{
  alpha=openingStep(intro.value,.54f,.60f)
  }),plant,(pot.x+pot.width*.49f-15f)/pot.height,(max-pot.x-pot.width*.49f)/pot.height,213f/pot.height,slot.key.hashCode()){runner->
@@ -451,8 +521,38 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }
  SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).padding(bottom=if(editing)0.dp else tabClearance.current))
  }
- if(editing)Row(Modifier.padding(bottom=tabClearance.current).horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+ if(editing&&resizing)Row(Modifier.fillMaxWidth().padding(bottom=tabClearance.current),verticalAlignment=Alignment.CenterVertically){
+ TextButton({resizing=false}){Text("Cancel")}
+ Slider(scaleSize.toFloat(),{scaleSize=it.roundToInt()},Modifier.weight(1f),valueRange=32f..154f)
+ Text("$scaleSize",fontSize=12.sp)
+ TextButton({
+ val keep=selected
+ commit(items.map{if(it.key in keep&&it.decor.isNotBlank())it.copy(size=scaleSize) else it})
+ selected=keep;resizing=false
+ }){Text("Apply")}
+ }
+ if(editing&&!resizing)Row(Modifier.padding(bottom=tabClearance.current).horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
  val picked=items.filter{it.key in selected};val ids=picked.flatMap{it.ids}
+ if(undo?.second===lib.data)Action("Undo"){undo?.let{if(it.second===lib.data)lib.save(it.first)};undo=null;selected=emptySet()}
+ Action("Decor"){tray=true}
+ if(!homeEditor&&ids.isNotEmpty())Action("Move to shelf"){movingShelf=true}
+ if(picked.size==1){
+ val item=picked.first()
+ if(item.isBinding&&(item.atRight||item.placement>=0f))Action("Auto lean"){
+ commit(items.map{if(it.key==item.key)it.copy(atRight=false,placement=-1f) else it})
+ selected=setOf(item.key)
+ }
+ if(item.decor.isNotBlank())Action("Size"){scaleSize=item.size.coerceIn(32,154);resizing=true}
+ fun nudge(delta:Int){
+ val i=items.indexOf(item)
+ if(i+delta !in items.indices)return
+ val next=items.toMutableList()
+ for(j in listOf(i,i+delta))next[j]=items[2*i+delta-j].copy(rowStart=items[j].rowStart,placement=-1f,atRight=false)
+ commit(next,item.ids.isNotEmpty());selected=setOf(item.key)
+ }
+ if(items.first()!=item)Action("←"){nudge(-1)}
+ if(items.last()!=item)Action("→"){nudge(1)}
+ }
  val end=picked.singleOrNull()?.takeIf{it.isStop}
  if(end!=null)Action(if(end.leftSide)"Move to right end" else "Move to left end"){
  val group=editPositions.current.takeIf{map->items.all{it.key in map}}?.let{bookendRails(items,it)}?.firstOrNull{it.stop.key==end.key}
@@ -464,13 +564,12 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  moved.add(index,end.copy(leftSide=!end.leftSide))
  commit(moved)
  }
- Action("Decor"){tray=true}
  val bust=picked.singleOrNull()?.takeIf{it.decor=="studio:bust"}
  if(bust!=null)Action(if(bust.support)"Decor only" else "Use as bookend"){
  commit(items.map{if(it.key==bust.key)it.copy(support=!it.support) else it})
  }
- if(!homeEditor||picked.any{it.ids.isEmpty()})Action("Size"){commit(items.map{if(it.key in selected&&it.decor.isNotBlank())it.copy(size=if(it.size>=124)44 else (it.size+20).coerceAtMost(124)) else it})}
- if(!homeEditor){
+
+ if(!homeEditor&&ids.isNotEmpty()){
  Action("Stack / split"){
  if(ids.size !in 2..6||picked.any{it.ids.isEmpty()})lib.error="Select two to six books, or one stack."
  else{
@@ -481,23 +580,40 @@ internal fun reorderAt(items:List<Slot>,base:Map<String,Place>,key:String,x:Floa
  }
  Action("Face"){commit(items.map{if(it.key in selected&&it.ids.size==1)it.copy(face=!it.face) else it})}
  }
- if(!homeEditor||picked.any{it.ids.isEmpty()})Action("Remove"){if(selected.isNotEmpty())remove(selected)}
- if(!homeEditor)Action("Restore"){lib.commitShelf(name,items,emptyList())}
+ if(picked.isNotEmpty())Action(if(ids.isEmpty())"Remove" else "Hide"){if(selected.isNotEmpty())remove(selected)}
+ if(!homeEditor&&lib.layout(name).optJSONArray("hidden")?.length()?.let{it>0}==true)Action("Restore"){snapshot{lib.commitShelf(name,items,emptyList())}}
  }
  }
  }
  DisposableEffect(owner){onDispose{if(lifted.value?.owner===owner)lifted.value=null}}
+ if(movingShelf)MoveShelf(lib,name,{movingShelf=false}){target->
+ val ids=items.filter{it.key in selected}.flatMap{it.ids}.toSet()
+ snapshot{lib.save(lib.data.relocate(ids,name,target))}
+ selected=emptySet();movingShelf=false
+ }
  var addLeft by remember{mutableStateOf(false)}
+ val densityForDrop=LocalDensity.current.density
  fun insertDecor(code:String,edge:Int){
  val slot=Slot(if(homeEditor)"home-"+uid() else uid(),decor=code,size=edge,leftSide=addLeft&&code.startsWith("studio:bookend"))
  val after=items.indexOfLast{it.key in selected}
  val index=if(slot.leftSide)items.indexOfFirst{it.key in selected}.coerceAtLeast(0) else if(slot.isStop&&after<0){
  val first=items.indexOfFirst{it.isBinding}
  if(first<0)0 else first+items.drop(first).take(4).takeWhile{it.isBinding}.size
- }else if(homeEditor&&after<0)items.indexOfFirst{it.ids.isNotEmpty()}.plus(1) else after+1
- commit(items.toMutableList().apply{add(index,slot)})
+ }else if(after<0)items.indexOfFirst{slot->editPositions.current[slot.key]?.let{it.y+it.height>=scroller.value/densityForDrop+20f}==true}.plus(1) else after+1
+ commit(items.toMutableList().apply{
+ val lead=slot.leftSide&&getOrNull(index)?.rowStart==true
+ if(lead)this[index]=this[index].copy(rowStart=false)
+ add(index,slot.copy(rowStart=lead))
+ })
  selected=setOf(slot.key)
- if(index==0)scope.launch{scroller.scrollTo(0)}
+ scope.launch{
+ withFrameNanos{}
+ val place=editPositions.current[slot.key]?:return@launch
+ val floor=((place.y+place.height+16)*densityForDrop).roundToInt()
+ val top=(floor-213*densityForDrop).roundToInt().coerceAtLeast(0)
+ val target=when{top<scroller.value->top;floor>scroller.value+scroller.viewportSize->floor-scroller.viewportSize;else->scroller.value}
+ scroller.animateScrollTo(target)
+ }
  tray=false
  }
  if(tray)Dialog(onDismissRequest={tray=false}){
@@ -640,12 +756,11 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  result[ordered[i].key]=ShelfContact(x,(if(reverse)-low else low)*57.29578f)
  }
  }
- fun settle(){
+ fun settle(wall:Float=edge-3f){
  if(run.isEmpty())return
  val first=places.getValue(run.first().key)
  val last=places.getValue(run.last().key)
- val wall=edge-3f
- if(run.none{it.atRight||it.placement>=0f}&&last.x+last.width<wall){
+ if(last.x+last.width<wall){
  val row=((first.y+first.height)/213f).toInt()
  if(row%3==2 && run.size>=6){
  // A pair of outward-leaning groups starts at adjacent feet near the centre.
@@ -663,7 +778,12 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  val book=places.getValue(slot.key)
  if(abs(book.y+book.height-floor)>2f)settle()
  floor=book.y+book.height
- if(slot.face||slot.ids.size!=1)run.clear() else run.add(slot)
+ when {
+ slot.face||slot.ids.size!=1 -> if(slot.isStop||run.lastOrNull()?.let{places.getValue(it.key)}?.let{book.x-it.x-it.width<=5.1f}!=false)run.clear() else settle(book.x)
+ slot.atRight||slot.placement>=0f&&book.x>22.5f&&
+ (run.isEmpty()||places.getValue(run.last().key).let{book.x-it.x-it.width>2f}) -> settle(book.x)
+ else -> run.add(slot)
+ }
  }
  settle()
  return result

@@ -14,7 +14,7 @@ private fun readLibrary(ctx:Context):JSONObject{
  val store=ctx.openOrCreateDatabase("shelf.db",0,null)
  return try{loadState(store,includeText=false)}finally{store.close()}
 }
-private fun launchTab(ctx:Context,tab:Int,action:String=""):PendingIntent{
+internal fun launchTab(ctx:Context,tab:Int,action:String=""):PendingIntent{
  val intent=Intent(ctx,MainActivity::class.java).putExtra("tab",tab).putExtra("command",action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
  return PendingIntent.getActivity(ctx,tab+action.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }

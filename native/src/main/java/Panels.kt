@@ -233,6 +233,7 @@ import androidx.core.content.FileProvider
  Action("Cloud sync"){route("Cloud sync")}
  Action("Reading room"){route("Reading room")}
  }
+ ReadingTools()
  Box(Modifier.guide("imports")){Disclosure("Backups & imports"){
  RecoveryPanel(lib)
  Transfers(lib)
@@ -378,7 +379,7 @@ import androidx.core.content.FileProvider
  }
  Choice("Reading status",status,states){status=it}
  Choice("Format",value("format").ifBlank{"Physical"},listOf("Physical","Ebook","Audiobook")){fields["format"]=it}
- for((title,keys) in listOf("Collection & book details" to listOf("shelf","shelves","series","seriesIndex","publisher","year","isbn","language","tags","description","height"),"Dates, rating & review" to listOf("started","finished","rating","review"),"Lending" to listOf("borrower","due"))){
+ for((title,keys) in listOf("Collection & book details" to listOf("shelf","shelves","series","seriesIndex","publisher","year","isbn","language","genre","tags","description","height"),"Dates, rating & review" to listOf("started","finished","rating","review"),"Lending" to listOf("borrower","due"))){
  Disclosure(title){
  for(k in keys)Field(when(k){"shelf"->"Collection";"shelves"->"Additional collections, comma separated";"seriesIndex"->"Number in series";"started","finished","due"->k.replaceFirstChar{it.uppercase()}+" (YYYY-MM-DD)";"rating"->"Rating out of 5";else->k.replaceFirstChar{it.uppercase()}},value(k)){fields[k]=it}
  }

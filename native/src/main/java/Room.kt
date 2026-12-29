@@ -91,7 +91,14 @@ fun Library.collections()=((data.optJSONArray("collections")?.strings()?:emptyLi
  val memberships=b.optJSONArray("shelves")?.strings().orEmpty().map{if(it==previous)value else it}.filter{it.isNotBlank()}
  b.with("shelves" to JSONArray(memberships),"shelf" to if(b.str("shelf")==previous)value else b.str("shelf"))
  }}
- lib.save(lib.data.with("collections" to JSONArray(list),"shelfFinishes" to finishes,"layouts" to layouts,"books" to JSONArray(changed),"chosen" to if(previous.isNotBlank()&&lib.data.str("chosen")==previous)value else lib.data.str("chosen")))
+ var updated=lib.data
+ if(previous.isNotBlank()&&previous!=value)for(field in listOf("homePositions","homeBookOrder","homeOffsets")){
+ val map=updated.optJSONObject(field)?.with()?:continue
+ val prior=map.remove(previous)
+ if(value.isNotBlank()&&prior!=null)map.put(value,prior)
+ updated=updated.with(field to map)
+ }
+ lib.save(updated.with("collections" to JSONArray(list),"shelfFinishes" to finishes,"layouts" to layouts,"books" to JSONArray(changed),"chosen" to if(previous.isNotBlank()&&lib.data.str("chosen")==previous)value else lib.data.str("chosen")))
  previous="";name=""
  }
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){

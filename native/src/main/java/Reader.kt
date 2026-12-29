@@ -460,10 +460,11 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
  fun jump(n:Int,turn:Boolean=false){
+ val previous=i
  i=n
  val offset=layout.block.getLineStart(layout.lines[n])
  val visits=(latest.optJSONArray("visitedOffsets")?.strings().orEmpty()+offset.toString()).takeLast(100)
- updateBook((if(turn)latest.recordReadingDay() else latest).with("progressText" to (if(layout.partial)layout.ink(n).end.toDouble()/text.length else (n+1.0)/layout.lines.size),"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
+ updateBook((if(turn)latest.recordReadingDay().readPages(previous,n) else latest).with("progressText" to (if(layout.partial)layout.ink(n).end.toDouble()/text.length else (n+1.0)/layout.lines.size),"turns" to latest.optInt("turns")+1,"paperIndex" to n,"paperOffset" to offset,"visitedOffsets" to JSONArray(visits)))
  }
 
  fun settle(commit:Boolean,speed:Float=0f){

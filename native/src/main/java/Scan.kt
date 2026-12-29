@@ -39,13 +39,40 @@ fun decodePhoto(ctx:android.content.Context,uri:Uri)=ImageDecoder.decodeBitmap(I
  d.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
  d.setTargetSampleSize(maxOf(1,maxOf(info.size.width,info.size.height)/1450))
 }
+internal fun detectIsbn(source:LuminanceSource):String?{
+ val hints=mapOf(DecodeHintType.TRY_HARDER to true,DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.EAN_13))
+ val reader=MultiFormatReader().apply{setHints(hints)}
+ val w=source.width;val h=source.height
+ val scans=mutableListOf(source)
+ if(source.isCropSupported&&w>120&&h>120)scans.add(source.crop(w/10,h/4,w*8/10,h/2))
+ for(scan in scans){
+ for(rotated in 0..1){
+ val input=if(rotated==0)scan else if(scan.isRotateSupported)scan.rotateCounterClockwise() else {
+ val a=scan.matrix
+ val sw=scan.width;val sh=scan.height
+ val rotatedBytes=ByteArray(sw*sh){a[(it%sh)*sw+sw-1-it/sh]}
+ com.google.zxing.PlanarYUVLuminanceSource(rotatedBytes,sh,sw,0,0,sh,sw,false)
+ }
+ for(pass in 0..2){
+ try{
+ val binary=when(pass){
+ 0->HybridBinarizer(input)
+ 1->com.google.zxing.common.GlobalHistogramBinarizer(input)
+ else->HybridBinarizer(input.invert())
+ }
+ val code=reader.decodeWithState(BinaryBitmap(binary)).text
+ if(code.startsWith("978")||code.startsWith("979"))return code
+ }catch(_:ReaderException){}finally{reader.reset()}
+ }
+ }
+ }
+ return null
+}
+
 fun isbn(b:Bitmap):String{
- val w=b.width;val h=b.height;val pixels=IntArray(w*h)
- b.getPixels(pixels,0,w,0,0,w,h)
- val image=BinaryBitmap(HybridBinarizer(RGBLuminanceSource(w,h,pixels)))
- val value=MultiFormatReader().decode(image,mapOf(DecodeHintType.TRY_HARDER to true,DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.EAN_13))).text
- require(value.startsWith("978")||value.startsWith("979"))
- return value
+ val pixels=IntArray(b.width*b.height)
+ b.getPixels(pixels,0,b.width,0,0,b.width,b.height)
+ return detectIsbn(RGBLuminanceSource(b.width,b.height,pixels))?: error("No ISBN")
 }
 @Composable fun Barcode(lib:Library,onCode:(String)->Unit){
  val ctx=LocalContext.current;val scope=rememberCoroutineScope()
@@ -53,11 +80,11 @@ fun isbn(b:Bitmap):String{
  fun read(uri:Uri){
  scope.launch{
  runCatching{withContext(Dispatchers.Default){val bitmap=decodePhoto(ctx,uri)
- runCatching{isbn(bitmap)}.getOrElse{isbn(Bitmap.createBitmap(bitmap,0,0,bitmap.width,bitmap.height,android.graphics.Matrix().apply{postRotate(90f)},true))}
+ isbn(bitmap)
  }}.onSuccess{onCode(it)}.onFailure{lib.error="No ISBN barcode found. Try a closer, sharper photo."}
  }
  }
- if(cameraOpen)Camera("ISBN",{cameraOpen=false}){bmp->cameraOpen=false;scope.launch{runCatching{withContext(Dispatchers.Default){isbn(bmp)}}.onSuccess{onCode(it)}.onFailure{lib.error="No ISBN detected. Try a closer photo."}}}
+ if(cameraOpen)Camera("ISBN",{cameraOpen=false},liveCode={cameraOpen=false;onCode(it)}){bmp->cameraOpen=false;scope.launch{runCatching{withContext(Dispatchers.Default){isbn(bmp)}}.onSuccess{onCode(it)}.onFailure{lib.error="No ISBN detected. Try a closer photo."}}}
  val gallery=rememberLauncherForActivityResult(GetContent()){it?.let(::read)}
  Row(Modifier.guide("barcode"),horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action("Scan ISBN"){cameraOpen=true}

@@ -183,7 +183,12 @@ internal fun JSONObject.homeShelf(name:String,raw:List<Slot>,books:List<JSONObje
  val items=if(name.isBlank())queueShelf(raw,books,width) else raw.filter{it.ids.isNotEmpty()}
  if(items.isEmpty())return emptyList()
  val order=optJSONObject("homeBookOrder")?.optJSONArray(name)?.strings()?.withIndex()?.associate{it.value to it.index}
- return placeAccents(name,if(order==null)items else items.sortedBy{order[it.key]?:Int.MAX_VALUE})
+ val placed=placeAccents(name,if(order==null)items else items.sortedBy{order[it.key]?:Int.MAX_VALUE})
+ val offsets=optJSONObject("homeOffsets")?.optJSONObject(name)?:return placed
+ return placed.map{slot->
+ val o=offsets.optJSONObject(slot.key)
+ if(o==null)slot else slot.copy(placement=o.optDouble("x",-1.0).toFloat(),atRight=o.optBoolean("right"),rowStart=o.optBoolean("row"))
+ }
 }
 
 // Positions are Home-only gaps in the visible book sequence. Anchor to a book
@@ -243,7 +248,10 @@ internal fun JSONObject.changeHome(items:List<Slot>):JSONObject{
 }
 
 internal fun JSONObject.editHome(name:String,sequence:List<Slot>,booksMoved:Boolean=false):JSONObject{
+ val offsets=JSONObject()
+ sequence.forEach{offsets.put(it.key,JSONObject().with("x" to it.placement,"right" to it.atRight,"row" to it.rowStart))}
  val result=changeHome(sequence.filter{it.ids.isEmpty()}).positionHome(name,sequence)
+ .with("homeOffsets" to (optJSONObject("homeOffsets")?:JSONObject()).with(name to offsets))
  if(!booksMoved)return result
  val orders=optJSONObject("homeBookOrder")?:JSONObject()
  return result.with("homeBookOrder" to orders.with(name to JSONArray(sequence.filter{it.ids.isNotEmpty()}.map{it.key})))

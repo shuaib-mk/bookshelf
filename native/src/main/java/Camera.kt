@@ -33,7 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 
-@Composable fun Camera(guide:String,close:()->Unit,onImage:(Bitmap)->Unit){
+@Composable fun Camera(guide:String,close:()->Unit,liveCode:((String)->Unit)?=null,onImage:(Bitmap)->Unit){
  val ctx=LocalContext.current as ComponentActivity
  val camera=remember{LifecycleCameraController(ctx)}
  var ready by remember{mutableStateOf(ctx.checkSelfPermission("android.permission.CAMERA")==android.content.pm.PackageManager.PERMISSION_GRANTED)}
@@ -41,9 +41,30 @@ import androidx.compose.ui.graphics.drawscope.Stroke
  var failed by remember{mutableStateOf(false)}
  val preview=remember{PreviewView(ctx).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE}}
  LaunchedEffect(Unit){if(!ready)permission.launch("android.permission.CAMERA")}
+ var taking by remember{mutableStateOf(false)}
+ val worker=remember{java.util.concurrent.Executors.newSingleThreadExecutor()}
+ val active=remember{java.util.concurrent.atomic.AtomicBoolean(true)}
+ DisposableEffect(Unit){onDispose{active.set(false);worker.shutdown()}}
  if(ready)DisposableEffect(Unit){
+ if(liveCode!=null){
+ var last=0L
+ camera.setImageAnalysisAnalyzer(worker){image->
+ try{
+ val now=android.os.SystemClock.elapsedRealtime()
+ if(now-last>=330){
+ last=now
+ val plane=image.planes[0];val buffer=plane.buffer.duplicate()
+ val w=image.width;val h=image.height
+ val data=ByteArray(w*h)
+ for(i in 0 until h){buffer.position(i*plane.rowStride);buffer.get(data,i*w,w)}
+ val code=detectIsbn(com.google.zxing.PlanarYUVLuminanceSource(data,w,h,0,0,w,h,false))
+ if(code!=null)ctx.runOnUiThread{if(active.get()&&!taking){taking=true;liveCode(code)}}
+ }
+ }catch(_:Exception){}finally{image.close()}
+ }
+ }
  runCatching{camera.cameraSelector=CameraSelector.DEFAULT_BACK_CAMERA;preview.controller=camera;camera.bindToLifecycle(ctx)}.onFailure{failed=true}
- onDispose{preview.controller=null;camera.unbind()}
+ onDispose{camera.clearImageAnalysisAnalyzer();preview.controller=null;camera.unbind()}
  }
  Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
  Box(Modifier.fillMaxSize().background(Color.Black)){
@@ -57,7 +78,26 @@ import androidx.compose.ui.graphics.drawscope.Stroke
  Text(if(failed)"Camera unavailable. Try a gallery photo." else "Center the "+when(guide){"spine"->"spine";"ISBN"->"ISBN barcode";"back"->"back cover";else->"front cover"}+" inside the guide",Modifier.align(Alignment.TopCenter).padding(top=38.dp).background(bg,RoundedCornerShape(18.dp)).padding(12.dp))
  Row(Modifier.align(Alignment.BottomCenter).padding(bottom=28.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)){
  Action("Cancel",close)
- Action("Capture"){val bitmap=preview.bitmap;if(bitmap==null)failed=true else onImage(bitmap)}
+ Action(if(taking)"Capturing…" else "Capture"){
+ if(!taking&&ready){
+ taking=true
+ fun fallback(){if(active.get()){taking=false;val shot=preview.bitmap;if(shot==null)failed=true else onImage(shot)}}
+ runCatching{
+ camera.takePicture(worker,object:androidx.camera.core.ImageCapture.OnImageCapturedCallback(){
+ override fun onCaptureSuccess(image:androidx.camera.core.ImageProxy){
+ val shot=try{runCatching{
+ val raw=image.toBitmap()
+ val factor=min(1f,2304f/max(raw.width,raw.height))
+ val matrix=android.graphics.Matrix().apply{postScale(factor,factor);postRotate(image.imageInfo.rotationDegrees.toFloat())}
+ Bitmap.createBitmap(raw,0,0,raw.width,raw.height,matrix,true)
+ }.getOrNull()}finally{image.close()}
+ ctx.runOnUiThread{if(active.get()){if(shot!=null)onImage(shot) else fallback()}}
+ }
+ override fun onError(exception:androidx.camera.core.ImageCaptureException){ctx.runOnUiThread{fallback()}}
+ })
+ }.onFailure{fallback()}
+ }
+ }
  Action("Light"){runCatching{camera.enableTorch(camera.torchState.value!=1)}}
  }
  }

@@ -89,7 +89,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  for(slot in slots){
  val b=byId[slot.ids.firstOrNull()]
  val w=slot.widthOf(b)
- if(x+w>width&&x>22){row++;x=22f}
+ if((x+w>width||slot.rowStart)&&x>22){row++;x=22f}
  if(row>=rows)break
  x+=w+if(b==null)5f else .8f
  if(slot.decor.isNotBlank())scope.launch(workers){art.decor.image(slot.decor)}

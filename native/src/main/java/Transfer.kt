@@ -51,26 +51,33 @@ fun parseCsv(source:String):List<List<String>>{
 }
 fun importBooks(t:String,db:JSONObject):Pair<JSONObject,String>{
  val text=t.removePrefix("\uFEFF")
- val rows=if(text.contains("=========="))text.split("==========").mapNotNull{block->
+ val goodreads=text.lineSequence().first().contains("Exclusive Shelf",true)
+ val rows=if(!goodreads&&text.contains("=========="))text.split("==========").mapNotNull{block->
  val ls=block.trim().lines()
  if(ls.size<3)null else mapOf("title" to ls[0].substringBeforeLast(" ("),"author" to ls[0].substringAfterLast(" (","").trimEnd(')'),"highlight" to ls.drop(2).joinToString("\n").trim(),"page" to Regex("page\\s+(\\d+)").find(ls[1])?.groupValues?.get(1).orEmpty(),"kind" to if(ls[1].contains("note",true))"Note" else "Quote")
  }else{
  val parsed=parseCsv(text);require(parsed.size>=2)
- val headers=parsed.first().map{it.lowercase()}
+ val headers=parsed.first().map{it.trim().lowercase()}
  parsed.drop(1).map{headers.zip(it).toMap()}
  }
  val books=db.getJSONArray("books").objects().toMutableList()
  val notes=db.getJSONArray("notes").objects().toMutableList()
  val logs=db.getJSONArray("logs").objects().toMutableList()
  val start=books.size;val before=notes.size;var skip=0
+ fun key(title:String,author:String)=title.trim().lowercase() to author.trim().lowercase()
+ fun canonical(value:String)=if(value.length==10)"978"+value.take(9) else if(value.length==13)value.take(12) else value
+ val codes=books.filter{it.str("isbn").isNotBlank()}.associateBy{canonical(it.str("isbn").filter{c->c.isDigit()||c=='X'})}.toMutableMap()
+ val titles=books.associateBy{key(it.str("title"),it.str("author"))}.toMutableMap()
+ val ids=books.filter{it.str("goodreadsId").isNotBlank()}.associateBy{it.str("goodreadsId")}.toMutableMap()
  for(row in rows){
  fun col(vararg names:String)=names.firstNotNullOfOrNull{row[it]?.takeIf(String::isNotBlank)}.orEmpty()
  val title=col("title","book title","book","name","bookname","书名","图书名称")
  if(title.isBlank()){skip++;continue}
  val author=col("author","authors","author name","作者")
- val isbn=col("isbn13","isbn","isbn-13").filter{it.isDigit()||it=='X'}
+ val isbn=listOf("isbn13","isbn-13","isbn").map{col(it).uppercase().filter{c->c.isDigit()||c=='X'}}.firstOrNull{it.isNotBlank()}.orEmpty()
+ val gid=if(goodreads)col("book id") else ""
  val note=col("highlight","highlighted text","quote","note","划线内容","摘录","笔记内容")
- var book=books.find{isbn.isNotBlank()&&it.str("isbn")==isbn||it.str("title").equals(title,true)&&(author.isBlank()||it.str("author").equals(author,true))}
+ var book=ids[gid]?:codes[canonical(isbn)]?:titles[key(title,author)]?:if(author.isBlank()&&!goodreads)books.find{it.str("title").equals(title,true)} else null
  val existed=book!=null
  if(book==null){
  val status=when(col("exclusive shelf","status","read status","reading status","阅读状态").lowercase()){
@@ -81,9 +88,17 @@ fun importBooks(t:String,db:JSONObject):Pair<JSONObject,String>{
  else->states[0]}
  val total=col("number of pages","pages","total","page count").toIntOrNull()?:0
  val date=col("date read","finished","finish date").replace('/','-')
- book=JSONObject().with("id" to uid(),"title" to title,"author" to author,"isbn" to isbn,"status" to status,"total" to total,"color" to palette[books.size%8],"page" to if(status==states[2])total else 0,"finished" to date,"rating" to col("my rating","rating"),"review" to col("my review","review"),"publisher" to col("publisher"),"year" to col("year published","year"),"shelf" to col("shelf","bookshelves"),"image" to col("image","cover"))
+ val finished=runCatching{LocalDate.parse(date,java.time.format.DateTimeFormatter.ofPattern("uuuu-M-d")).toString()}.getOrDefault(date)
+ val shelves=if(goodreads)col("bookshelves").split(',').map{it.trim()}.filter{it.isNotEmpty()&&it!=col("exclusive shelf")}.distinct() else listOf(col("shelf","bookshelves"))
+ book=JSONObject().with("id" to uid(),"title" to title,"author" to author,"isbn" to isbn,"status" to status,"total" to total,"color" to palette[books.size%8],"page" to if(status==states[2])total else 0,"finished" to finished,"rating" to col("my rating","rating"),"review" to col("my review","review"),"publisher" to col("publisher"),"year" to col("year published","year"),"shelf" to shelves.firstOrNull().orEmpty(),"shelves" to JSONArray(shelves.drop(1)),"genre" to col("genre"),"goodreadsId" to gid,"image" to col("image","cover"))
+ if(goodreads){
+ book.put("dateAdded",col("date added")).put("format",col("binding")).put("readCount",col("read count").toIntOrNull()?:0)
+ if(gid.isNotBlank())ids[gid]=book
+ }
+ if(isbn.isNotBlank())codes[canonical(isbn)]=book
+ titles[key(title,author)]=book
  books.add(book)
- if(status==states[2]&&date.isNotBlank())logs.add(JSONObject().with("id" to book.id(),"date" to date,"done" to true,"pages" to total,"minutes" to 0))
+ if(status==states[2]&&date.isNotBlank())logs.add(JSONObject().with("id" to book.id(),"date" to finished,"done" to true,"pages" to if(goodreads)0 else total,"minutes" to 0))
  }
  if(note.isNotEmpty()&&notes.none{it.id()==book.id()&&it.str("text")==note}){
  notes.add(JSONObject().with("id" to book.id(),"kind" to col("kind").ifEmpty{"Quote"},"text" to note,"page" to col("page","page number","location"),"date" to LocalDate.now().toString()))
@@ -109,7 +124,8 @@ fun exportList(lib:Library):String{
  original=lib.data
  runCatching{withContext(Dispatchers.IO){importBooks(ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()},original!!)}}.onSuccess{candidate=it.first;message=it.second}.onFailure{lib.error="Check the column names and the file format."}
  }}
- Action("Import CSV or Kindle clippings"){importer.launch(arrayOf("*/*"))}
+ Hint("Export your library from Goodreads, then select the CSV. Review the totals before importing. Existing books stay unchanged.")
+ Action("Import Goodreads, CSV or Kindle clippings"){importer.launch(arrayOf("*/*"))}
  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
  Action("Book list CSV"){markdown=false;exporter.launch("books.csv")}
  Action("Notes Markdown"){markdown=true;exporter.launch("notes.md")}
