@@ -18,6 +18,25 @@ internal fun JSONObject.material():String = when(val selected=str("spineMaterial
 }
 internal fun JSONObject.textureLevel()=optInt("spineTexture",if(str("spine").isBlank())68 else 25).coerceIn(0,100)
 
+internal fun faceSample(w:Int,h:Int,targetW:Int,targetH:Int):Int{
+ require(targetW>0&&targetH>0)
+ var sample=1
+ while(w/sample/2>=targetW&&h/sample/2>=targetH)sample*=2
+ return sample
+}
+
+private fun facePhoto(data:String,width:Int,height:Int):Bitmap?{
+ if(!data.startsWith("data:"))return null
+ return runCatching{
+ val bytes=android.util.Base64.decode(data.substringAfter(','),android.util.Base64.DEFAULT)
+ val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+ BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
+ opts.inSampleSize=faceSample(opts.outWidth,opts.outHeight,width,height)
+ opts.inJustDecodeBounds=false
+ BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
+ }.getOrNull()
+}
+
 class BookArt(val context: Context) {
  val leafTexture=lazy{context.assets.open("decor/vine_leaf.png").use{checkNotNull(BitmapFactory.decodeStream(it))}.also{it.prepareToDraw()}}
  val decor by lazy{Decor(this)}
@@ -28,10 +47,15 @@ class BookArt(val context: Context) {
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
  private val thumbs=android.util.LruCache<String,Bitmap>(if(constrained)40 else 96)
+ internal fun trimIdle(){
+ // Visible bitmaps remain owned by their Compose images. Never recycle them.
+ cache.trimToSize(cache.maxSize()/3)
+ thumbs.trimToSize(thumbs.maxSize()/3)
+ }
  fun thumbnail(b:JSONObject):Bitmap{
  val id=b.id()+":"+b.str("image").hashCode()+":"+b.str("title")+":"+b.str("color")+":"+b.str("bands")+":"+b.optInt("archiveId")
  thumbs.get(id)?.let{return it}
- val small=if(b.optInt("archiveId")>0 && b.str("image").isBlank())runCatching{
+ val small=facePhoto(b.str("image"),120,180)?:if(b.optInt("archiveId")>0 && b.str("image").isBlank())runCatching{
  val asset="books/"+b.optInt("archiveId")+".jpg"
  val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
  context.assets.open(asset).use{BitmapFactory.decodeStream(it,null,opts)}
@@ -113,7 +137,7 @@ class BookArt(val context: Context) {
  val p=TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{typeface=font;color=Color.WHITE}
  val ink=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)
  canvas.drawColor(ink)
- val custom=photo(b.str(side))?:if(side=="image"&&b.optInt("archiveId")>0)runCatching{
+ val custom=facePhoto(b.str(side),w,720)?:if(side=="image"&&b.optInt("archiveId")>0)runCatching{
  val file="books/"+b.optInt("archiveId")+".jpg"
  val options=BitmapFactory.Options().apply{inJustDecodeBounds=true}
  context.assets.open(file).use{BitmapFactory.decodeStream(it,null,options)}
@@ -290,6 +314,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  }
  private val curve=FloatArray(13){(if(binding=="Paperback")3f else min(16f,depth*.12f))*sin(it/12.0*PI).toFloat()}
  private val foreCurve=FloatArray(9){if(binding=="Paperback")0f else -min(7f,depth*.052f)*sin(it/8.0*PI).toFloat()}
+ private val cutOutline=Path()
  private val bevel=Paint().apply{
  shader=LinearGradient(0f,0f,1f,0f,intArrayOf(0x61000000,0x12ffffff,0x68ffffff,0x24000000),floatArrayOf(0f,.3f,.8f,1f),Shader.TileMode.CLAMP)
  }
@@ -361,8 +386,8 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  return LinearGradient(center-reach,mid-reach*slope,center+reach,mid+reach*slope,reflectionColors,null,Shader.TileMode.CLAMP)
  }
  val coverStock=if(binding=="Paperback")"Paper" else binding
- val jacketLight=reflection(front,coverStock)
- val spineLight=reflection(spine,material)
+ var jacketLight:LinearGradient?=null
+ var spineLight:LinearGradient?=null
  fun panel(im:Bitmap?,x:Float,y:Float,z:Float,u:Float,v:Float,w:Float,h:Float,k:Float,l:Float,shade:Float=0f,left:Float=0f,right:Float=1f){
  project(0,x,y,z);project(2,x+u,y+v,z+w);project(4,x+u+h,y+v+k,z+w+l);project(6,x+h,y+k,z+l)
  if((dest[2]-dest[0])*(dest[7]-dest[1])-(dest[3]-dest[1])*(dest[6]-dest[0])<=0)return
@@ -383,7 +408,12 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  paint.alpha=255
  }
  if(print)c.restore()
- val highlight=when(im){spine->spineLight;front,back->jacketLight;else->null}
+ // Only allocate a reflection after projection has established visibility.
+ val highlight=when(im){
+ spine->spineLight?:reflection(spine,material).also{spineLight=it}
+ front,back->jacketLight?:reflection(front,coverStock).also{jacketLight=it}
+ else->null
+ }
  if(highlight!=null){
  val stock=if(im===spine)material else coverStock
  val intensity=when(stock){"Leather"->100;"Paper"->49;"Linen"->62;else->78}
@@ -395,23 +425,27 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  c.restore()
  }
  val gap=separation*405f
+ val board=if(binding=="Paperback")1.6f else 6f
+ val trim=if(binding=="Paperback")358f else 350f
+ val cut=if(binding=="Paperback")238f else 230f
+ val block=depth-2f*board
  if(gap>0){
- if(ca<0f&&gap>0f)panel(null,240f,-360f,d-6+gap,-480f,0f,0f,0f,720f,0f,.17f)
- panel(null,-240f,-360f,6-d-gap,480f,0f,0f,0f,720f,0f,.19f)
- panel(endpaper,230f,-350f,6-d,-465f,0f,0f,0f,700f,0f,.13f)
- panel(fore,-235f,-350f,6-d,0f,0f,depth-12,0f,700f,0f,.16f)
- panel(endpaper,-235f,-350f,d-6,465f,0f,0f,0f,700f,0f,.06f)
+ if(ca<0f&&gap>0f)panel(null,240f,-360f,d-board+gap,-480f,0f,0f,0f,720f,0f,.17f)
+ panel(null,-240f,-360f,board-d-gap,480f,0f,0f,0f,720f,0f,.19f)
+ panel(endpaper,cut,-trim,board-d,-(cut+235f),0f,0f,0f,(trim*2f),0f,.13f)
+ panel(fore,-235f,-trim,board-d,0f,0f,block,0f,(trim*2f),0f,.16f)
+ panel(endpaper,-235f,-trim,d-board,(cut+235f),0f,0f,0f,(trim*2f),0f,.06f)
  }
- if(gap==0f)panel(null,240f,-360f,d-6+gap,-480f,0f,0f,0f,720f,0f,.17f)
- if(gap==0f)panel(null,-240f,-360f,6-d,480f,0f,0f,0f,720f,0f,.17f)
+ if(gap==0f)panel(null,240f,-360f,d-board+gap,-480f,0f,0f,0f,720f,0f,.17f)
+ if(gap==0f)panel(null,-240f,-360f,board-d,480f,0f,0f,0f,720f,0f,.17f)
  // Round the cut edge inward between the boards. Cull the hidden strips.
- if(binding=="Paperback")panel(fore,230f,-350f,d-6,0f,0f,12-depth,0f,700f,0f,.1f)
+ if(binding=="Paperback")panel(fore,cut,-trim,d-board,0f,0f,-block,0f,(trim*2f),0f,.1f)
  else if(sa<.4f){
  for(j in 0 until 8){
  val f=j/8f
  val inset=foreCurve[j]*amount
  val slope=foreCurve[j+1]*amount-inset
- panel(fore,230f+inset,-350f,d-6+(12-depth)*f,slope,0f,(12-depth)/8f-.28f,0f,700f,0f,
+ panel(fore,cut+inset,-trim,d-board+(-block)*f,slope,0f,(-block)/8f-.28f,0f,(trim*2f),0f,
  (.08f-.024f*inset+.024f*slope*(1f+lighting.tilt)).coerceIn(0f,.35f),f,f+.125f)
  }
  }
@@ -433,13 +467,31 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  capLip.strokeWidth=1.3f*s
  c.drawPath(cap,capLip)
  }
- panel(page,-240f,-350f,6-d,470f,0f,0f,0f,0f,depth-12,.07f)
- panel(page,-240f,350f,d-6,470f,0f,0f,0f,0f,12-depth,.28f)
+ // Match the head and tail to the actual recessed page block. A flat
+ // rectangular cut otherwise projects through the middle of the fore edge.
+ if(abs(se)*2200f>trim*amount){
+ val y=if(se<0f)-trim else trim
+ cutOutline.rewind()
+ project(0,-240f,y,d-board)
+ cutOutline.moveTo(dest[0],dest[1])
+ for(i in foreCurve.indices){
+ project(0,cut+foreCurve[i]*amount,y,d-board+(-block)*i/8f)
+ cutOutline.lineTo(dest[0],dest[1])
+ }
+ project(0,-240f,y,board-d)
+ cutOutline.lineTo(dest[0],dest[1])
+ cutOutline.close()
+ c.save()
+ c.clipPath(cutOutline)
+ if(se<0f)panel(page,-240f,y,board-d,(cut+240f),0f,0f,0f,0f,block,.07f)
+ else panel(page,-240f,y,d-board,(cut+240f),0f,0f,0f,0f,-block,.28f)
+ c.restore()
+ }
  for(boardIndex in 0..1){
- val z=if(boardIndex==0)d+gap else 6-d-gap
- panel(null,240f,-360f,z,0f,0f,-6f,0f,720f,0f,.22f)
- panel(null,-240f,-360f,z-6,480f,0f,0f,0f,0f,6f)
- panel(null,-240f,360f,z,480f,0f,0f,0f,0f,-6f,.3f)
+ val z=if(boardIndex==0)d+gap else board-d-gap
+ panel(null,240f,-360f,z,0f,0f,-board,0f,720f,0f,.22f)
+ panel(null,-240f,-360f,z-board,480f,0f,0f,0f,0f,board)
+ panel(null,-240f,360f,z,480f,0f,0f,0f,0f,-board,.3f)
  }
  for(i in 0 until 12){
  val t=i/12f;val next=(i+1)/12f

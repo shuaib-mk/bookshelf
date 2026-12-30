@@ -87,8 +87,9 @@ class SpreadRenderTest {
   page.refresh(b,"Recycled",70)
   page.cache.resize(4)
   val dir=File("build/spreads").apply{mkdirs()}
+  val bitmap=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
   fun render(i:Int,t:Float,side:Int,name:String,grip:Float=1940f,pull:Float=.22f,lag:Float=0f){
-   val bitmap=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+   bitmap.eraseColor(Color.TRANSPARENT)
    page.spread(Canvas(bitmap),i,1f,side,t,pull,grip,b,Lamp(),lag)
    File(dir,name+".png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
   }
@@ -103,13 +104,14 @@ class SpreadRenderTest {
   render(14,0f,1,"paperback")
   render(14,.42f,1,"center",1170f,0f,-.07f)
   render(14,.42f,1,"corner",50f,-.14f,-.07f)
+  page.cache.evictAll()
   val arabic=Pages(1080,2340,"في صباح يوم جميل، فتحت الكتاب وبدأت أقرأ. ".repeat(1600),font,2.75f,17,1.15f,20,false)
   check(arabic.flow == -1)
   check(arabic.block.getParagraphDirection(0)==-1)
   val out=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
   arabic.spread(Canvas(out),2,1f,-1,0f,0f,1200f,b,Lamp())
   for((name,t) in listOf("start" to .12f,"peel" to .29f,"crossing" to .5f,"settle" to .88f)){
-   val bmp=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+   val bmp=bitmap.apply{eraseColor(Color.TRANSPARENT)}
    arabic.spread(Canvas(bmp),12,1f,1,t,.07f,1570f,b,Lamp())
    File(dir,name+".png").outputStream().use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
   }

@@ -129,18 +129,34 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  }
  private suspend fun load(b:JSONObject,side:String):Bitmap{
  art.cachedFace(b,side)?.let{return it}
- val digest=MessageDigest.getInstance("SHA-256").digest(art.faceKey(b,side).toByteArray())
- val name=android.util.Base64.encodeToString(digest,android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
- val file=File(folder,name)
+ // A fresh install cannot have any persisted faces yet. Skip hashing and
+ // filesystem probes on that path until the first cache write.
+ val cold=first&&!hasDiskCache
+ val fresh=if(cold)art.face(b,side) else null
+ if(fresh!=null){
+ fresh.prepareToDraw()
+ persist(b,side,fresh)
+ return fresh
+ }
+ val file=cacheFile(b,side)
  val saved=if(file.isFile)BitmapFactory.decodeFile(file.path) else null
  val face=saved?:art.face(b,side)
  if(saved!=null)art.rememberFace(b,side,saved)
  face.prepareToDraw()
- if(saved==null&&first)scope.launch(writes){
+ if(saved==null&&first)persist(b,side,face)
+ return face
+ }
+ private val hasDiskCache by lazy{folder.isDirectory}
+ private fun cacheFile(b:JSONObject,side:String):File{
+ val digest=MessageDigest.getInstance("SHA-256").digest(art.faceKey(b,side).toByteArray())
+ return File(folder,android.util.Base64.encodeToString(digest,android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))
+ }
+ private fun persist(b:JSONObject,side:String,face:Bitmap)=scope.launch(writes){
  pendingWrites++
  shown.await()
  snapshotFlow{ready}.first{it}
  runCatching{
+ val file=cacheFile(b,side)
  folder.mkdirs()
  val tmp=File.createTempFile("new",null,folder)
  try{
@@ -150,8 +166,6 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  }
  pendingWrites--
  if(pendingWrites==0)trim()
- }
- return face
  }
  private fun trim(){
  var bytes=0L

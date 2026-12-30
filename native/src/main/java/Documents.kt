@@ -41,6 +41,27 @@ private fun ZipFile.xml(name:String,visit:(XmlPullParser)->Unit){
  while(p.next()!=XmlPullParser.END_DOCUMENT)if(p.eventType==XmlPullParser.START_TAG)visit(p)
  }
 }
+// Keep the two dimensions coupled when a tall scan hits the texture limit.
+internal fun pagePixels(width:Int,height:Int,target:Int):Pair<Int,Int>{
+ require(width>0&&height>0)
+ val ratio=height.toDouble()/width
+ val w=minOf(target.coerceIn(320,2400),kotlin.math.sqrt(3600000/ratio).toInt(),
+ (5000/ratio).toInt()).coerceAtLeast(1)
+ return w to (w*ratio+.5).toInt().coerceIn(1,5000)
+}
+
+internal fun publicationMime(name:String,declared:String):String{
+ val type=declared.substringBefore(';').trim().lowercase()
+ return when(name.substringAfterLast('.',"").lowercase()){
+ "css"->"text/css"
+ "woff","woff2","ttf","otf"->"font/"+name.substringAfterLast('.').lowercase()
+ "svg"->"image/svg+xml"
+ "xhtml"->"application/xhtml+xml"
+ "html","htm"->"text/html"
+ else->type
+ }
+}
+
 internal class Publication(val ctx:Context,val uri:Uri,val pdf:Boolean):Closeable{
  private val fd=checkNotNull(ctx.contentResolver.openFileDescriptor(uri,"r"))
  private var renderer:PdfRenderer?=null
@@ -90,7 +111,7 @@ internal class Publication(val ctx:Context,val uri:Uri,val pdf:Boolean):Closeabl
  "item"->{
  val file=runCatching{publicationPath(opf,attr("href"))}.getOrNull()
  if(file!=null){if("cover-image" in attr("properties").split(" "))cover=file
- files[attr("id")]=file;types[file]=attr("media-type")}
+ files[attr("id")]=file;types[file]=publicationMime(file,attr("media-type"))}
  }
  "spine"->rtl=attr("page-progression-direction")=="rtl"
  "itemref"->files[attr("idref")]?.let{if(book.getEntry(it)!=null)chapters.add(it)}
@@ -113,9 +134,8 @@ internal class Publication(val ctx:Context,val uri:Uri,val pdf:Boolean):Closeabl
  return book.getInputStream(entry).use{android.graphics.BitmapFactory.decodeStream(it,null,options)}?.let{photoData(it)}?:""
  }
  @Synchronized fun render(n:Int,w:Int):Bitmap=renderer!!.openPage(n).use{page->
- val ratio=page.height.toDouble()/page.width
- val width=minOf(w.coerceIn(320,2400),kotlin.math.sqrt(3600000/ratio).toInt()).coerceAtLeast(1)
- Bitmap.createBitmap(width,(width*ratio).toInt().coerceIn(1,5000),Bitmap.Config.ARGB_8888).apply{
+ val (width,height)=pagePixels(page.width,page.height,w)
+ Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).apply{
  eraseColor(android.graphics.Color.WHITE)
  page.render(this,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);prepareToDraw()
  }
@@ -201,15 +221,17 @@ internal fun linkFile(ctx:Context,id:String,uri:Uri?){
  DocumentPicker(lib,b){revision++}
  }else if(book==null)CircularProgressIndicator()
  else{
- fun move(i:Int){
+ var fragment by remember(book){mutableStateOf<String?>(null)}
+ fun move(i:Int,anchor:String?=null){
  if(i !in 0 until book.count||i==n)return
+ fragment=anchor
  n=i
  val current=lib.books.find{it.id()==b.id()}?:return
  lib.update(current.with("page" to n+1,"status" to states[1],"progressText" to (n+1.0)/book.count))
  }
  BoxWithConstraints(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center){
  val width=constraints.maxWidth
- if(book.pdf)key(n,width){
+ if(book.pdf)key(book,n,width,constraints.maxHeight){
  var bitmap by remember{mutableStateOf<Bitmap?>(null)}
  var error by remember{mutableStateOf(false)}
  LaunchedEffect(book){runCatching{withContext(Dispatchers.IO){book.render(n,width*2)}}.onSuccess{bitmap=it}.onFailure{error=true}}
@@ -218,16 +240,20 @@ internal fun linkFile(ctx:Context,id:String,uri:Uri?){
  val height=constraints.maxHeight
  val transform=rememberTransformableState{z,d,_->
  zoom=(zoom*z).coerceIn(1f,5f)
- val dx=width*(zoom-1)/2;val dy=height*(zoom-1)/2
+ val page=bitmap?:return@rememberTransformableState
+ val fit=minOf(width.toFloat()/page.width,height.toFloat()/page.height)*zoom
+ val dx=((page.width*fit-width)*.5f).coerceAtLeast(0f)
+ val dy=((page.height*fit-height)*.5f).coerceAtLeast(0f)
  pos=androidx.compose.ui.geometry.Offset((pos.x+d.x).coerceIn(-dx,dx),(pos.y+d.y).coerceIn(-dy,dy))
  }
  val image=bitmap
  if(error)Hint("Could not render page.") else if(image==null)CircularProgressIndicator()
  else Image(image.asImageBitmap(),"Page "+(n+1),Modifier.fillMaxSize().clipToBounds().transformable(transform).graphicsLayer{scaleX=zoom;scaleY=zoom;translationX=pos.x;translationY=pos.y})
- }else key(n){
+ }else key(book,n){
  AndroidView(factory={context->WebView(context).apply{
  settings.apply{cacheMode=WebSettings.LOAD_NO_CACHE;javaScriptEnabled=false;allowContentAccess=false;allowFileAccess=false;blockNetworkLoads=true;builtInZoomControls=true;displayZoomControls=false;useWideViewPort=true;loadWithOverviewMode=true}
  val section=n
+ val anchor=fragment
  val pref=ctx.getSharedPreferences("epub-location",0)
  val key=b.id()
  val previous=if(pref.getInt(key+"/index",-1)==section)pref.getInt(key+"/y",0) else 0
@@ -236,18 +262,18 @@ internal fun linkFile(ctx:Context,id:String,uri:Uri?){
  setOnScrollChangeListener{_,_,_,_,_->removeCallbacks(listener);postDelayed(listener,300)}
  webViewClient=object:WebViewClient(){
  override fun onPageFinished(view:WebView,url:String){
- if(!ready){view.scrollTo(0,previous);ready=true}
+ if(!ready){if(anchor==null&&previous>0)view.scrollTo(0,previous);ready=true}
  }
  override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest)=book.response(request.url)
  override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
  val u=request.url
  if(!u.toString().startsWith(origin))return true
  val target=book.chapters.indexOf(u.path?.removePrefix("/"))
- if(target==n)return false
- move(target);return true
+ if(target==section)return false
+ move(target,u.encodedFragment);return true
  }
  }
- loadUrl(origin+Uri.encode(book.chapters[section],"/"))
+ loadUrl(origin+Uri.encode(book.chapters[section],"/")+anchor?.let{"#"+it}.orEmpty())
  }},modifier=Modifier.fillMaxSize(),onRelease={it.stopLoading();it.destroy()},update={})
  }
  }

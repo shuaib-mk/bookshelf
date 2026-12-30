@@ -123,7 +123,8 @@ import kotlin.math.*
  progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
  } else Modifier)){
  val landscape=maxWidth>=560.dp && maxWidth>maxHeight*1.1f
- Canvas(Modifier.fillMaxSize()){
+ // Re-record just the model during rotation, keeping the backdrop and controls intact.
+ Canvas(Modifier.fillMaxSize().graphicsLayer()){
  val t=progress.value
  val c=drawContext.canvas.nativeCanvas
  val w=size.width

@@ -61,6 +61,11 @@ val movingCover=compositionLocalOf<androidx.compose.runtime.State<Rect?>>{mutabl
 val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
 class MainActivity:ComponentActivity(){
  private val lib by viewModels<Library>()
+ private lateinit var art:BookArt
+ override fun onTrimMemory(level:Int){
+ super.onTrimMemory(level)
+ if(::art.isInitialized&&level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)art.trimIdle()
+ }
  internal var lastTouch=0L
  override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean{
  lastTouch=if(event.actionMasked==android.view.MotionEvent.ACTION_UP||event.actionMasked==android.view.MotionEvent.ACTION_CANCEL)android.os.SystemClock.uptimeMillis() else Long.MAX_VALUE
@@ -81,7 +86,7 @@ class MainActivity:ComponentActivity(){
   }
   navigate(intent)
  }
- val art=BookArt(this)
+ art=BookArt(this)
  val firstShelf=FirstShelf(window.decorView,lifecycleScope,art)
  firstShelf.begin(lib)
  if(!BuildConfig.PLAY_STORE)ReadvynUpdates.schedule(this)
@@ -493,10 +498,7 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
   }
  }
  val opacity=transition.animateFloat(transitionSpec={tween(ms)},label="Tab opacity"){if(it==tab)1f else 0f}
- val offset=transition.animateFloat(transitionSpec={
-  // Tabs skipped en route have no visible movement to interpolate.
-  if(initialState==tab || targetState==tab)tween(ms) else snap()
- },label="Tab slide"){
+ val offset=transition.animateFloat(transitionSpec={tween(ms)},label="Tab slide"){
  when{it<tab->1f/22;it>tab->-1f/24;else->0f}
  }
  // Reuse the two lazy lists when memory permits. Hidden clocks stop
@@ -510,8 +512,8 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  // Composite one opaque incoming scene over the previous scene.
  // Fading both layers independently exposes the dark surface in between.
  alpha=if(!on && transition.currentState==tab)1f else opacity.value
- // Cache the sliding outgoing scene while the incoming layer blends over it.
- if(!on && alpha>0f)compositingStrategy=CompositingStrategy.Offscreen
+ // An opaque outgoing layer needs no extra full-screen offscreen texture.
+ compositingStrategy=CompositingStrategy.Auto
  translationX=if(alpha==0f)size.width*2f else offset.value*size.width
  }
  }

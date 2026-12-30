@@ -536,8 +536,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val held=grabbed==slot.key
  val rail=supports[slot.key]
  val contact=contacts[slot.key]
- val left by animateFloatAsState(contact?.left?:r.x,spring(.85f,270f),label="Shelf column")
- val top by animateFloatAsState(r.y,spring(.91f,245f),label="Shelf row")
+ val left by animateFloatAsState(contact?.left?:r.x,spring(1f,270f),label="Shelf column")
+ val top by animateFloatAsState(r.y,spring(1f,245f),label="Shelf row")
   val sameLevel=gap!=null&&rail===supports[source]&&abs(gap.y+gap.height-r.y-r.height)<3f
 
  val binding=byId[slot.ids.singleOrNull()]
@@ -550,7 +550,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
  val normalTilt=contact?.degrees?:0f
  val upright=!physics||slot.ids.size!=1||slot.face||held
- val resting=animateFloatAsState(if(upright)0f else normalTilt,spring(.54f,166f/weight),label="Shelf contact")
+ val resting=animateFloatAsState(if(upright)0f else normalTilt,spring(.94f,210f/weight),label="Shelf contact")
  val rest=if(rail==null||upright)resting else remember(rail){derivedStateOf{rail.contacts.value.getValue(slot.key).degrees}}
  // Read progress in the two neighbouring graphics layers, never in the row layout.
  val lean=if(!upright&&sameLevel&&source!=slot.key&&flight!=null&&grabbed.isBlank()){
@@ -934,7 +934,7 @@ internal data class ShelfContact(val left:Float,val degrees:Float)
 internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Float):Map<String,ShelfContact>{
  val result=mutableMapOf<String,ShelfContact>()
  val run=mutableListOf<Slot>()
- fun pack(group:List<Slot>,from:Float,to:Float,reverse:Boolean){
+ fun pack(group:List<Slot>,from:Float,to:Float,reverse:Boolean,support:Place?=null){
  val ordered=if(reverse)group.asReversed() else group
  val books=ordered.map{places.getValue(it.key)}
  val wall=to
@@ -947,7 +947,12 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  for(i in books.indices){
  val book=books[i]
  if(i>0)pivot+=book.width/cosine
- right=max(right,pivot+book.height*sine)
+ // The sloping edge can pass above a short ornament. Reserve its far
+ // edge for the next group, even when two groups lean towards each other.
+ val reach=book.height*sine
+ val required=if(reverse||support==null)reach else
+ max(min(reach,support.height*sine/cosine),reach-support.width*.5f)
+ right=max(right,pivot+required)
  }
  return right
  }
@@ -970,7 +975,7 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  result[ordered[i].key]=ShelfContact(x,(if(reverse)-low else low)*57.29578f)
  }
  }
- fun settle(wall:Float=edge-3f){
+ fun settle(wall:Float=edge-3f,support:Place?=null){
  if(run.isEmpty())return
  val first=places.getValue(run.first().key)
  val last=places.getValue(run.last().key)
@@ -982,8 +987,8 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  val unoccupied=wall-last.x-last.width
  val middle=places.getValue(run[split].key).x+unoccupied*.5f
  pack(run.subList(0,split),first.x,middle-.4f,true)
- pack(run.subList(split,run.size),middle+.4f,wall,false)
- }else pack(run,first.x,wall,row%3==1)
+ pack(run.subList(split,run.size),middle+.4f,wall,false,support)
+ }else pack(run,first.x,wall,row%3==1,support)
  }
  run.clear()
  }
@@ -993,7 +998,7 @@ internal fun restingContacts(items:List<Slot>,places:Map<String,Place>,edge:Floa
  if(abs(book.y+book.height-floor)>2f)settle()
  floor=book.y+book.height
  when {
- slot.face||slot.ids.size!=1 -> if(slot.isStop||run.lastOrNull()?.let{places.getValue(it.key)}?.let{book.x-it.x-it.width<=5.1f}!=false)run.clear() else settle(book.x)
+ slot.face||slot.ids.size!=1 -> if(slot.isStop||run.lastOrNull()?.let{places.getValue(it.key)}?.let{book.x-it.x-it.width<=5.1f}!=false)run.clear() else settle(book.x,book)
  slot.atRight||slot.placement>=0f&&book.x>22.5f&&
  (run.isEmpty()||places.getValue(run.last().key).let{book.x-it.x-it.width>2f}) -> settle(book.x)
  else -> run.add(slot)
