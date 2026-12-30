@@ -25,7 +25,6 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
  private val phase=trait(seed,67)*2.2f
  private val crawlMs=kotlin.random.Random.nextInt(10500,16900)
  val duration get()=when(kind){1->crawlMs;2->if(home.lower)3850 else 2700;else->path.duration}
- // New shoots follow the lip, curling upwards when they meet another object.
  fun shoot(c:Canvas,h:Float,days:Float,leaf:Bitmap){
   val pot=home.pot
   val k=h/pot.height
@@ -160,7 +159,6 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
     val scale=min(h*.0072f,k*b.width/21f)
     val run=b.height*k
     val margin=scale*14f
-    // Emerge from behind the foot and crawl over the top edge.
     c.clipRect(-b.width*k*.5f,-run,b.width*k*.5f,0f)
     val walk=progress*run/scale*.76f+phase
     val gaitPhase=progress*13f+route

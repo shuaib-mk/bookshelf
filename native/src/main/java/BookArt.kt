@@ -47,8 +47,7 @@ class BookArt(val context: Context) {
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
  private val thumbs=android.util.LruCache<String,Bitmap>(if(constrained)40 else 96)
- // Share immutable paper faces within the existing byte budget. Never share
- // mutable projection matrices, lighting or separation between previews.
+ // Cache paper faces only. Lighting and transforms belong to each preview.
  internal fun paperEdges(key:String,make:()->Pair<Bitmap,Bitmap>):Pair<Bitmap,Bitmap>{
  val top=cache.get("top:"+key)
  val fore=cache.get("fore:"+key)
@@ -59,7 +58,7 @@ class BookArt(val context: Context) {
  return pair
  }
  internal fun trimIdle(){
- // Visible bitmaps remain owned by their Compose images. Never recycle them.
+ // Compose may still hold these bitmaps after eviction.
  cache.trimToSize(cache.maxSize()/3)
  thumbs.trimToSize(thumbs.maxSize()/3)
  }
@@ -195,7 +194,6 @@ class BookArt(val context: Context) {
  val kind=when(binding){"Paper"->"Fine";"Leather"->"Hide";"Linen"->"Linen";else->"Canvas"}
  val material=PaperStock.brush(b.id().hashCode(),3.6f,false,kind,b.textureLevel())
  canvas.drawRect(0f,0f,w.toFloat(),720f,material)
- // A soft crown catches light across the binding, with a small roll at the caps.
  val crown=Paint().apply{
  shader=LinearGradient(0f,0f,w.toFloat(),0f,
  intArrayOf(0x950e0803.toInt(),0x390b0702,0x07211108,0x22ffe7be,0x03ffeaca,0x200f0704,0x55100804,0x94090301.toInt()),
@@ -207,7 +205,6 @@ class BookArt(val context: Context) {
  intArrayOf(0x44000000,0x26ffffff,0,0,0x30000000,0x66000000),
  floatArrayOf(0f,.005f,.017f,.975f,.993f,1f),Shader.TileMode.CLAMP)
  canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
- // Turned cloth at the head and tail. Bake once into the cached spine.
  val lip=if(binding=="Paper")3f else 6f
  for(y in floatArrayOf(0f,720f-lip)){
  crown.shader=LinearGradient(0f,y,0f,y+lip,
@@ -223,7 +220,6 @@ class BookArt(val context: Context) {
  }
  }
  }else{
- // Pressed joint, rolled board edges and cloth grain baked once per face.
  val hard=b.str("binding")!="Paperback"
  canvas.save()
  if((side=="back") != (b.bindingFlow()<0)){canvas.translate(w.toFloat(),0f);canvas.scale(-1f,1f)}
@@ -350,7 +346,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  sideCanvas.drawLine(i+.5f,0f,i+.5f,720f,paint)
  }
  paint.isAntiAlias=true
- // Each gathering has short fibres, recessed edges and contact shade.
  for(surface in listOf(topCanvas,sideCanvas)){
  val top=surface===topCanvas
  val extent=if(top)480f else 720f
@@ -395,7 +390,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  dest[i]=width/2+(x*ca+z*sa)*f
  dest[i+1]=height/2+(y*ce-zz*se)*f
  }
- // Share one continuous highlight across all curved spine strips.
  fun reflection(face:Bitmap,stock:String):LinearGradient? {
  if(amount<=0f)return null
  val center=face.width*(.42f+.36f*lighting.tilt-.54f*(if(face===spine)ca else sa))
@@ -414,7 +408,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  src[0]=iw*left;src[6]=src[0];src[2]=iw*right;src[4]=src[2];src[5]=ih;src[7]=ih
  if(!matrix.setPolyToPoly(src,0,dest,0,4))return
  c.save();c.concat(matrix);if(left!=0f||right!=1f)c.clipRect(src[0],0f,src[2],ih)
- // Reverse texture coordinates after clipping each curved spine strip.
  val print=rtl && (im===front||im===back||im===spine)
  if(print){c.save();c.scale(-1f,1f,iw/2,0f)}
  if(im==null){
@@ -427,7 +420,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  paint.alpha=255
  }
  if(print)c.restore()
- // Only allocate a reflection after projection has established visibility.
  val highlight=when(im){
  spine->spineLight?:reflection(spine,material).also{spineLight=it}
  front,back->jacketLight?:reflection(front,coverStock).also{jacketLight=it}
@@ -457,7 +449,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  }
  if(gap==0f)panel(null,240f,-360f,d-board+gap,-480f,0f,0f,0f,720f,0f,.17f)
  if(gap==0f)panel(null,-240f,-360f,board-d,480f,0f,0f,0f,720f,0f,.17f)
- // Round the cut edge inward between the boards. Cull the hidden strips.
  if(binding=="Paperback")panel(fore,cut,-trim,d-board,0f,0f,-block,0f,(trim*2f),0f,.1f)
  else if(sa<.4f){
  for(j in 0 until 8){
@@ -468,7 +459,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  (.08f-.024f*inset+.024f*slope*(1f+lighting.tilt)).coerceIn(0f,.35f),f,f+.125f)
  }
  }
- // Close the hollow binding with the same projected contour as its strips.
  if(abs(se)*2200f>360f*amount){
  val y=if(se<0f)-360f else 360f
  cap.rewind()
@@ -486,8 +476,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  capLip.strokeWidth=1.3f*s
  c.drawPath(cap,capLip)
  }
- // Match the head and tail to the actual recessed page block. A flat
- // rectangular cut otherwise projects through the middle of the fore edge.
+ // A rectangular cap would poke through the curved page block.
  if(abs(se)*2200f>trim*amount){
  val y=if(se<0f)-trim else trim
  cutOutline.rewind()

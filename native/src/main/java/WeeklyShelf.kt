@@ -87,7 +87,6 @@ internal fun timeLabel(s:Long)=when{
    })
   }
   WeekInteraction(week,selection,titles,motion,all){all=false}
-  // Slide this group as a unit without recording each cover again during expansion.
   Column(Modifier.graphicsLayer(),verticalArrangement=Arrangement.spacedBy(14.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
    listOf(week.pages to "Pages read",streak to "Day streak",week.finished to "Books finished").forEachIndexed{i,(value,label)->
@@ -123,14 +122,12 @@ internal fun timeLabel(s:Long)=when{
  }
 }
 
-// Isolate interaction from the rankings, covers and header.
 @Composable private fun ColumnScope.WeekInteraction(week:ReadingWeek,selection:MutableIntState,titles:Map<String,JSONObject>,motion:Boolean,all:Boolean,collapse:()->Unit){
  var chosen by selection
  BackHandler(chosen>=0||all){if(chosen>=0)chosen=-1 else collapse()}
   val dateFormat=remember{DateTimeFormatter.ofPattern("EEEE, MMM d")}
   val dayLabels=remember(week.start,dateFormat){List(7){week.start.plusDays(it.toLong()).format(dateFormat)}}
-  // Keep one bounded panel measured. Clip the reveal in layout, without rebuilding
-  // the panel or drawing it while closed. Retain the last day during the exit.
+  // Keep the last selected day visible until the panel closes.
   var lastDay by remember(week.start){mutableIntStateOf(week.days.indexOfLast{it.isNotEmpty()}.coerceAtLeast(0))}
   val visible=chosen>=0
   if(visible && chosen!=lastDay)SideEffect{lastDay=chosen}
@@ -250,7 +247,6 @@ private var cachedChart:ChartArt?=null
        val w=size.width.roundToInt()
        val bottom=size.height.roundToInt()
        val top=bottom-h.roundToInt()
-       // Keep the gilt bands and centre stamp independent of the length of the cloth.
        val band=min(h*.18f,w*.42f).roundToInt()
        val stamp=min(h*.46f,w*.85f).roundToInt()
        val mid=(top+bottom-stamp)/2

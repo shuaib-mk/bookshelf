@@ -1,5 +1,4 @@
-// Upgrade the eight sample records once. Keep original identifiers wherever a
-// note, loan, stack, timer or other saved record might refer to them.
+// Keep sample IDs stable for existing notes, loans and stacks.
 function upgradeLibrary(db,editions){
  if(db.shelfEditionVersion===1)return;
  const legacy=db.books.some(b=>/^sample[0-7]$/.test(b.id));

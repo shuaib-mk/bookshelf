@@ -21,8 +21,7 @@ internal fun easeBook(value:Float):Float {
     return t*t*(3f-2f*t)
 }
 
-// Draw both sides around one hinge. The projected free edge crosses the hinge
-// at ninety degrees, so a face change only happens when its area is zero.
+// Switch faces edge-on so the swap stays invisible.
 internal class LeafPainter(val rtl:Boolean) {
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val matrix=Matrix()
@@ -31,13 +30,11 @@ internal class LeafPainter(val rtl:Boolean) {
     val outline=Path()
     fun draw(canvas:Canvas, bitmap:Bitmap?, width:Float,height:Float,
              paper:Int,progress:Float,board:Boolean, rim:Float?=null, top:Float?=null, bottom:Float?=null) {
-        // Keep the inside cover under the turning leaves after it lands.
         val angle=PI.toFloat()*progress
         val lift=sin(angle).coerceAtLeast(0f)
         val perspective=1f/(1f-.13f*lift)
         val x=rim ?: (width*cos(angle)*perspective)
         outline.rewind()
-        // A closed board has a cloth-wrapped edge even when seen edge-on.
         if(board&&rim==null&&lift>.001f){
             val thick=width*.014f*lift
             val over=height*(perspective-1f)*.5f
@@ -94,8 +91,7 @@ internal class LeafPainter(val rtl:Boolean) {
     }
 }
 
-// Oldest leaf lifts first. Slightly uneven spacing gives a fast middle
-// flutter and a slower final landing. At most three leaves bend together.
+// Overlap up to three leaves and slow the last landing.
 internal object OpeningLeaves{
  fun cover(t:Float)=easeBook(t/.405f)
  val starts=floatArrayOf(.185f,.31f,.431f,.548f,.67f)
@@ -143,12 +139,12 @@ internal object OpeningLeaves{
         val canvas=drawContext.canvas.nativeCanvas
         val w=size.width
         val h=size.height
-        // Mirror the hinge and shadows, but keep covers and Arabic print readable.
+        // Mirror the hinge for RTL, never the text.
         canvas.save()
         if(pages.flow<0)canvas.scale(-1f,1f,w*.5f,0f)
         if(motion.ending){
             val close=easeBook((1f-t)/.39f)
-            // The last leaf must reveal blank endpaper, not a second copy of itself.
+            // End on blank paper to avoid showing the last page twice.
             renderer.paint.shader=null
             renderer.paint.color=pages.paper
             canvas.drawRect(0f,0f,w,h,renderer.paint)

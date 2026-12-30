@@ -37,7 +37,6 @@ import androidx.core.view.WindowInsetsCompat
 
 
 internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.Typeface,val density:Float,point:Int,gap:Float,margin:Int,val night:Boolean,private val chapter:Int=0,private val stockSeed:Int=0,val partial:Boolean=false,private val insetTop:Int=0,private val insetBottom:Int=0,sideInset:Int=0,val flow:Int=readingFlow(text)){
- // The page stays full bleed. Keep the type measure readable across window sizes.
  val pad=sideInset+((w-2*sideInset-(point*34+40)*density).coerceAtLeast(0f)/2+margin*density).toInt()
  val ink=if(night)0xffe6e6e6.toInt() else 0xff202020.toInt()
  private var stock=PaperStock.defaultKind
@@ -85,7 +84,6 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  return lines.indexOfLast{block.getLineStart(it)<=chapter}.coerceAtLeast(0)
  return if(b.isNull("paperOffset"))b.optInt("paperIndex").coerceIn(0,lines.lastIndex) else lines.indexOfLast{block.getLineStart(it)<=b.optInt("paperOffset")}.coerceAtLeast(0)
  }
- // A cache hit must never wait on a neighbouring page being typeset.
  fun at(i:Int):Bitmap=cache.get(i)?:renderPage(i)
  @Synchronized private fun renderPage(i:Int):Bitmap{
  cache.get(i)?.let{return it}
@@ -161,8 +159,7 @@ internal class Pages(val w:Int,val h:Int,text:String,val font:android.graphics.T
  }
 }
 
-// Preserve the original offsets, complete paragraphs and the complete contents
-// search range. Only the footer waits for the final page count.
+// Only the footer needs the final page count.
 internal fun openingPrefix(text:String,offset:Int):String {
  if(offset !in text.indices)return text
  val end=maxOf(83000L,offset.toLong()+32000)
@@ -205,8 +202,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  ensureActive()
  layout.refresh(b,settings.str("paperStock").takeIf{it in PaperStock.types}?:PaperStock.defaultKind,settings.optInt("paperStrength",PaperStock.defaultStrength).coerceIn(0,100))
  val i=layout.resumeIndex(b)
- // Rasterize on the worker, then let the pickup finish before submitting
- // full-screen textures. Direct reads still upload as soon as each is ready.
+ // Defer texture uploads during pickup to avoid competing with the animation.
  val openingPages=max(0,i-2)..i
  for(n in openingPages){
   ensureActive()
@@ -330,8 +326,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val h0=this.size.height
  val base=min(w0/680f,min(h0*.378f,w0*.83f)/930f)
  val safeH=max(1f,h0)
- // Frame the spread before zooming in. Keep the right edge inside
- // the viewport while the camera moves across the binding.
+ // Keep the right edge visible while crossing the spine.
  val opening=bridge.open
  val spread=easeBook(opening/.36f)*(1f-easeBook((opening-.56f)/.42f))
  val fullWidth=480*base*(1-t)+w0*t
@@ -362,7 +357,6 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val canSwap=remember{mutableStateOf(false)}
  val currentBook=rememberUpdatedState(b)
  val pages by produceState<Pages?>(null,w,h,text,streaming,size,spacing,margins,dark,topInset,bottomInset,sideInset){
- // Capture the exact size requested by this reflow before doing background work.
  val requestedSize=size
  if(tools)delay(160)
  if(!ready&&warm?.config==listOf(w,h,size,spacing,margins,dark,topInset,bottomInset,sideInset)){
@@ -370,7 +364,6 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(prepared!=null){
  value=prepared
  if(!prepared.partial)return@produceState
- // Let the cover start before laying out the rest of the book.
  withFrameNanos{}
  }
  }
@@ -382,7 +375,6 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  ensureActive()
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
- // Populate the existing bounded cache before the first animation frame.
  for(page in (if(warmOpening)max(0,start-2) else start)..start){
  ensureActive()
  result.at(page).prepareToDraw()
@@ -413,7 +405,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  ctrl.isAppearanceLightStatusBars=!wide&&!dark&&barsLight
  ctrl.isAppearanceLightNavigationBars=!wide&&!dark&&barsLight&&!sheetVisible
  }
- // A moving spread needs both sides of the leaf and two stationary pages.
+ // A turn exposes four faces.
  DisposableEffect(layout,wide){
  if(wide)layout.cache.resize(4)
  onDispose{if(wide)layout.cache.resize(3)}
@@ -527,7 +519,6 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val target=progress
  trailing=spring.follow(target,(time-previous)*1e-9f)
  previous=time
- // Stop requesting frames while the reader holds the page still.
  if(abs(trailing)<.0002f){
  trailing=0f
  snapshotFlow{progress}.first{it!=target}
@@ -654,7 +645,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  else layout.paint(canvas,i,dir,progress,angle,anchor)
  }
- // The page canvas and ink share full-window coordinates. Only controls are inset.
+ // Ink uses page coordinates. Insets apply only to controls.
  if(writing)Stationery(updateBook,b,mapping,dark){writing=false}
  Box(Modifier.fillMaxSize().windowInsetsPadding(bars)){
  if(online!=null&&layout.partial&&i>=layout.lines.lastIndex-1&&opened&&!tools&&online.error.isEmpty()){

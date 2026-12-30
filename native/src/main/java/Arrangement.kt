@@ -90,7 +90,7 @@ class Decor(val art:BookArt){
  private fun UriDecode(uri:String)=android.net.Uri.decode(uri.substringAfter(","))
 }
 data class Place(val x:Float,val y:Float,val width:Float,val height:Float)
-// Distribute the spare space, preserving the minimum gaps of the packed row.
+// Leave room for the minimum gap between books.
 internal fun alignRightEdges(items:List<Slot>,raw:Map<String,Place>,edge:Float):Map<String,Place>{
  if(items.none{it.atRight||it.placement>=0f})return raw
  val out=raw.toMutableMap()
@@ -105,7 +105,7 @@ internal fun alignRightEdges(items:List<Slot>,raw:Map<String,Place>,edge:Float):
  }
  val last=raw.getValue(items[end].key)
  val spare=max(0f,edge-3f-last.x-last.width)
- // Honor later anchors by pushing their predecessors only as far as necessary.
+ // Shift earlier books only when an anchor needs space.
  val limits=FloatArray(end-start+1)
  var cap=spare
  for(i in end downTo start){
@@ -203,10 +203,8 @@ internal fun shelfLayout(items:List<Slot>,byId:Map<String,JSONObject>,max:Float,
  return alignRightEdges(items,rawPlaces,max) to row
 }
 
-// Reflow only overflowing rows. Keep the object the user is holding on its
-// chosen board, and pass the tail into the next board before its contents.
+// Keep the dragged item on its row. Overflow goes first on the next row.
 internal fun availableDecorGap(items:List<Slot>,places:Map<String,Place>,width:Float,edge:Float,top:Float,bottom:Float):Int?{
- // Fit inside an existing gap, preserving every neighboring anchor.
  for((i,item) in items.withIndex()){
  val p=places[item.key]?:continue
  val floor=p.y+p.height
@@ -248,7 +246,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val (kept,displaced)=spill(rows.getValue(board))
  rows[board]=kept
  var pending=displaced
- // First try the space vacated by this drag, without reordering unrelated rows.
+ // Try the old slot first.
  if(source!=null&&source!=board&&pending.isNotEmpty()){
  val old=rowSlots(rows[source].orEmpty()).toMutableList()
  val origin=base.getValue(key)
@@ -379,8 +377,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  var built by remember(name,max,sorted){mutableIntStateOf(row)}
  var count by remember(name,max,sorted){mutableIntStateOf(lib.books.size)}
  var activeRow by remember(name,max,sorted){mutableIntStateOf(-1)}
- // Reserve the row in the same composition that introduces it. Waiting until
- // the coroutine starts flashes one fully assembled frame on fast displays.
+ // Reserving the row later flashes the finished shelf for one frame.
  val pending=!editing&&shouldUnfold(built,row,count,lib.books.size,!expand&&!historical&&timing>0)&&lib.tab==1
  val building=if(pending)row else activeRow
  LaunchedEffect(row,lib.books.size,editing,name,max,sorted,timing){
@@ -392,13 +389,11 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
     try{
      drop.snapTo(0f)
      withFrameNanos{}
-     // A distant new shelf waits for the reader to scroll to it.
      val target=(row*213*unit).toInt().coerceAtMost(scroller.maxValue)
      if(target-scroller.value>213*unit){
       snapshotFlow{scroller.value+height>=unit*(row*213+32)}.first{it}
      }
-     // With a long library, scrolling through every intermediate row evicts
-     // the very textures that are about to appear on screen.
+     // Scrolling through every row would evict the destination textures.
      val first=(row-kotlin.math.ceil(height/(213f*unit)).toInt()).coerceAtLeast(0)
      withContext(Dispatchers.Default){
       for(slot in items){
@@ -487,8 +482,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   if(row<6)0..row else (range.first-1).coerceIn(0,row)..(range.last+1).coerceAtMost(row)
  }}
  val visible by window
- // Static rows are reusable GPU layers. Editing and history retain a continuous
- // coordinate space because items must be able to move between rows.
+ // Editing and rewind need a shared coordinate space across rows.
  val layered=!editing&&!historical
  val rows=remember(items,places,layered){
  if(layered)items.groupBy{slot->places.getValue(slot.key).let{((it.y+it.height)/213f).toInt()}}
@@ -514,8 +508,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val supports=remember(rails){rails.flatMap{rail->rail.keys.map{it to rail}}.toMap()}
  val example=if(localTour.current!=null&&!expand&&!historical)items.firstOrNull{it.ids.size==1}?.key else null
  val intro=openingClock.current
- // Small, independent restart scopes keep scroll reads out of Bookcase.
- // Bound the number of scopes as well for very large collections.
+ // Limit recomposition to the visible rows and their neighbors.
  val groups=if(!layered)0..0 else if(row<32)0..row else visible
  for(group in groups)key(group){
  ShelfRowWindow(group,window,layered,!art.constrained&&row<12&&items.size<=90){
@@ -561,8 +554,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }else rest
  val bounce=remember{Animatable(0f)}
  val kick=remember{Animatable(0f)}
- // A recycled row must not replay an old impact. A second drop may also
- // interrupt the first spring before this binding returns to rest.
+ // A recycled row can still have a spring running from the previous drop.
  val mountedAt=remember{dropCount}
  LaunchedEffect(dropCount){
  if(dropCount==mountedAt)return@LaunchedEffect
@@ -590,7 +582,6 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY)}.then(if(!growing)Modifier else Modifier.graphicsLayer{
  compositingStrategy=CompositingStrategy.ModulateAlpha
  val p=((drop.value-.45f-.045f*r.x/max)/.505f).coerceIn(0f,1f)
- // A lone volume lands feet first, then tips outward until the wall catches it.
  val solo=slot.ids.size==1&&!slot.face&&rows[group]?.size==1
  val tip=openingStep(p,.44f,.91f)
  val tilt=if(solo)lean.value else 0f
@@ -677,7 +668,6 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  if(target!=null)items.firstOrNull{it.key==target&&it.decor!="studio:pothos"}?.let{
   ShelfVisitors(it,places,contacts,max,viewport)
  }
- // Cross the shelf lip without changing the book hit boxes.
  for(slot in items)if(slot.decor=="studio:pothos")key("vine",slot.key){
  val pot=places.getValue(slot.key)
  val rowIndex=((pot.y+pot.height)/213f).toInt()

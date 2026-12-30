@@ -1,4 +1,3 @@
-// Same wall projection and grouping as Explore.kt.
 function roomPlan(books){
  const c=document.createElement("canvas");c.width=450;c.height=282;c.style.width="min(150px,45%)";
  const g=c.getContext("2d");

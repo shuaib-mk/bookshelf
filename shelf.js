@@ -249,7 +249,6 @@ document.addEventListener("pointerup", release);
 document.addEventListener("pointercancel", release);
 function modelMarkup(b) {
   const w = Math.min(53, Math.max(15, 8 + (b.total || 220) * 0.087));
-  // Quarter-round joins between the spine and the two boards.
   const binding = [-1, 1]
     .flatMap((sign) =>
       Array.from({ length: 5 }, (_, i) => {

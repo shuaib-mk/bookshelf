@@ -1,4 +1,3 @@
-// Installed inside showPaper so every mode shares its pagination and offsets.
 const pointers=new Map();
 let holdTimer, fan, pinch, multi=false, wide=false;
 function jump(n){
@@ -188,7 +187,7 @@ function spread(){
 const spreadButton=document.createElement("button");
 spreadButton.textContent="Two pages";spreadButton.onclick=spread;settings.prepend(spreadButton);
 
-// Android OpeningLeaves cadence, with one common clock for the camera and hinge.
+// The camera and cover share a clock.
 leaf.beginOpening=()=>{
  const starts=[.12,.265,.398,.526,.663],spans=[.324,.296,.272,.283,.302],corners=[-.64,.84,-.38,-.76,1];
  const last=current,images=[],phases=new Float32Array(5);
@@ -208,7 +207,6 @@ leaf.beginOpening=()=>{
   p.fillText([b.title,b.author,"Readvyn",b.title,b.author][i]||b.title,W/2,H*(.32+i*.04),W*.78);
   return images[i]=c;
  }
- // Project connected strips from the fixed binding. The tip trails the root.
  function turn(i){
   const u=phases[i],img=source(i),lift=Math.sin(Math.PI*u);
   const strips=32,dx=W/strips,theta=Math.PI*u;
@@ -216,7 +214,6 @@ leaf.beginOpening=()=>{
   const shade=lift*.24;
   ctx.save();
   if(flow<0){ctx.translate(W,0);ctx.scale(-1,1)}
-  // The cast shadow widens with the tip height and follows the moving edge.
   if(shade>.001){
    const center=theta+.09*lift+.12*corners[i]*lift;
    const arc=.59*lift;

@@ -1,4 +1,3 @@
-// Screen-sized spread cache. Bend the full printed raster, including all annotations.
  const arch=u=>.121*(1-(1-u)**3)-.086*u*u;
  let base,baseIndex,light=0,lightFrame=0;
  function curved(n,side){

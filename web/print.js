@@ -1,5 +1,4 @@
-// PrintLayout.kt uses UTF-16 offsets into the original edition. Replace layout
-// separators with equal-length placeholders so marks still refer to that text.
+// Equal-length separators preserve UTF-16 offsets for marks.
 function printInfo(raw){
  const text=bookParagraphs(raw.replace(/\r/g," "));
  const contents=/^[ \t\u2003]*(?:table of )?contents[ \t\u2060.]*$/im.exec(text.slice(0,65000));

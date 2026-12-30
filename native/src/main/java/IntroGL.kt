@@ -8,8 +8,7 @@ import android.view.TextureView
 import java.nio.*
 import kotlin.math.*
 
-// Reuse five meshes. Only the top resting sheets and the moving sheets
-// are exposed. At the cycle boundary the same faces meet at the same angle.
+// Five meshes cover the visible sheets, including the loop boundary.
 internal fun openingStack(phases:FloatArray,flip:Float,cycle:Float):Int{
  var resting=-1
  var landed=-1
@@ -197,7 +196,6 @@ private class IntroGpu {
        occlusion*=1.-smoothstep(0.,.12,h)*(.22*inside*exp(-h*1.5)+.12*exp(-abs(p.x-x)/width));
       }
      }
-     // Reference white is the reader stock under frontal light.
      float paperLight=kind==4.?diff:min(1.,diff);
      b*=paperLight*occlusion;
     }
@@ -227,7 +225,6 @@ private class IntroGpu {
   check(glGetError()==GL_NO_ERROR)
   glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL)
   for(i in 0..2)glEnableVertexAttribArray(i)
-  // All strips share this direct buffer. Its address and stride never change.
   points.position(0);glVertexAttribPointer(0,3,GL_FLOAT,false,32,points)
   points.position(3);glVertexAttribPointer(1,3,GL_FLOAT,false,32,points)
   points.position(6);glVertexAttribPointer(2,2,GL_FLOAT,false,32,points)
@@ -245,13 +242,12 @@ private class IntroGpu {
   if(materialIndex!=material){glUniform1f(kind,material.toFloat());materialIndex=material}
   glDrawArrays(GL_TRIANGLE_STRIP,0,count);points.clear()
  }
- // World units are page widths. The boards overhang the trimmed paper.
+ // Distances are in page widths.
  private fun board(angle:Float,z:Float,front:Boolean){
   val c=cos(angle);val s=sin(angle)
   val w=1.026f;val h=.773f
   val thickness=if(front).022f else -.022f
   fun edge(x:Float,y:Float,d:Float,u:Float,t:Float,nx:Float,ny:Float,nz:Float){
-   // Both faces and every edge move in the same rigid coordinate frame.
    v(x*c-d*s,y,z+x*s+d*c,nx*c-nz*s,ny,nx*s+nz*c,u,t)
   }
   for(face in 0..1){
@@ -278,7 +274,7 @@ private class IntroGpu {
  }
  private val bands=floatArrayOf(.05f,.166f,.832f,.948f)
  private fun spine(open:Float){
-  // Both ends are sewn to their boards. Only the hollow between them flexes.
+  // Only the hollow spine flexes between the boards.
   val top=hingeHeight(open)
   fun section(u:Float,y:Float,rib:Float,ny:Float){
    val slope=(.034f-.011f*open+.009f*sin(PI.toFloat()*open)+rib)*PI.toFloat()*cos(PI.toFloat()*u)
@@ -303,9 +299,7 @@ private class IntroGpu {
   strip(2,4)
  }
  private val leaves=Array(5){FloatArray(33*13*6)}
- // Integrate a damped bending mode per signature at a fixed time step.
- // Gravity changes sign as the leaf crosses vertical. The binding clamps
- // the root while the tip trails the lift and then catches up at contact.
+ // Gravity reverses at vertical. The sewn edge stays fixed.
  private val flex=Array(5){i->
   val table=FloatArray(241)
   val duration=OpeningLeaves.durations[i]*.426f*INTRO_MS/1000f
@@ -345,7 +339,6 @@ private class IntroGpu {
     val u=j/32f
     val lead=if(i==0)firstLift(t,u,r) else .38f*firstLift(t,u,if(corner>0)r else 1-r)
     val theta=(3.1415927f*t+lead+(angles[j]+(r-.5f)*corner*twist[j])*bindingWeight[j]).coerceIn(0f,3.1415927f)
-    // A landed leaf descends from the sewn fold onto the inside board.
     // Integrating tangent angles retains arc length through the bend.
     // Air entrained by the departing leaf lifts the exposed corner.
     val bend=.074f*suction*u*u*(1f+corner*(r-.5f))+lag*2.3f*u*u+curl*curveCos[j]*(1-2*t)+descent

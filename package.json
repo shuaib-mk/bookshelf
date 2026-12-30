@@ -26,7 +26,7 @@
   "scripts": {
     "prepare": "node build.cjs",
     "start": "node build.cjs && expo start",
-    "test": "node build.cjs && node check.cjs && node more.cjs && node jackets.test.cjs && node motion.test.cjs && node controls.test.cjs",
+    "test": "node build.cjs && node tests/legacy/library.test.cjs && node tests/legacy/flows.test.cjs && node tests/legacy/jackets.test.cjs && node tests/legacy/motion.test.cjs && node tests/legacy/controls.test.cjs",
     "preview": "node web/build.cjs",
     "package:web": "node web/build.cjs && python web/package.py",
     "android": "node build.cjs && expo run:android"

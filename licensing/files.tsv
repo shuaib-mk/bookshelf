@@ -35,25 +35,14 @@ assets/reading.jpg	Original portions under LICENSE • verify underlying assets
 assets/walnut.jpg	Original portions under LICENSE • verify underlying assets
 build-android.ps1	LICENSE • q04ti original portions only
 build.cjs	LICENSE • q04ti original portions only
-check.cjs	LICENSE • q04ti original portions only
 cloud.js	LICENSE • q04ti original portions only
-compare-native.cjs	LICENSE • q04ti original portions only
 controls.js	LICENSE • q04ti original portions only
-controls.test.cjs	LICENSE • q04ti original portions only
-docs/archive/Android-Book.png	Original portions under LICENSE • verify underlying assets
-docs/archive/Android-Edges.png	Original portions under LICENSE • verify underlying assets
-docs/archive/Android-Library.png	Original portions under LICENSE • verify underlying assets
-docs/archive/Android-QA.png	Original portions under LICENSE • verify underlying assets
-docs/archive/Android-Reader.png	Original portions under LICENSE • verify underlying assets
-docs/archive/Shelf-comparison.html	Mixed • LICENSE and individual notices
-docs/archive/shelf-objects.png	Original portions under LICENSE • verify underlying assets
 docs/build.md	LICENSE • q04ti original portions only
 docs/reading.md	LICENSE • q04ti original portions only
 features.js	LICENSE • q04ti original portions only
 index.html	LICENSE • q04ti original portions only
 index.js	LICENSE • q04ti original portions only
 jackets.js	LICENSE • q04ti original portions only
-jackets.test.cjs	LICENSE • q04ti original portions only
 licensing/README.md	LICENSE • q04ti original portions only
 licensing/files.tsv	LICENSE • q04ti original portions only
 licensing/font_notice.py	LICENSE • q04ti original portions only
@@ -62,8 +51,6 @@ licensing/libyuv.txt	BSD-3-Clause • upstream notice
 licensing/npm.tsv	Dependency metadata • licensing/npm.tsv
 licensing/runtime.gradle	LICENSE • q04ti original portions only
 licensing/zint-bsd.txt	BSD-3-Clause • upstream notice
-more.cjs	LICENSE • q04ti original portions only
-motion.test.cjs	LICENSE • q04ti original portions only
 native-config.cjs	LICENSE • q04ti original portions only
 native/PRIVACY.md	LICENSE • q04ti original portions only
 native/SOUNDS.md	LICENSE • q04ti original portions only
@@ -340,10 +327,16 @@ paper.js	LICENSE • q04ti original portions only
 phone-test.js	LICENSE • q04ti original portions only
 reader.js	LICENSE • q04ti original portions only
 scan.js	LICENSE • q04ti original portions only
-screens.cjs	LICENSE • q04ti original portions only
 shelf.js	LICENSE • q04ti original portions only
 styles.css	LICENSE • q04ti original portions only
 supabase.sql	LICENSE • q04ti original portions only
+tests/legacy/compare-native.cjs	LICENSE • q04ti original portions only
+tests/legacy/controls.test.cjs	LICENSE • q04ti original portions only
+tests/legacy/flows.test.cjs	LICENSE • q04ti original portions only
+tests/legacy/jackets.test.cjs	LICENSE • q04ti original portions only
+tests/legacy/library.test.cjs	LICENSE • q04ti original portions only
+tests/legacy/motion.test.cjs	LICENSE • q04ti original portions only
+tests/legacy/screens.cjs	LICENSE • q04ti original portions only
 web/DEPLOY.md	LICENSE • q04ti original portions only
 web/README.md	LICENSE • q04ti original portions only
 web/app.webmanifest	LICENSE • q04ti original portions only

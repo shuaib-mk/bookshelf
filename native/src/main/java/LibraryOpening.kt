@@ -89,8 +89,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  return .5f*fly*full/zoom.coerceAtLeast(.001f)
 }
 
-// The right endpaper is the actual library layer. Its transform becomes the
-// identity before the intro releases it, even for multi-window and tablets.
+// Reset the live library transform before handing it back to the UI.
 @Composable internal fun LibraryOpening(lib:Library,content:@Composable ()->Unit){
  val enabled=lib.introduction
  val resources=androidx.compose.ui.platform.LocalContext.current.resources
@@ -129,7 +128,6 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
   snapshotFlow{time.value}.first{it>.095f}
   try{
    snapshotFlow{loader?.ready!=false}.first{it}
-   // Allow layout and a complete draw of the newly decoded surfaces.
    withFrameNanos{};withFrameNanos{}
    if(fallback)return@launch
    val model=room.build(atlas,density)
@@ -143,8 +141,7 @@ internal fun plateCenter(fly:Float,zoom:Float,full:Float):Float{
  if(stage==0&&value>.19f){stage++;audio.play(R.raw.cover_open,.20f,.93f)}
  if(stage==1&&value>.343f){stage++;audio.play(R.raw.flutter,.18f,.96f)}
  }
- // Repeat a full overlapping signature only on a slow first load.
- // The last page stays covered until the shelf has a complete atlas.
+ // Loop until the shelf atlas is ready.
  var loops=0
  while(!captured && !fallback && loops++<4){
   extra.animateTo(1f,tween((EXTRA_TURNS*.426f*INTRO_MS).roundToInt(),easing=LinearEasing)){display[0]?.seek(-value)}

@@ -1,4 +1,3 @@
-// Text is paginated once. During a gesture only the two adjacent bitmaps are used.
 function openPaper(b, edit = false) {
   if (!b.paperText || edit) {
     pop(
@@ -112,7 +111,6 @@ function openPaper(b, edit = false) {
     const limit = W - 2 * inset,
       space = ctx.measureText(" ").width,
       cache = new Map();
-    // Cache individual word advances instead of measuring every partial line.
     if(preview)printing=printInfo(b.paperText);
     const body=printing?.body??b.paperText;
     offsets=[];
@@ -270,8 +268,7 @@ function openPaper(b, edit = false) {
       angle: preview ? (y<H/2?-.42:.42) : 0,
     };
   }
-  // Rotate into fold coordinates. The crease bisects the line from the
-  // grabbed edge to the finger. Each strip retains its original paper UVs.
+  // The crease bisects the segment from the grabbed edge to the finger.
   function draw(d, t, angle) {
     d.t = t;
     d.angle = angle;
@@ -338,7 +335,6 @@ function openPaper(b, edit = false) {
         );
       }
     }
-    // Reflect the flat reverse side about the same moving crease.
     ctx.save();
     ctx.beginPath();
     ctx.rect(-L, -L, L - arc + 1, 2 * L);

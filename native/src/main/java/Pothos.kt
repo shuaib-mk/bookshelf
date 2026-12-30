@@ -95,8 +95,7 @@ internal fun vineContact(pot:Place,book:Place?,length:Float,pressure:Float=1f,ru
  return if(push==0f)still else VineLoad(direction*push*pressure,max(1,joint))
 }
 
-// A chain of damped rotational joints. Reconstructing from angles keeps
-// internodes inextensible even when a book reverses mid-flight.
+// Joint angles preserve stem length through sudden reversals.
 internal class Tendril{
  val bend=FloatArray(38)
  val flutter=FloatArray(38)
@@ -104,8 +103,7 @@ internal class Tendril{
  private val twist=FloatArray(38)
  private var anchor=0f
 
- // Concentrate the curvature above the point of contact. The unsupported
- // length below it hangs freely, with a short transition at the bend.
+ // The stem hangs freely below the contact point.
  private fun rest(load:VineLoad,i:Int):Float{
  val n=load.joint
  if(n==0)return load.angle
@@ -133,8 +131,7 @@ internal class Tendril{
  val mass=min(i,14)
  val spring=238f-11f*mass
  val damping=19f-.72f*mass
- // Pot motion imparts momentum only while moving. Holding it still
- // allows gravity to bring the free leaf tips back below the rim.
+ // A stationary pot should let the leaves settle.
  speed[i]-=shift*18f/(1f+i*.29f)
  repeat(steps){
  val coupling=if(i==0)0f else (speed[i-1]-speed[i])*6f
@@ -220,7 +217,6 @@ internal class Tendril{
  val portion=(runner.nodes(length.value)-i).coerceIn(0f,1f)
  if(portion==0f)break
  val support=if(runner.side==0)1f else openingStep(i.toFloat(),runner.supported-2f,runner.supported+1f)
- // Peel off the shelf from the pot outward and reverse on landing.
  val delay=.38f*i/38f
  val free=openingStep(airborne,delay,.62f+delay)
  val hanging=runner.airborneAngles[i]
@@ -235,7 +231,6 @@ internal class Tendril{
  val age=runner.nodes(length.value)-i
  val phase=i*2.37f+runner.side*1.7f+runner.seed%29
  val mature=openingStep(age,1f,4f)
- // Short aerial roots sprout beside mature leaf nodes, below the petiole.
  if(i>2&&mature>0f&&sin(phase)>.03f){
  val reach=h*mature*(.068f+.061f*sin(phase))
  val dx=side*reach*.54f
@@ -244,7 +239,6 @@ internal class Tendril{
  paint.color=0xff664727.toInt();paint.strokeWidth=h*.009f;c.drawPath(root,paint)
  paint.color=0xffad8752.toInt();paint.strokeWidth=h*.003f;c.drawPath(root,paint)
  }
- // Lateral buds follow their parent node through bending and pruning.
  val fork=runner.fork
  if(i==fork&&age>3f){
  val count=min(if(runner.side==0)8f else 6f,(age-3f)*.68f)
@@ -281,7 +275,6 @@ internal class Tendril{
  }
  if(wide)c.restore()
  }
- // Independent foreground pass spans the entire row, above every plant.
  if(visitor!=null&&habitat!=null&&flightArea!=null&&focused){
   Canvas(flightArea.zIndex(40f)){
    val t=clock.value

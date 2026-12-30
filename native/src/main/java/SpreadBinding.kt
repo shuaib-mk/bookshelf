@@ -14,8 +14,7 @@ internal class SpreadBinding(width:Int,height:Int) {
  private val colors=IntArray(2*(n+1))
  private val stack=FloatArray(4*(n+2))
  private val tones=IntArray(2*(n+2))
- // A single atlas for the cut edges. Stretch it around the bottom corner
- // and up the fore edge, instead of stroking dozens of paths per frame.
+ // Reuse one edge texture instead of stroking each page every frame.
  private val edges by lazy {
   val pixels=IntArray(256*24)
   val rng=java.util.Random(615)
@@ -105,12 +104,10 @@ internal class SpreadBinding(width:Int,height:Int) {
   val board=w*(if(soft).005f else .010f)
   profile.set(progress,b.shelfWidth(),soft)
   val thickness=w*profile.stock
-  // Equal and opposite to the projected difference between the fore edges.
-  // Keeps the two cover corners fixed while the gutter migrates.
+  // Counter the gutter shift so the cover stays put.
   c.translate(.59f*thickness*t*(progress-.5f),0f)
   val light=lamp.tilt
   val base=if(night)0xff574f47.toInt() else paper
-  // The bottom shows the lip and the projected thickness of the board.
   val edge=h+w*(if(soft).016f else .022f)*t
   c.save()
   c.translate(-light*w*.09f,edge+w*(.008f+lamp.elevation*.025f))
@@ -121,7 +118,6 @@ internal class SpreadBinding(width:Int,height:Int) {
   brush.color=cover
   val left=-w-(w*.007f+thickness*progress)*.59f*t-board
   val right=w+(w*.007f+thickness*(1-progress))*.59f*t+board
-  // Recess the upper hinge behind the page valley, including paperbacks.
   val top=-w*t*.012f
   val r=w*.008f
   outline.rewind()
@@ -144,8 +140,7 @@ internal class SpreadBinding(width:Int,height:Int) {
   c.translate(0f,edge-.012f*w)
   c.drawRect(left+w*.006f,0f,right-w*.006f,w*.012f,rim)
   c.restore()
-  // Project the page block down and out. Limit the number of visible
-  // signatures independently of the number of pages in the actual book.
+  // Cap the visible layers even for very long books.
   for(side in -1..1 step 2){
    val share=if(side<0)progress else 1-progress
    val depth=t*(w*.007f+thickness*share)

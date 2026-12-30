@@ -18,8 +18,7 @@ internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0
  }
 }
 
-// Cubic with the measured release velocity at lift-off and zero velocity
-// at contact. Limit the slope so fast flicks cannot overshoot the stack.
+// Clamp the release slope to avoid overshooting the stack.
 internal fun spreadSettle(t:Float,slope:Float):Float =
  t*t*(3f-2f*t)+slope.coerceIn(0f,2.65f)*t*(1f-t)*(1f-t)
 
@@ -43,23 +42,20 @@ internal class LeafInertia {
 internal fun spreadGrip(screenY:Float,height:Float)=
  ((screenY-height*.28f)/.44f).coerceIn(0f,height)
 
-// Normalized binding-to-edge profile. The hinge stays at zero at every height.
-// The paper rises quickly out of the sewing, then flattens over the fore edge.
+// Height from the fixed hinge (u = 0) to the outer edge (u = 1).
 internal fun arch(u:Float):Float {
  val a=1f-u
  return .121f*(1f-a*a*a)-.086f*u*u
 }
 
-// A spread transfers one leaf (two printed sides). Ease the transfer as
-// the leaf unloads from one stack and makes contact with the other.
+// One leaf moves two page numbers.
 internal fun stackShare(index:Int,target:Int,last:Int,turn:Float,flow:Int):Float{
  val p=turn.coerceIn(0f,1f)
  val f=if(last<=0)0f else ((index+(target-index)*p*p*(3f-2f*p))/last).coerceIn(0f,1f)
  return if(flow<0)1f-f else f
 }
 
-// Heights are expressed in page widths. The two stacks share a fixed paper
-// budget. A thin stack flexes near the stitching and lies flat at the edge.
+// Both stacks share a fixed thickness measured in page widths.
 internal class StackProfile{
  var stock=0f
   private set
@@ -84,8 +80,7 @@ internal fun pageLight(u:Float,side:Int,tilt:Float,amount:Float):Float {
  return 1f+amount*(light-1f)
 }
 
-// Shade in paper coordinates. The free edge
-// stays bright even when it crosses the screen centre.
+// Use paper coordinates so the tip stays bright as it crosses the spine.
 internal fun bindingLight(u:Float,side:Int):Float {
  if(u>=.17f)return 1f
  val shoulder=if(side>0)48f else 36f
@@ -94,8 +89,7 @@ internal fun bindingLight(u:Float,side:Int):Float {
  return 1f-opacity/255f
 }
 
-// Integrate each horizontal strip over a half cylinder. The straight parts
-// preserve the printed scale. Both faces share the tangent at the crest.
+// Both faces share a tangent at the crest of the curl.
 internal class SpreadMesh {
  companion object { const val X=32;const val Y=24 }
  val front=FloatArray(2*(X+1)*(Y+1))
@@ -107,11 +101,8 @@ internal class SpreadMesh {
  private val black by lazy{Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLACK)}}
 
  fun update(w:Float,h:Float,dir:Int,progress:Float,pull:Float,grip:Float,amount:Float=1f,tilt:Float=0f,inertia:Float=0f,profile:StackProfile?=null){
- // Measure the arch along the paper from the sewing, before projection.
- // Both faces inherit one profile and meet at the same material coordinate.
  val lift=4*progress*(1-progress)
- // A single tilted cylinder keeps generators straight. Never vary
- // curvature around an individual fingertip (that cups the sheet).
+ // A single curl axis keeps the sheet from cupping at the fingertip.
  val bias=(grip-.5f)*2f
  val pitch=(bias*(.115f+.035f*(1-progress)-.55f*inertia)+.24f*pull).coerceIn(-.22f,.22f)
  val phase=progress+lift*inertia*.22f
@@ -127,23 +118,17 @@ internal class SpreadMesh {
  val crest=start+radius
  val tip=2*center-1
  val rise=2*radius
- // Perspective grows with height above the block. Keep the sewn edge
- // stationary and limit the projection by the shorter dimension on tablets.
- // Project the raised sheet towards the viewer. Only the spread has
- // surround space. Retain the original projection in single-page mode.
+ // Only the spread has room for the sheet to rise past the cover.
  val depth=min(w/h,.55f)*rise
  val zoom=depth*.48f
  val flatLens=h*depth*(v-.5f)*(.090f+.048f*bias*(2*v-1f))
- // The camera looks slightly up the book from the foot. A downward
- // pull can steer the corner, but cannot translate the whole leaf.
+ // Limit downward pull so the lifted edge still clears the cover.
  val raisedLens=h*depth*((v-.5f)*.48f/(1f-zoom)-.085f+.038f*bias)
  val lens=flatLens+(raisedLens-flatLens)*amount
  val drag=h*rise*(.30f*pull*(1f-amount)+amount*min(w/h,.55f)*.045f*tanh(4f*pull))
  val dy=drag+lens
  val spring=if(progress>.74f)sin((progress-.74f)*24.1661f)*(1-progress)*.047f else 0f
  val drift=w*spring*.32f
- // The receding crease is shared by both faces. Blend the unsupported
- // paper toward the landing stack without moving the sewn edge.
  fun heightAt(u:Float):Float{
   if(profile==null)return arch(u)
   val from=profile.height(u,dir)
@@ -155,8 +140,6 @@ internal class SpreadMesh {
  val edge=j*4
  shadow[edge]=dir*w*tip
  shadow[edge+1]=h*v+dy+drift*tip*tip-w*amount*heightAt(1f)
- // Cast onto the exposed paper outside the free edge. The penumbra
- // widens with elevation and tightens near contact.
  val projected=max(-1f,tip-rise*(.37f+.14f*dir*tilt))
  shadow[edge+2]=dir*w*projected
  shadow[edge+3]=h*v+(drag+lens*(1f-amount))*.82f-w*amount*(profile?.height(abs(projected),if(projected<0)-dir else dir)?:arch(abs(projected)))
@@ -175,8 +158,6 @@ internal class SpreadMesh {
  val b=j*(X+1)+if(dir>0)X-k else k
  val fx=if(u<=center)x else crest
  val bx=if(u>=center)x else crest
- // Both sides meet at the same crest. Preserve the supported part and let
- // the unsupported corner spring back over the last quarter of the turn.
  val fy=h*v+dy*min(.5f,z)
  val by=h*v+dy*max(.5f,z)+drift*bx*bx*max(0f,2*z-1f)
  front[f*2]=dir*w*fx

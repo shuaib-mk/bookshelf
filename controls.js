@@ -1,4 +1,3 @@
-// Keep native form values and validation, with one consistent picker surface.
 function chooseValue(field) {
   if (field.disabled || field.readOnly || $("dialog.picker[open]")) return;
   const panel = document.createElement("dialog");

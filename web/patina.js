@@ -1,4 +1,4 @@
-// Small bounded cache. Never generate textures in the gesture or page frame loops.
+// Generate textures outside the frame loop.
 const wornFaces=new Map();
 function patina(b,side){
  const age=Math.floor(wearOf(b)*25)/25;

@@ -21,3 +21,5 @@ native/.gradle/
 native/.kotlin/
 /web-preview/
 /Shelf-comparison.html
+/Promo/**/*.zip
+/docs/archive/

@@ -1,4 +1,4 @@
-// Match the nine native Jacket layouts in a 720-unit spine coordinate system.
+// Spine coordinates use a 720-unit canvas.
 let spinePrints=new WeakMap();
 document.fonts?.addEventListener("loadingdone",()=>{spinePrints=new WeakMap()});
 function printedSpine(b,width,height){
