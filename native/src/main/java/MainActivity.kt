@@ -470,18 +470,66 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  BackHandler(modal||outsideLibrary,onBack=back)
 }
 
+// One eased clock for the complete stack. Sample interrupted layers at their
+// current positions so a redirect never restarts the slide from the far edge.
+internal class TabMotion(initial:Int){
+ var base by mutableIntStateOf(initial)
+  private set
+ var running=false
+  private set
+ val opacity=Array(5){mutableFloatStateOf(if(it==initial)1f else 0f)}
+ val offset=Array(5){mutableFloatStateOf(rest(initial,it))}
+ private fun rest(target:Int,index:Int)=when{
+  target<index->1f/22
+  target>index->-1f/24
+  else->0f
+ }
+ suspend fun switchTo(target:Int,ms:Int){
+  running=true
+  val starts=FloatArray(5){opacity[it].floatValue}
+  val positions=FloatArray(5){offset[it].floatValue}
+  val visible=(0..4).filter{it==target || it==base || starts[it]>0f}
+  fun frame(t:Float){
+   for(i in visible){
+    val end=if(i==target)1f else 0f
+    opacity[i].floatValue=starts[i]+(end-starts[i])*t
+    offset[i].floatValue=positions[i]+(rest(target,i)-positions[i])*t
+   }
+  }
+  if(ms>0)animate(0f,1f,animationSpec=tween(ms)){t,_->frame(t)}
+  frame(1f)
+  for(i in 0..4)offset[i].floatValue=rest(target,i)
+  base=target
+  running=false
+ }
+}
+
 // Keep a stable restart boundary between the changing outer layer and its list.
 @Composable private fun TabBody(tab:Int,content:@Composable (Int)->Unit){content(tab)}
 
 @Composable private fun ShelfTabs(lib:Library,ms:Int,dock:GlassDock,wall:Color,mod:Modifier,content:@Composable (Int)->Unit){
- val selected=lib.tab
- val transition=updateTransition(selected,label="Tabs")
+ val motion=remember(lib){TabMotion(lib.tab)}
  val keepWarm=!artLocal.current.constrained
- val focus=androidx.compose.ui.platform.LocalFocusManager.current
- LaunchedEffect(selected){if(transition.currentState!=selected)focus.clearFocus()}
+ TabDriver(lib,motion,ms)
  Box(mod){
- for(tab in 0..4)key(tab){
- val on=selected==tab
+  for(tab in 0..4)key(tab){TabLayer(lib,tab,motion,keepWarm,dock,wall,content)}
+ }
+}
+
+@Composable private fun TabDriver(lib:Library,motion:TabMotion,ms:Int){
+ val selected=lib.tab
+ val focus=androidx.compose.ui.platform.LocalFocusManager.current
+ LaunchedEffect(selected,ms){
+  if(motion.base!=selected || motion.running){
+   focus.clearFocus()
+   motion.switchTo(selected,ms)
+  }
+ }
+}
+
+@Composable private fun TabLayer(lib:Library,tab:Int,motion:TabMotion,keepWarm:Boolean,dock:GlassDock,wall:Color,content:@Composable (Int)->Unit){
+ val on by remember(lib,tab){derivedStateOf{lib.tab==tab}}
+ val base by remember(motion,tab){derivedStateOf{motion.base==tab}}
  val visited=remember{booleanArrayOf(on)}
  if(on&&!visited[0])SideEffect{visited[0]=true}
  // Prepare the heavy, retained lists one at a time after navigation settles.
@@ -489,7 +537,7 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  var ready by remember{mutableStateOf(false)}
  if(keepWarm && (tab==2||tab==4||tab==0) && !visited[0] && !on && !ready &&
     !lib.introduction && !lib.showGuide && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
-  LaunchedEffect(selected){
+  LaunchedEffect(lib.tab){
    delay(when(tab){2->1550L;4->2950L;else->4500L})
    val queue=android.os.Looper.myQueue()
    suspendCancellableCoroutine<Unit>{continuation->
@@ -503,38 +551,35 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
    ready=true
   }
  }
- val opacity=transition.animateFloat(transitionSpec={tween(ms)},label="Tab opacity"){if(it==tab)1f else 0f}
- val offset=transition.animateFloat(transitionSpec={tween(ms)},label="Tab slide"){
- when{it<tab->1f/22;it>tab->-1f/24;else->0f}
- }
+ val opacity=motion.opacity[tab]
+ val offset=motion.offset[tab]
  // Reuse the two lazy lists when memory permits. Hidden clocks stop
  // ticking and the GL view parks after the exit animation.
- if(on||(keepWarm&&ready)||(tab<2||tab==4||keepWarm)&&visited[0]||transition.currentState==tab){
+ if(on||(keepWarm&&ready)||(tab<2||tab==4||keepWarm)&&visited[0]||base){
  if(tab==2)SideEffect{dock.opacity=opacity}
- Box(Modifier.fillMaxSize().zIndex(if(on)1f else 0f).semantics{if(!on)hideFromAccessibility()}.layout{measurable,constraints->
+ Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.layout{measurable,constraints->
  val child=measurable.measure(constraints)
  layout(child.width,child.height){
  child.placeWithLayer(0,0){
  // Composite one opaque incoming scene over the previous scene.
  // Fading both layers independently exposes the dark surface in between.
- alpha=if(!on && transition.currentState==tab)1f else opacity.value
- // An opaque outgoing layer needs no extra full-screen offscreen texture.
- compositingStrategy=CompositingStrategy.Auto
- translationX=if(alpha==0f)size.width*2f else offset.value*size.width
+ alpha=if(base)1f else opacity.floatValue
+ // Cache the departing display list for the slide only. Android still
+ // redraws dirty children (including wildlife) and releases the layer at rest.
+ compositingStrategy=if(base&&!on&&keepWarm)CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
  }
  }
  }.background(wall)){
  // Park sensor subscriptions after the outgoing frame has finished.
  val light=lampLocal.current
- val activeLight=remember(light,transition,tab){derivedStateOf{
- if(transition.targetState==tab)light.value
+ val activeLight=remember(light,lib,tab){derivedStateOf{
+ if(lib.tab==tab)light.value
  else androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{light.value}
  }}
  // Stretch overscroll resamples fine foil patterns even when scroll offset is zero.
  val overscroll=androidx.compose.foundation.LocalOverscrollFactory
  CompositionLocalProvider(overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){TabBody(tab,content)}
- }
- }
  }
  }
 }

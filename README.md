@@ -38,7 +38,7 @@ The isolated QA build uses a separate application ID and a disposable library. R
 
 The A54 QA build exercised a live ISBN lookup, navigation, 100 synthetic spines, stacking and splitting, face-out, decorations, 3D controls, undo, a synthetic spine scan, notes, goal changes, rereads, collections, duplicate CSV import and timer recovery across a force-stop. See Android-QA.png. Physical camera accuracy, background notifications, real launcher widget placement, sustained rendering speed and live cloud sync remain unverified.
 
-Install **Readvyn-0.4.34.apk** on Android. The standalone HTML is a development preview. Run `npm ci` and `npm run preview` to regenerate it. The generated page and the mobile app use the same reading interface. The source template index.html needs the build step.
+Install **Readvyn-0.4.35.apk** on Android. The standalone HTML is a development preview. Run `npm ci` and `npm run preview` to regenerate it. The generated page and the mobile app use the same reading interface. The source template index.html needs the build step.
 
 ## Getting started
 
