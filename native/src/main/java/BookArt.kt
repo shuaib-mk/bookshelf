@@ -100,7 +100,7 @@ class BookArt(val context: Context) {
     label(author,574f,93f,min(32f,w*.41f),initials)
     emblem(656f,min(42f,w*.52f))
  }
- internal fun faceKey(b:JSONObject,side:String)=listOf(b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v2",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
  internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){cache.put(faceKey(b,side),bitmap)}
  fun cachedFace(b:JSONObject,side:String)=cache.get(faceKey(b,side))
  fun face(b:JSONObject,side:String):Bitmap{
@@ -163,8 +163,8 @@ class BookArt(val context: Context) {
  // A soft crown catches light across the binding, with a small roll at the caps.
  val crown=Paint().apply{
  shader=LinearGradient(0f,0f,w.toFloat(),0f,
- intArrayOf(0x73000000,0x14000000,0x28ffffff,0x08ffffff,0x18000000,0x70000000),
- floatArrayOf(0f,.1f,.32f,.57f,.83f,1f),Shader.TileMode.CLAMP)
+ intArrayOf(0x950e0803.toInt(),0x390b0702,0x07211108,0x22ffe7be,0x03ffeaca,0x200f0704,0x55100804,0x94090301.toInt()),
+ floatArrayOf(0f,.046f,.13f,.25f,.51f,.77f,.95f,1f),Shader.TileMode.CLAMP)
  alpha=when(binding){"Paper"->150;"Leather"->255;else->220}
  }
  canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
@@ -172,6 +172,21 @@ class BookArt(val context: Context) {
  intArrayOf(0x44000000,0x26ffffff,0,0,0x30000000,0x66000000),
  floatArrayOf(0f,.005f,.017f,.975f,.993f,1f),Shader.TileMode.CLAMP)
  canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
+ // Turned cloth at the head and tail. Bake once into the cached spine.
+ val lip=if(binding=="Paper")3f else 6f
+ for(y in floatArrayOf(0f,720f-lip)){
+ crown.shader=LinearGradient(0f,y,0f,y+lip,
+ intArrayOf(0x670e0601,0x52fff0cf,0x09000000,0x570a0401),floatArrayOf(0f,.23f,.61f,1f),Shader.TileMode.CLAMP)
+ canvas.drawRect(0f,y,w.toFloat(),y+lip,crown)
+ }
+ if(binding=="Leather"&&custom==null){
+ for(y in floatArrayOf(39f,681f)){
+ crown.shader=LinearGradient(0f,y-6,0f,y+6,
+ intArrayOf(0,0x540e0602,0x57ffe4ad,0x22140801,0x660b0501,0),
+ floatArrayOf(0f,.13f,.32f,.68f,.83f,1f),Shader.TileMode.CLAMP)
+ canvas.drawRect(0f,y-6,w.toFloat(),y+6,crown)
+ }
+ }
  }else{
  // Pressed joint, rolled board edges and cloth grain baked once per face.
  val hard=b.str("binding")!="Paperback"
@@ -224,7 +239,6 @@ class BookArt(val context: Context) {
  if(!spine&&b.str("binding")=="Leather"&&custom==null){
  val grain=java.util.Random(8)
  repeat(w*33){p.color=if(grain.nextBoolean())0x17000000 else 0x10ffffff;canvas.drawCircle(grain.nextFloat()*w,grain.nextFloat()*720,1.3f,p)}
- if(spine)for(y in listOf(48f,62f,658f,672f)){p.color=0x88dfbe77.toInt();p.strokeWidth=3f;canvas.drawLine(0f,y,w.toFloat(),y,p)}
  }
  if(b.id()==anthologyId && custom==null){
  val bands=b.optJSONArray("bands")?.strings().orEmpty()
@@ -269,6 +283,11 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
  private val shading=Paint()
+ private val cap=Path()
+ private val capLip=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+ style=Paint.Style.STROKE
+ color=0x63ffe6bd
+ }
  private val curve=FloatArray(13){(if(binding=="Paperback")3f else min(16f,depth*.12f))*sin(it/12.0*PI).toFloat()}
  private val foreCurve=FloatArray(9){if(binding=="Paperback")0f else -min(7f,depth*.052f)*sin(it/8.0*PI).toFloat()}
  private val bevel=Paint().apply{
@@ -280,15 +299,17 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val topCanvas=Canvas(page);val sideCanvas=Canvas(fore)
  val patina=max(0f,wearOf(b)+when(b.str("edgeTone")){"Ivory"->.6f;"Honey"->1.4f;else->0f})
  val rng=java.util.Random(b.id().hashCode().toLong())
+ paint.isAntiAlias=false
  var signature=0
  for(i in 0 until spine.width){
  val seam=i==signature
  if(seam)signature+=7+rng.nextInt(8)
- val tone=if(seam)177+rng.nextInt(21) else 214+rng.nextInt(40)
- paint.color=if(abs(i-spine.width*(1-readFraction))<1.5&&readFraction>0)Color.rgb(116,100,80) else Color.rgb(tone,tone-(14*patina).toInt(),tone-3-(38*patina).toInt())
- topCanvas.drawLine(0f,i.toFloat(),480f,i.toFloat(),paint)
- sideCanvas.drawLine(i.toFloat(),0f,i.toFloat(),720f,paint)
+ val tone=if(seam)188+rng.nextInt(19) else 219+rng.nextInt(28)
+ paint.color=if(abs(i-spine.width*(1-readFraction))<1.5&&readFraction>0)Color.rgb(116,100,80) else Color.rgb(tone,tone-6-(11*patina).toInt(),tone-18-(30*patina).toInt())
+ topCanvas.drawLine(0f,i+.5f,480f,i+.5f,paint)
+ sideCanvas.drawLine(i+.5f,0f,i+.5f,720f,paint)
  }
+ paint.isAntiAlias=true
  // Each gathering has short fibres, recessed edges and contact shade.
  for(surface in listOf(topCanvas,sideCanvas)){
  val top=surface===topCanvas
@@ -332,8 +353,8 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  }
  // Share one continuous highlight across all curved spine strips.
  fun reflection(face:Bitmap,stock:String):LinearGradient? {
- if((!lighting.ready&&moon==0f&&polish==0f) || amount<=0f)return null
- val center=face.width*(.50f+.42f*lighting.tilt-.08f*sa)
+ if(amount<=0f)return null
+ val center=face.width*(.42f+.36f*lighting.tilt-.54f*(if(face===spine)ca else sa))
  val reach=face.width*when(stock){"Leather"->.19f;"Paper"->.37f;else->.29f}
  val slope=(lighting.elevation-.4f)*.28f*face.width/face.height
  val mid=face.height*.5f
@@ -367,7 +388,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val stock=if(im===spine)material else coverStock
  val intensity=when(stock){"Leather"->100;"Paper"->49;"Linen"->62;else->78}
  gloss.shader=highlight
- gloss.alpha=(intensity*(.5f+.65f*lighting.brightness+polish+.45f*moon)*amount).roundToInt().coerceIn(0,255)
+ gloss.alpha=(intensity*(.13f+(if(lighting.ready).26f+.55f*lighting.brightness else 0f)+polish+.45f*moon)*amount).roundToInt().coerceIn(0,255)
  c.drawRect(0f,0f,iw,ih,gloss)
  }
  if(shade>0){shading.alpha=(shade*255).toInt();c.drawRect(src[0],0f,src[2],ih,shading)}
@@ -385,14 +406,32 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  if(gap==0f)panel(null,-240f,-360f,6-d,480f,0f,0f,0f,720f,0f,.17f)
  // Round the cut edge inward between the boards. Cull the hidden strips.
  if(binding=="Paperback")panel(fore,230f,-350f,d-6,0f,0f,12-depth,0f,700f,0f,.1f)
- else if(sa<.15f){
+ else if(sa<.4f){
  for(j in 0 until 8){
  val f=j/8f
- val inset=foreCurve[j]
- val slope=foreCurve[j+1]-inset
+ val inset=foreCurve[j]*amount
+ val slope=foreCurve[j+1]*amount-inset
  panel(fore,230f+inset,-350f,d-6+(12-depth)*f,slope,0f,(12-depth)/8f-.28f,0f,700f,0f,
  (.08f-.024f*inset+.024f*slope*(1f+lighting.tilt)).coerceIn(0f,.35f),f,f+.125f)
  }
+ }
+ // Close the hollow binding with the same projected contour as its strips.
+ if(abs(se)*2200f>360f*amount){
+ val y=if(se<0f)-360f else 360f
+ cap.rewind()
+ val joint=-240f-gap*.65f
+ for(i in 0..12){
+ project(0,joint-amount*curve[i],y,depth*i/12f-d)
+ if(i==0)cap.moveTo(dest[0],dest[1]) else cap.lineTo(dest[0],dest[1])
+ }
+ project(0,joint+3f,y,d)
+ cap.lineTo(dest[0],dest[1])
+ project(0,joint+3f,y,-d)
+ cap.lineTo(dest[0],dest[1])
+ cap.close()
+ c.drawPath(cap,edge)
+ capLip.strokeWidth=1.3f*s
+ c.drawPath(cap,capLip)
  }
  panel(page,-240f,-350f,6-d,470f,0f,0f,0f,0f,depth-12,.07f)
  panel(page,-240f,350f,d-6,470f,0f,0f,0f,0f,12-depth,.28f)
