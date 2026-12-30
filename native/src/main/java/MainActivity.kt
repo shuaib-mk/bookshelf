@@ -279,8 +279,6 @@ private class CoverPosition {
  }
  LaunchedEffect(lib.account){while(lib.account!=null){delay(60000);lib.sync()}}
  TimerEvents(lib){overlay=it}
- val tabs=listOf("Home","Library","Reading","Notes","Stats")
- val icons=listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)
  val index=remember(lib.books,shelf){BookIndex(lib.books.filter{it.belongs(shelf)})}
  val matches=remember(index,query){index.find(query)}
  val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
@@ -373,70 +371,7 @@ private class CoverPosition {
  }
  }
  }
- val capsule=RoundedCornerShape(50)
- val tabPosition=remember{mutableFloatStateOf(lib.tab.toFloat())}
- var scrubbing by remember{mutableStateOf(false)}
- val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
- val preview by remember(lib){derivedStateOf{
-     if(scrubbing)tabPosition.floatValue.roundToInt() else lib.tab
- }}
- LaunchedEffect(lib.tab,scrubbing){
-     if(!scrubbing){
-         val target=lib.tab.toFloat()
-         if(tabPosition.floatValue!=target){
-             animate(tabPosition.floatValue,target,animationSpec=tween(duration)){
-                 value,_->if(!scrubbing)tabPosition.floatValue=value
-             }
-         }
-     }
- }
- val barClock=openingClock.current
- Box(Modifier.align(Alignment.BottomCenter).then(if(barClock==null)Modifier else Modifier.graphicsLayer{
- alpha=openingStep(barClock.value,.82f,.985f)
- translationY=(1f-alpha)*size.height
- }).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
- .onSizeChanged{barHeight=with(density){it.height.toDp()}}
- .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
- .shadow(9.dp,capsule,clip=false).clip(capsule)
- .background(wall).border(1.dp,Color(0x38ffffff),capsule).padding(5.dp)){
- Row(Modifier.fillMaxWidth().selectableGroup().pointerInput(rtl,tabs.size){
-     fun follow(x:Float){
-         tabPosition.floatValue=tabAtFinger(x,size.width,tabs.size,rtl)
-     }
-     detectHorizontalDragGestures(
-         onDragStart={point->scrubbing=true;follow(point.x)},
-         onHorizontalDrag={change,_->change.consume();follow(change.position.x)},
-         onDragEnd={
-             lib.tab=tabPosition.floatValue.roundToInt()
-             scrubbing=false
-         },
-         onDragCancel={scrubbing=false}
-     )
- }.drawBehind{
- val cell=size.width/tabs.size
- val x=if(layoutDirection==LayoutDirection.Rtl)tabs.lastIndex-tabPosition.floatValue else tabPosition.floatValue
- drawRoundRect(Color(0x38ffffff),androidx.compose.ui.geometry.Offset(cell*x,0f),
- androidx.compose.ui.geometry.Size(cell,size.height),androidx.compose.ui.geometry.CornerRadius(size.height/2))
- }){
- tabs.forEachIndexed{i,label->
- val chosen=lib.tab==i
- val t=remember{Animatable(1f)}
- LaunchedEffect(chosen,duration){
- if(chosen&&duration>0){t.snapTo(0f);t.animateTo(1f,tween(duration))}
- else t.snapTo(1f)
- }
- Column(Modifier.weight(1f).guide(label).clip(capsule).selectable(selected=chosen,role=Role.Tab,interactionSource=null,indication=null){lib.tab=i}
- .heightIn(min=50.dp).padding(vertical=5.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
- val color=if(preview==i)Color.White else Color(0xffc9c9c9)
- Icon(icons[i],null,Modifier.graphicsLayer{
- val a=if(chosen)1-t.value else 0f
- if(i==4)scaleY=1-.6f*a else if(i==2)scaleX=1-.45f*a else if(i==1)rotationZ=-14*a else if(i==3)translationX=8*a else translationY=7*a
- },tint=color)
- Text(label,color=color,fontSize=11.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
- }
- }
- }
- }
+ TabBar(lib,duration,wall){barHeight=it}
  }
  GlassStage(lib,glassDock,lib.data.optInt("motionMs",310))
  if(explore.isNotBlank())CompositionLocalProvider(movingCover provides movingOrigin){
@@ -595,3 +530,74 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  }
  }
 }
+
+
+@Composable private fun BoxScope.TabBar(lib:Library,duration:Int,wall:Color,onHeight:(androidx.compose.ui.unit.Dp)->Unit){
+ val density=LocalDensity.current
+ val tabs=listOf("Home","Library","Reading","Notes","Stats")
+ val icons=listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)
+ val capsule=RoundedCornerShape(50)
+ val tabPosition=remember{mutableFloatStateOf(lib.tab.toFloat())}
+ var scrubbing by remember{mutableStateOf(false)}
+ val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
+ val preview by remember(lib){derivedStateOf{
+     if(scrubbing)tabPosition.floatValue.roundToInt() else lib.tab
+ }}
+ LaunchedEffect(lib.tab,scrubbing){
+     if(!scrubbing){
+         val target=lib.tab.toFloat()
+         if(tabPosition.floatValue!=target){
+             animate(tabPosition.floatValue,target,animationSpec=tween(duration)){
+                 value,_->if(!scrubbing)tabPosition.floatValue=value
+             }
+         }
+     }
+ }
+ val barClock=openingClock.current
+ Box(Modifier.align(Alignment.BottomCenter).then(if(barClock==null)Modifier else Modifier.graphicsLayer{
+ alpha=openingStep(barClock.value,.82f,.985f)
+ translationY=(1f-alpha)*size.height
+ }).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
+ .onSizeChanged{onHeight(with(density){it.height.toDp()})}
+ .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
+ .shadow(9.dp,capsule,clip=false).clip(capsule)
+ .background(wall).border(1.dp,Color(0x38ffffff),capsule).padding(5.dp)){
+ Row(Modifier.fillMaxWidth().selectableGroup().pointerInput(rtl,tabs.size){
+     fun follow(x:Float){
+         tabPosition.floatValue=tabAtFinger(x,size.width,tabs.size,rtl)
+     }
+     detectHorizontalDragGestures(
+         onDragStart={point->scrubbing=true;follow(point.x)},
+         onHorizontalDrag={change,_->change.consume();follow(change.position.x)},
+         onDragEnd={
+             lib.tab=tabPosition.floatValue.roundToInt()
+             scrubbing=false
+         },
+         onDragCancel={scrubbing=false}
+     )
+ }.drawBehind{
+ val cell=size.width/tabs.size
+ val x=if(layoutDirection==LayoutDirection.Rtl)tabs.lastIndex-tabPosition.floatValue else tabPosition.floatValue
+ drawRoundRect(Color(0x38ffffff),androidx.compose.ui.geometry.Offset(cell*x,0f),
+ androidx.compose.ui.geometry.Size(cell,size.height),androidx.compose.ui.geometry.CornerRadius(size.height/2))
+ }){
+ tabs.forEachIndexed{i,label->
+ val chosen=lib.tab==i
+ val t=remember{Animatable(1f)}
+ LaunchedEffect(chosen,duration){
+ if(chosen&&duration>0){t.snapTo(0f);t.animateTo(1f,tween(duration))}
+ else t.snapTo(1f)
+ }
+ Column(Modifier.weight(1f).guide(label).clip(capsule).selectable(selected=chosen,role=Role.Tab,interactionSource=null,indication=null){lib.tab=i}
+ .heightIn(min=50.dp).padding(vertical=5.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+ val color=if(preview==i)Color.White else Color(0xffc9c9c9)
+ Icon(icons[i],null,Modifier.graphicsLayer{
+ val a=if(chosen)1-t.value else 0f
+ if(i==4)scaleY=1-.6f*a else if(i==2)scaleX=1-.45f*a else if(i==1)rotationZ=-14*a else if(i==3)translationX=8*a else translationY=7*a
+ },tint=color)
+ Text(label,color=color,fontSize=11.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+ }
+ }
+ }
+ }
+ }

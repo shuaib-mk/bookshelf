@@ -9,8 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.nativeCanvas
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+
+
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.*
 import kotlin.math.*
@@ -151,9 +151,9 @@ internal class Tendril{
 }
 
 // Only one animal or falling leaf can be moving, even across adjacent pots.
-internal val wildlifeTurn=Mutex()
 
-@Composable internal fun Pothos(mod:Modifier,plant:Plant,left:Float=1.45f,right:Float=1.3f,drop:Float=10f,seed:Int=0,habitat:Habitat?=null,visiting:Boolean=false,pile:FallenLeaves?=null,flightArea:Modifier?=null,lift:()->Float={0f},contact:(Runner)->VineLoad){
+
+@Composable internal fun Pothos(mod:Modifier,plant:Plant,left:Float=1.45f,right:Float=1.3f,drop:Float=10f,seed:Int=0,habitat:Habitat?=null,visiting:State<Boolean>?=null,pile:FallenLeaves?=null,flightArea:Modifier?=null,lift:()->Float={0f},contact:(Runner)->VineLoad){
  val texture=artLocal.current.leafTexture
  val leaf by produceState<Bitmap?>(if(texture.isInitialized())texture.value else null,texture){
  if(value==null)value=withContext(Dispatchers.IO){texture.value}
@@ -168,29 +168,14 @@ internal val wildlifeTurn=Mutex()
  if(runner.side==0||runner.nodes(length.value)>0f)Shoot(mod,plant,runner,length,lift,contact,image,if(runner.side==0)habitat else null,visiting,pile,flightArea)
  }
 }
-@Composable private fun Shoot(mod:Modifier,plant:Plant,runner:Runner,length:State<Float>,lift:()->Float,contact:(Runner)->VineLoad,image:Bitmap,habitat:Habitat?,visiting:Boolean,pile:FallenLeaves?,flightArea:Modifier?){
- val visitor=remember(habitat,runner){habitat?.let{Visitor(it,runner.seed)}}
- val clock=remember{Animatable(0f)}
- val focused=visiting&&androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
- val motion=motionDuration.current
- LaunchedEffect(visitor,motion,focused){
- clock.snapTo(0f)
- if(visitor!=null&&motion>0&&focused){
- delay(1800L+abs(runner.seed%2400))
- while(isActive){
- wildlifeTurn.withLock{
- clock.snapTo(0f)
- visitor.next(pile?.available()==true,pile?.count?:0)
- clock.animateTo(1f,tween(visitor.duration,easing=LinearEasing))
- if(visitor.falling)pile?.change(false)
- clock.snapTo(0f)
- delay(12000L)
- }
- delay(visitor.pause)
- }
- }
- }
-
+@Composable private fun Shoot(mod:Modifier,plant:Plant,runner:Runner,length:State<Float>,lift:()->Float,contact:(Runner)->VineLoad,image:Bitmap,habitat:Habitat?,visiting:State<Boolean>?,pile:FallenLeaves?,flightArea:Modifier?){
+ val focused=visiting!=null&&habitat!=null
+ val visitor=remember(habitat,runner,focused){habitat?.let{Visitor(it,runner.seed).apply{
+  if(focused)next(pile?.available()==true,pile?.count?:0)
+ }}}
+ val clock=if(visitor!=null&&visiting!=null)visitClock(visitor,visiting){
+  if(visitor.falling)pile?.change(false)
+ }else remember{mutableFloatStateOf(0f)}
  val stem=remember{Tendril()}
  val paint=remember{Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)}
  val rect=remember{RectF()}

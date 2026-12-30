@@ -23,9 +23,8 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
   moveTo(3f,-1f);quadTo(6f,-4f,5f,-9f)
  }
  private val phase=trait(seed,67)*2.2f
- private var cycle=0
- val duration get()=when(kind){1->11300;2->if(home.lower)3850 else 2700;else->path.duration}
- val pause get()=kotlin.random.Random.nextLong(36000L,89000L)
+ private val crawlMs=kotlin.random.Random.nextInt(10500,16900)
+ val duration get()=when(kind){1->crawlMs;2->if(home.lower)3850 else 2700;else->path.duration}
  // New shoots follow the lip, curling upwards when they meet another object.
  fun shoot(c:Canvas,h:Float,days:Float,leaf:Bitmap){
   val pot=home.pot
@@ -78,10 +77,7 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
  fun next(drop:Boolean,index:Int){
   leafIndex=index
   route=kotlin.random.Random.nextFloat()*6.283185f
-  cycle++
-  kind=if(cycle<=3)cycle-1 else (kind+1+if(trait(seed,cycle+81)>.45f)1 else 0)%3
-  if(kind==1&&home.neighbor==null)kind=2
-  if(kind==2&&!drop)kind=0
+  kind=if(drop&&kotlin.random.Random.nextFloat()<.25f)2 else 0
   if(kind==0)path=ButterflyFlight(kotlin.random.Random.nextInt(),home.edge/home.pot.height)
  }
  fun visitBook(){
@@ -160,6 +156,7 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
     val progress=.34f*openingStep(t,0f,pause)+.28f*openingStep(t,pause+.08f,.64f)+.38f*openingStep(t,.71f,1f)
     c.translate((b.x+b.width*.5f-home.pot.x)*k,(b.y+b.height-home.pot.y)*k)
     c.rotate(home.tilt)
+    if(cos(route)<0f){c.translate(0f,-b.height*k);c.rotate(180f)}
     val scale=min(h*.0072f,k*b.width/21f)
     val run=b.height*k
     val margin=scale*14f

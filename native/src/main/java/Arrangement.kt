@@ -671,9 +671,11 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
  }
  ShelfLife(lib,expand){activeShelf->
- if(layered&&!still&&timing>0&&intro==null&&building<0&&activeShelf){
-  val alive=remember(items,scene){items.any{studioByCode[it.decor]?.plantDecor==true&&scene.plant(it.key).wildlife}}
-  if(alive)ShelfVisitors(remember(items,scene){items.filter{it.decor.isBlank()||scene.plant(it.key).wildlife}},places,contacts,max,viewport,scroller,expand,height,unit)
+ val alive=remember(items){items.any{studioByCode[it.decor]?.plantDecor==true}}
+ val target=if(alive&&layered&&!still&&timing>0&&intro==null&&building<0&&activeShelf)
+  wildlifeTarget(items,places,viewport,scroller,expand,height,unit) else null
+ if(target!=null)items.firstOrNull{it.key==target&&it.decor!="studio:pothos"}?.let{
+  ShelfVisitors(it,places,contacts,max,viewport)
  }
  // Cross the shelf lip without changing the book hit boxes.
  for(slot in items)if(slot.decor=="studio:pothos")key("vine",slot.key){
@@ -682,15 +684,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val popup=lifted.value
  val pile=fallenLeaves(slot.key)
  val vineMounted by remember(rowIndex,window){derivedStateOf{rowIndex in (window.value.first-4)..window.value.last}}
- val habitatVisible by remember(pot,scroller,expand,viewport,unit,height){
- derivedStateOf{
- if(expand)rowIndex in viewport.value
- else {
- val y=(pot.y+pot.height*.65f)*unit-scroller.value
- y>=0f&&y<=height
- }
- }
- }
+ val visiting=target==slot.key
+ val habitatVisible=remember(rowIndex,viewport){derivedStateOf{rowIndex in (viewport.value.first-1)..viewport.value.last}}
  if(vineMounted&&pile.count>0&&rowIndex!=building){
  val fallen=remember(pot,row,max){Habitat(pot,null,rowIndex<row,0f,null,max)}
  val leaf=art.leafTexture
@@ -706,25 +701,21 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }}
  }
  }
- if(rowIndex!=building&&(slot.key==grabbed||vineMounted)&&!(popup?.owner===owner&&popup?.slotKey==slot.key)&&rememberDecor(decor,slot.decor)!=null){
+ if(rowIndex!=building&&(slot.key==grabbed||vineMounted||visiting)&&!(popup?.owner===owner&&popup?.slotKey==slot.key)&&rememberDecor(decor,slot.decor)!=null){
  val held=grabbed==slot.key
  val plant=plantNow(scene,slot.key)
   Pothos(Modifier.offset{
  drawPosition(slot.key,pot.x,pot.y)
  }.size(pot.width.dp,pot.height.dp).zIndex(5f).then(if(intro==null)Modifier else Modifier.graphicsLayer{
  alpha=openingStep(intro.value,.54f,.60f)
- }),plant,(pot.x+pot.width*.49f-15f)/pot.height,(max-pot.x-pot.width*.49f)/pot.height,213f/pot.height,slot.key.hashCode(),habitat=if((plant.growing||plant.wildlife||plant.shootDays>0f)&&!historical&&!editing&&intro==null)
+ }),plant,(pot.x+pot.width*.49f-15f)/pot.height,(max-pot.x-pot.width*.49f)/pot.height,213f/pot.height,slot.key.hashCode(),habitat=if((plant.growing||visiting||plant.shootDays>0f)&&!historical&&!editing&&intro==null)
  remember(pot,places,items,contacts,row){
- val closest=items.asSequence().filter{it.ids.size==1}.filter{val r=places.getValue(it.key);abs(r.y+r.height-pot.y-pot.height)<12f}
- .minByOrNull{abs(places.getValue(it.key).x-pot.x)}
- val pose=closest?.let{contacts[it.key]}
- val neighbor=closest?.let{places.getValue(it.key)}
  val decorEdge=items.asSequence().filter{it.key!=slot.key&&it.decor.isNotBlank()}
  .mapNotNull{places[it.key]}.filter{abs(it.y+it.height-pot.y-pot.height)<12f}
  .minByOrNull{abs(it.x-pot.x)}
- Habitat(pot,if(neighbor!=null&&pose!=null)neighbor.copy(x=pose.left) else neighbor,rowIndex<row,pose?.degrees?:0f,decorEdge,max)
+ Habitat(pot,null,rowIndex<row,0f,decorEdge,max)
  }
- else null,pile=pile,flightArea=Modifier.fillMaxWidth().offset(y=(pot.y-pot.height*1.65f).dp).height((pot.height*3.1f+if(rowIndex<row)213f else 0f).dp).zIndex(7f),visiting=plant.wildlife&&!editing&&!still&&activeShelf&&intro==null&&habitatVisible){runner->
+ else null,pile=pile,flightArea=Modifier.fillMaxWidth().offset(y=(pot.y-pot.height*1.65f).dp).height((pot.height*3.1f+if(rowIndex<row)213f else 0f).dp).zIndex(7f),visiting=if(visiting)habitatVisible else null){runner->
  when{
  held->VineLoad(anchor=drag.x/(unit*pot.height))
  grabbed.isNotBlank()->vineContact(pot,base[grabbed]?.let{it.copy(x=it.x+drag.x/unit,y=it.y+drag.y/unit)},runner.nodes(plant.length),runner=runner)

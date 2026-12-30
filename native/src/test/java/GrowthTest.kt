@@ -21,14 +21,21 @@ class GrowthTest{
   assertEquals(0f,removed.shootDays,0f)
   assertFalse(JSONObject().put("plants",JSONObject().put("a",removed.json())).plant("a").spreading)
  }
- @Test fun wildlifeDoesNotDependOnGrowth(){
-  val old=JSONObject().put("plants",JSONObject().put("a",JSONObject().put("growing",false)))
-  assertTrue(old.plant("a").wildlife)
-  val quiet=Plant(true,stamp=1L,wildlife=false).at(dayMs+1)
-  assertTrue(quiet.length>10f)
-  assertFalse(JSONObject().put("plants",JSONObject().put("a",quiet.json())).plant("a").wildlife)
+ @Test fun oldSwitchRetiresWithoutChangingGrowth(){
+  val old=JSONObject().put("plants",JSONObject().put("a",JSONObject().put("growing",true).put("wildlife",false)))
+  assertTrue(old.plant("a").growing)
+  assertFalse(old.plant("a").json().has("wildlife"))
  }
-
+ @Test fun visitsRotate(){
+  val rng=kotlin.random.Random(42)
+  val waits=List(100){nextVisit(5000L,rng)-5000L}
+  assertTrue(waits.all{it in 100000L..310000L})
+  assertTrue(waits.distinct().size>90)
+  val recent=listOf("a","b","c")
+  assertEquals("d",pickHost(recent+"d",recent))
+  assertEquals("b",pickHost(listOf("a","b"),recent))
+  assertNull(pickHost(emptyList(),recent))
+ }
  @Test fun independentPotsRemainStable(){
  val seeds=(0..31).map{"pot-$it".hashCode()}
  val vines=seeds.map{Runner(0,-2f,2.4f,it)}
