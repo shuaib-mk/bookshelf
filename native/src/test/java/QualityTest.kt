@@ -119,14 +119,11 @@ class QualityTest {
  assertEquals(n,log.optInt("pages"))
  }
  }
- @Test fun supportIsQuietUntilBothThresholdsAndHonorsDismissal(){
- assertFalse(supportDue(4,9000,false,false,0,100))
- assertFalse(supportDue(10,1799,false,false,0,100))
- assertTrue(supportDue(5,1800,false,false,0,100))
- assertFalse(supportDue(5,1800,true,false,0,100))
- assertFalse(supportDue(5,1800,false,true,0,100))
- assertFalse(supportDue(5,1800,false,false,101,100))
- assertTrue(supportDue(5,1800,false,false,101,101))
+ @Test fun settingsSupportLink(){
+ val link=java.net.URI(coffeeUrl)
+ assertEquals("https",link.scheme)
+ assertEquals("buymeacoffee.com",link.host)
+ assertEquals("/q04ti",link.path)
  }
  @Test fun localSchedule(){
  val now=ZonedDateTime.parse("2026-03-07T21:00:00-05:00[America/New_York]")

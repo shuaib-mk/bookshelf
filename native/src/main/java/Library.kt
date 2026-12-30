@@ -36,7 +36,6 @@ fun demo():JSONObject{
 }
 class Library(app:Application):AndroidViewModel(app){
  // Check before opening SQLite so upgrades leave existing readers alone.
- var supportEligible by mutableStateOf(false)
  var showGuide by mutableStateOf(!app.getDatabasePath("shelf.db").exists())
  var introduction by mutableStateOf(showGuide)
  private val startup=app.getSharedPreferences("readify_startup",0)

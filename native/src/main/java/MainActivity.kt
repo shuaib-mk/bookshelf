@@ -66,15 +66,12 @@ class MainActivity:ComponentActivity(){
  lastTouch=if(event.actionMasked==android.view.MotionEvent.ACTION_UP||event.actionMasked==android.view.MotionEvent.ACTION_CANCEL)android.os.SystemClock.uptimeMillis() else Long.MAX_VALUE
  return super.dispatchTouchEvent(event)
  }
- private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.supportEligible=false;lib.showGuide=false;lib.introduction=false;lib.afterOpening=null;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
+ private fun navigate(intent:android.content.Intent){if(intent.hasExtra("tab")){lib.showGuide=false;lib.introduction=false;lib.afterOpening=null;lib.tab=intent.getIntExtra("tab",1).coerceIn(0,4);lib.command=intent.getStringExtra("command")?:""}}
  override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);navigate(intent)}
  override fun onCreate(state:Bundle?){
  super.onCreate(state);enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(0),navigationBarStyle=SystemBarStyle.dark(0))
  if(android.os.Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false
  if(state==null){
-  if(!intent.hasExtra("tab")&&intent.action==android.content.Intent.ACTION_MAIN){
-   lib.supportEligible=!BuildConfig.PLAY_STORE && beginSupportVisit(this,lib.logs,lib.showGuide)
-  }
   val destination=lib.data.optInt("launchTab",1).coerceIn(0,4)
   lib.tab=destination
   if(playOpening(lib.showGuide,lib.everyOpening,intent.hasExtra("tab"),lib.data.optInt("motionMs",310))){
@@ -330,7 +327,7 @@ private class CoverPosition {
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
  CompositionLocalProvider(tabClearance provides (bottom+barHeight)){
  Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
- ShelfTabs(lib.tab,duration,glassDock,wall,shelfTouch.observe(Modifier.weight(1f).fillMaxWidth(),lamp)){tab->
+ ShelfTabs(lib,duration,glassDock,wall,shelfTouch.observe(Modifier.weight(1f).fillMaxWidth(),lamp)){tab->
  when(tab){
  1->Column(Modifier.padding(horizontal=18.dp).then(if(editing)Modifier else Modifier.libraryGestures({explore="Rooms"},{explore="Rewind"}))){
  val revealClock=openingClock.current
@@ -456,11 +453,7 @@ private class CoverPosition {
  }
  }
  val free=overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide
- val updating=!BuildConfig.PLAY_STORE && UpdateNotice(free)
- if(updating&&lib.supportEligible)SideEffect{lib.supportEligible=false}
- if(!BuildConfig.PLAY_STORE)SupportNotice(lib,free&&!updating&&lib.tab==0&&!opening&&lifted.value==null&&explore.isEmpty()&&
- !editing&&lib.error.isEmpty()&&snack.currentSnackbarData==null&&shelfLaunch.current?.ready!=false&&
- lib.data.optLong("timerStart")==0L)
+ if(!BuildConfig.PLAY_STORE)UpdateNotice(free)
  SnackbarHost(snack,Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight))
  val ms=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val sheetMs=ms
@@ -534,7 +527,8 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
 
 // Keep the two artwork-heavy destinations after their first visit. Park hidden
 // layers offscreen so returning does not rebuild the entire shelf. Release other screens after their exit.
-@Composable private fun ShelfTabs(selected:Int,ms:Int,dock:GlassDock,wall:Color,mod:Modifier,content:@Composable (Int)->Unit){
+@Composable private fun ShelfTabs(lib:Library,ms:Int,dock:GlassDock,wall:Color,mod:Modifier,content:@Composable (Int)->Unit){
+ val selected=lib.tab
  val transition=updateTransition(selected,label="Tabs")
  val keepWarm=!artLocal.current.constrained
  val focus=androidx.compose.ui.platform.LocalFocusManager.current
@@ -544,6 +538,25 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  val on=selected==tab
  val visited=remember{booleanArrayOf(on)}
  if(on&&!visited[0])SideEffect{visited[0]=true}
+ // Prepare the two heavy, retained lists one at a time after navigation settles.
+ // Never start the clock or GL renderer while their tab is transparent.
+ var ready by remember{mutableStateOf(false)}
+ if(keepWarm && (tab==2||tab==4) && !visited[0] && !on && !ready &&
+    !lib.introduction && !lib.showGuide && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
+  LaunchedEffect(selected){
+   delay(if(tab==2) 1550L else 2950L)
+   val queue=android.os.Looper.myQueue()
+   suspendCancellableCoroutine<Unit>{continuation->
+    val idle=android.os.MessageQueue.IdleHandler{
+     if(continuation.isActive)continuation.resumeWith(Result.success(Unit))
+     false
+    }
+    queue.addIdleHandler(idle)
+    continuation.invokeOnCancellation{queue.removeIdleHandler(idle)}
+   }
+   ready=true
+  }
+ }
  val opacity=transition.animateFloat(transitionSpec={tween(ms)},label="Tab opacity"){if(it==tab)1f else 0f}
  val offset=transition.animateFloat(transitionSpec={
   // Tabs skipped en route have no visible movement to interpolate.
@@ -553,7 +566,7 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  }
  // Reuse the two lazy lists when memory permits. Hidden clocks stop
  // ticking and the GL view parks after the exit animation.
- if(on||(tab<2||tab==4||keepWarm)&&visited[0]||transition.currentState==tab){
+ if(on||(keepWarm&&ready)||(tab<2||tab==4||keepWarm)&&visited[0]||transition.currentState==tab){
  if(tab==2)SideEffect{dock.opacity=opacity}
  Box(Modifier.fillMaxSize().zIndex(if(on)1f else 0f).semantics{if(!on)hideFromAccessibility()}.layout{measurable,constraints->
  val child=measurable.measure(constraints)

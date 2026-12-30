@@ -41,9 +41,8 @@ import androidx.core.content.FileProvider
 
 @Composable private fun SupportDeveloper(lib:Library){
  val browser=LocalUriHandler.current
- val context=LocalContext.current
  Surface(
-  onClick={openCoffee(context,browser,lib)},
+  onClick={openCoffee(browser,lib)},
   modifier=Modifier.fillMaxWidth(),
   shape=RoundedCornerShape(18.dp),
   color=Color(0xff10281d),
