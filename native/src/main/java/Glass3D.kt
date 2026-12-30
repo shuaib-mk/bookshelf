@@ -139,7 +139,7 @@ private class GlassView(context:Context,val fail:()->Unit):TextureView(context),
  private val worker=HandlerThread("Shelf hourglass").apply{start()}
  private val thread=Handler(worker.looper)
  private val sensors=context.getSystemService(SensorManager::class.java)
- private val sensor=sensors.getDefaultSensor(Sensor.TYPE_GRAVITY)?:sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+ private val sensor by lazy(LazyThreadSafetyMode.NONE){sensors.getDefaultSensor(Sensor.TYPE_GRAVITY)?:sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)}
  private val sand=SandMotion()
  private var gpu:GlassGpu?=null
  private var start=0L;private var saved=0L;private var limit=0L
@@ -198,17 +198,27 @@ private class GlassView(context:Context,val fail:()->Unit):TextureView(context),
    renderer.draw(w,h,m,g,sand,(now%410)/410f)
    val moving=abs(flip)>.001f||error>.008f||abs(vx)+abs(vy)>.015f
    if(moving||sand.flow!=0f){
-    pending=true;thread.postDelayed(this,if(moving||touching)16L else 33L)
+    // Schedule from frame start so GPU submission time does not add to the interval.
+    pending=true
+    thread.postAtTime(this,now+if(moving||touching)16L else 33L)
    }
   }
  }
- fun session(t:Long,ms:Long,l:Long){thread.post{start=t;saved=ms;limit=l;wake()}}
+ fun session(t:Long,ms:Long,l:Long){thread.post{
+  if(start!=t||saved!=ms||limit!=l){start=t;saved=ms;limit=l;wake()}
+ }}
  fun active(value:Boolean){
   orientation=display?.rotation?:0
   if(value==running)return
   running=value
-  if(value&&sensor!=null)sensors.registerListener(this,sensor,33000,thread) else sensors.unregisterListener(this)
-  thread.post{enabledNow=value;wake()}
+  // Serialize sensor binder calls with the renderer, including final teardown.
+  thread.post{
+   enabledNow=value
+   if(value){
+    wake()
+    sensor?.let{sensors.registerListener(this,it,33000,thread)}
+   }else sensors.unregisterListener(this)
+  }
  }
  override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int){}
  override fun onSensorChanged(event:SensorEvent){

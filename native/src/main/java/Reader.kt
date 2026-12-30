@@ -173,7 +173,7 @@ internal fun openingPrefix(text:String,offset:Int):String {
 
 internal data class ReaderLoad(val id:String,val source:String,val archive:Int,val config:List<Any>,val work:Deferred<Pair<String,Pages>?>)
 
-@Composable internal fun PrepareReader(b:JSONObject,settings:JSONObject,bridge:ReadingMotion){
+@Composable internal fun PrepareReader(b:JSONObject,settings:JSONObject,bridge:ReadingMotion,pickup:androidx.compose.runtime.State<Float>?){
  val art=artLocal.current
  val density=LocalDensity.current
  val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -193,6 +193,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val night=settings.optBoolean("nightPaper")
  val load=ReaderLoad(b.id(),custom,id,listOf(w,h,point,gap,pad,night,topInset,bottomInset,sideInset),scope.async(Dispatchers.Default){
  try{
+ if(pickup!=null)snapshotFlow{pickup.value>=.25f}.first{it}
  val began=android.os.SystemClock.elapsedRealtime()
  val body=custom.ifBlank{art.context.assets.open("books/$id.txt").bufferedReader().use{bookParagraphs(it.readText())}}
  ensureActive()
@@ -204,7 +205,21 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  ensureActive()
  layout.refresh(b,settings.str("paperStock").takeIf{it in PaperStock.types}?:PaperStock.defaultKind,settings.optInt("paperStrength",PaperStock.defaultStrength).coerceIn(0,100))
  val i=layout.resumeIndex(b)
- for(n in max(0,i-2)..i){ensureActive();layout.at(n).prepareToDraw()}
+ // Rasterize on the worker, then let the pickup finish before submitting
+ // full-screen textures. Direct reads still upload as soon as each is ready.
+ val openingPages=max(0,i-2)..i
+ for(n in openingPages){
+  ensureActive()
+  val bitmap=layout.at(n)
+  if(pickup==null)bitmap.prepareToDraw()
+ }
+ if(pickup!=null){
+  snapshotFlow{pickup.value>=.98f}.first{it}
+  for(n in openingPages){
+   ensureActive()
+   layout.at(n).prepareToDraw()
+  }
+ }
  android.util.Log.d("ShelfTiming","sourceMs="+(loaded-began)+" firstPagesMs="+(android.os.SystemClock.elapsedRealtime()-loaded)+" partial="+layout.partial)
  body to layout
  }catch(e:CancellationException){throw e}catch(e:Exception){null}

@@ -47,6 +47,17 @@ class BookArt(val context: Context) {
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
  private val thumbs=android.util.LruCache<String,Bitmap>(if(constrained)40 else 96)
+ // Share immutable paper faces within the existing byte budget. Never share
+ // mutable projection matrices, lighting or separation between previews.
+ internal fun paperEdges(key:String,make:()->Pair<Bitmap,Bitmap>):Pair<Bitmap,Bitmap>{
+ val top=cache.get("top:"+key)
+ val fore=cache.get("fore:"+key)
+ if(top!=null && fore!=null)return top to fore
+ val pair=make()
+ cache.put("top:"+key,pair.first)
+ cache.put("fore:"+key,pair.second)
+ return pair
+ }
  internal fun trimIdle(){
  // Visible bitmaps remain owned by their Compose images. Never recycle them.
  cache.trimToSize(cache.maxSize()/3)
@@ -302,8 +313,8 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val binding=b.str("binding")
  val depth=spine.width*when(binding){"Paperback"->.79f;"Leather"->1.12f;else->1f}
  val readFraction=max(b.optDouble("progressText",0.0),b.optInt("page").toDouble()/max(1,b.optInt("total"))).coerceIn(0.0,1.0)
- val page=Bitmap.createBitmap(480,spine.width,Bitmap.Config.ARGB_8888)
- val fore=Bitmap.createBitmap(spine.width,720,Bitmap.Config.ARGB_8888)
+ val page:Bitmap
+ val fore:Bitmap
  val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
  private val shading=Paint()
@@ -321,8 +332,12 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val matrix=Matrix()
  val dest=FloatArray(8);val src=FloatArray(8)
  init{
- val topCanvas=Canvas(page);val sideCanvas=Canvas(fore)
  val patina=max(0f,wearOf(b)+when(b.str("edgeTone")){"Ivory"->.6f;"Honey"->1.4f;else->0f})
+ val key="${spine.width}:${edge.color}:$binding:$patina:$readFraction:${b.id()}"
+ val edges=art.paperEdges(key){
+ val page=Bitmap.createBitmap(480,spine.width,Bitmap.Config.ARGB_8888)
+ val fore=Bitmap.createBitmap(spine.width,720,Bitmap.Config.ARGB_8888)
+ val topCanvas=Canvas(page);val sideCanvas=Canvas(fore)
  val rng=java.util.Random(b.id().hashCode().toLong())
  paint.isAntiAlias=false
  var signature=0
@@ -363,6 +378,10 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  topCanvas.drawRect(0f,i.toFloat(),16f,i+3f,paint)
  }
  }
+ page to fore
+ }
+ page=edges.first
+ fore=edges.second
  paint.color=Color.WHITE
  }
  fun draw(c:Canvas,width:Float,height:Float,yaw:Float,pitch:Float,zoom:Float,amount:Float){

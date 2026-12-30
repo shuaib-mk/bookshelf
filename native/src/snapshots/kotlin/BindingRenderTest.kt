@@ -12,6 +12,18 @@ import org.robolectric.RuntimeEnvironment
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BindingRenderTest {
+ @Test fun paperCacheKeepsMarksAndMaterialsCurrent(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val b=org.json.JSONObject().with("id" to "check","title" to "Test","total" to 240,"page" to 0,"binding" to "Hardcover")
+  val first=Volume(art,b)
+  val again=Volume(art,b)
+  check(first.page===again.page && first.fore===again.fore)
+  check(first.matrix!==again.matrix)
+  val read=Volume(art,b.with("page" to 100))
+  check(!first.fore.sameAs(read.fore))
+  val aged=Volume(art,b.with("edgeTone" to "Honey"))
+  check(!first.page.sameAs(aged.page))
+ }
  @Test fun closedBookAngles(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val catalog=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects()

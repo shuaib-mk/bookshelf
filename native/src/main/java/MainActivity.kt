@@ -287,8 +287,7 @@ private class CoverPosition {
  val index=remember(lib.books,shelf){BookIndex(lib.books.filter{it.belongs(shelf)})}
  val matches=remember(index,query){index.find(query)}
  val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
- val outsideLibrary by remember(lib){derivedStateOf{lib.tab!=1}}
- BackHandler(overlay!=""||active||outsideLibrary||editing||query.isNotEmpty()){
+ NavigationBack(lib,overlay!=""||active||editing||query.isNotEmpty()){
  when{overlay!=""->leavePanel();active->opening=false;editing->editing=false;query.isNotEmpty()->query="";else->lib.tab=1}
  }
  val wall=when(lib.data.str("theme")){"slate"->Color(0xff222327);"ink"->Color.Black;"automatic"->if(java.time.LocalTime.now().hour in 7..17)Color(0xff292929)else bg;else->bg}
@@ -299,7 +298,7 @@ private class CoverPosition {
  var barHeight by remember{mutableStateOf(86.dp)}
  val dynamic=lib.data.optBoolean("dynamicLight",false)
  val onShelf by remember(lib){derivedStateOf{lib.tab<=1}}
- val needsLamp=overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
+ val needsLamp=dynamic&&overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
  // Avoid sensor teardown and binder work during rapid navigation.
  var keepLamp by remember{mutableStateOf(needsLamp)}
  LaunchedEffect(needsLamp){
@@ -386,7 +385,8 @@ private class CoverPosition {
  }
  }
  CompositionLocalProvider(lampLocal provides lamp){
- if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge)
+ // Let pickup build and upload its textures before competing with pagination.
+ if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge,if(directRead)null else motion.asState())
  val underReader=remember{derivedStateOf{bridge.open>=1f}}
  if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
  Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
@@ -465,8 +465,14 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
 }
 
 
-// Keep the two artwork-heavy destinations after their first visit. Park hidden
-// layers offscreen so returning does not rebuild the entire shelf. Release other screens after their exit.
+@Composable private fun NavigationBack(lib:Library,modal:Boolean,back:()->Unit){
+ val outsideLibrary by remember(lib){derivedStateOf{lib.tab!=1}}
+ BackHandler(modal||outsideLibrary,onBack=back)
+}
+
+// Keep a stable restart boundary between the changing outer layer and its list.
+@Composable private fun TabBody(tab:Int,content:@Composable (Int)->Unit){content(tab)}
+
 @Composable private fun ShelfTabs(lib:Library,ms:Int,dock:GlassDock,wall:Color,mod:Modifier,content:@Composable (Int)->Unit){
  val selected=lib.tab
  val transition=updateTransition(selected,label="Tabs")
@@ -478,13 +484,13 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  val on=selected==tab
  val visited=remember{booleanArrayOf(on)}
  if(on&&!visited[0])SideEffect{visited[0]=true}
- // Prepare the two heavy, retained lists one at a time after navigation settles.
+ // Prepare the heavy, retained lists one at a time after navigation settles.
  // Never start the clock or GL renderer while their tab is transparent.
  var ready by remember{mutableStateOf(false)}
- if(keepWarm && (tab==2||tab==4) && !visited[0] && !on && !ready &&
+ if(keepWarm && (tab==2||tab==4||tab==0) && !visited[0] && !on && !ready &&
     !lib.introduction && !lib.showGuide && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
   LaunchedEffect(selected){
-   delay(if(tab==2) 1550L else 2950L)
+   delay(when(tab){2->1550L;4->2950L;else->4500L})
    val queue=android.os.Looper.myQueue()
    suspendCancellableCoroutine<Unit>{continuation->
     val idle=android.os.MessageQueue.IdleHandler{
@@ -526,7 +532,7 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  }}
  // Stretch overscroll resamples fine foil patterns even when scroll offset is zero.
  val overscroll=androidx.compose.foundation.LocalOverscrollFactory
- CompositionLocalProvider(overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){content(tab)}
+ CompositionLocalProvider(overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){TabBody(tab,content)}
  }
  }
  }
@@ -536,25 +542,16 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
 
 @Composable private fun BoxScope.TabBar(lib:Library,duration:Int,wall:Color,onHeight:(androidx.compose.ui.unit.Dp)->Unit){
  val density=LocalDensity.current
- val tabs=listOf("Home","Library","Reading","Notes","Stats")
- val icons=listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)
- val capsule=RoundedCornerShape(50)
+ val tabs=remember{listOf("Home","Library","Reading","Notes","Stats")}
+ val icons=remember{listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)}
+ val capsule=remember{RoundedCornerShape(50)}
  val tabPosition=remember{mutableFloatStateOf(lib.tab.toFloat())}
  var scrubbing by remember{mutableStateOf(false)}
  val rtl=LocalLayoutDirection.current==LayoutDirection.Rtl
- val preview by remember(lib){derivedStateOf{
+ val preview=remember(lib){derivedStateOf{
      if(scrubbing)tabPosition.floatValue.roundToInt() else lib.tab
  }}
- LaunchedEffect(lib.tab,scrubbing){
-     if(!scrubbing){
-         val target=lib.tab.toFloat()
-         if(tabPosition.floatValue!=target){
-             animate(tabPosition.floatValue,target,animationSpec=tween(duration)){
-                 value,_->if(!scrubbing)tabPosition.floatValue=value
-             }
-         }
-     }
- }
+ FollowSelection(lib,tabPosition,scrubbing,duration)
  val barClock=openingClock.current
  Box(Modifier.align(Alignment.BottomCenter).then(if(barClock==null)Modifier else Modifier.graphicsLayer{
  alpha=openingStep(barClock.value,.82f,.985f)
@@ -564,7 +561,7 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
  .shadow(9.dp,capsule,clip=false).clip(capsule)
  .background(wall).border(1.dp,Color(0x38ffffff),capsule).padding(5.dp)){
- Row(Modifier.fillMaxWidth().selectableGroup().pointerInput(rtl,tabs.size){
+ Row(Modifier.fillMaxWidth().graphicsLayer().selectableGroup().pointerInput(rtl,tabs.size){
      fun follow(x:Float){
          tabPosition.floatValue=tabAtFinger(x,size.width,tabs.size,rtl)
      }
@@ -584,7 +581,19 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  androidx.compose.ui.geometry.Size(cell,size.height),androidx.compose.ui.geometry.CornerRadius(size.height/2))
  }){
  tabs.forEachIndexed{i,label->
- val chosen=lib.tab==i
+ TabButton(lib,i,label,icons[i],preview,duration,capsule)
+ }
+ }
+ }
+ }
+
+// Keep selection reads out of the bar and its layout. Only the two changed
+// buttons need to refresh semantics, tint and their entrance animation.
+@Composable private fun RowScope.TabButton(lib:Library,i:Int,label:String,
+ icon:androidx.compose.ui.graphics.vector.ImageVector,preview:androidx.compose.runtime.State<Int>,
+ duration:Int,capsule:RoundedCornerShape){
+ val chosen by remember(lib,i){derivedStateOf{lib.tab==i}}
+ val highlighted by remember(preview,i){derivedStateOf{preview.value==i}}
  val t=remember{Animatable(1f)}
  LaunchedEffect(chosen,duration){
  if(chosen&&duration>0){t.snapTo(0f);t.animateTo(1f,tween(duration))}
@@ -592,14 +601,22 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
  }
  Column(Modifier.weight(1f).guide(label).clip(capsule).selectable(selected=chosen,role=Role.Tab,interactionSource=null,indication=null){lib.tab=i}
  .heightIn(min=50.dp).padding(vertical=5.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
- val color=if(preview==i)Color.White else Color(0xffc9c9c9)
- Icon(icons[i],null,Modifier.graphicsLayer{
+ val color=if(highlighted)Color.White else Color(0xffc9c9c9)
+ Icon(icon,null,Modifier.graphicsLayer{
  val a=if(chosen)1-t.value else 0f
  if(i==4)scaleY=1-.6f*a else if(i==2)scaleX=1-.45f*a else if(i==1)rotationZ=-14*a else if(i==3)translationX=8*a else translationY=7*a
  },tint=color)
  Text(label,color=color,fontSize=11.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
  }
+}
+
+@Composable private fun FollowSelection(lib:Library,position:MutableFloatState,scrubbing:Boolean,duration:Int){
+ val selected=lib.tab
+ LaunchedEffect(selected,scrubbing,duration){
+  if(!scrubbing && position.floatValue!=selected.toFloat()){
+   animate(position.floatValue,selected.toFloat(),animationSpec=tween(duration)){
+    value,_->position.floatValue=value
+   }
+  }
  }
- }
- }
- }
+}

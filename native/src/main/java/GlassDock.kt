@@ -41,12 +41,18 @@ internal val LocalDock=staticCompositionLocalOf{GlassDock()}
  var drag by remember{mutableFloatStateOf(0f)}
  val y by animateFloatAsState(drag,if(drag==0f)spring(.8f,240f) else snap(),label="Drop")
  val t by animateFloatAsState(if(large)1f else 0f,if(duration==0)snap() else spring(.82f,185f),label="Lift")
+ // Observe the threshold once rather than rebuilding AndroidView on every return frame.
+ val inFlight by remember{derivedStateOf{large||t>.001f}}
  BackHandler(large){large=false}
  BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()){
   val w=constraints.maxWidth.toFloat()
   val h=constraints.maxHeight.toFloat()
   val span=minOf(maxWidth*.57f,maxHeight*.38f,254.dp)
-  if(large||t>.001f)Box(Modifier.matchParentSize().pointerInput(Unit){detectTapGestures{large=false}}
+  val rendering by remember(dock,h){derivedStateOf{
+   val bounds=dock.rect
+   inFlight || (bounds.bottom>0f && bounds.top<h)
+  }}
+  if(inFlight)Box(Modifier.matchParentSize().pointerInput(Unit){detectTapGestures{large=false}}
    .draggable(rememberDraggableState{drag=max(0f,drag+it)},Orientation.Vertical,onDragStopped={speed->
     if(dropDecor(drag,speed,h))large=false
     drag=0f
@@ -59,6 +65,6 @@ internal val LocalDock=staticCompositionLocalOf{GlassDock()}
    translationX=if(!visible)w*2f else k*(r.center.x-w/2)
    translationY=k*(r.center.y-h/2)+y
    alpha=if(!visible)0f else if(t<=0f&&(r.bottom<=0||r.top>=h))0f else dock.opacity?.value?:1f
-  },enabled=visible){large=!large}
+  },enabled=visible&&rendering){large=!large}
  }
 }
