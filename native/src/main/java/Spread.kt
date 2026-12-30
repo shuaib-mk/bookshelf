@@ -39,7 +39,8 @@ internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:F
  val step=dir*flow
  val target=(i+2*step).coerceIn(0,lines.lastIndex)
  val turning=turn>0f&&target!=i
- val fraction=(i+(target-i)*turn)/max(1,lines.lastIndex)
+ val last=if(partial)max(lines.lastIndex,book.optInt("total")-1) else lines.lastIndex
+ val fraction=stackShare(i,target,last,turn,flow)
  val light=(lamp.tilt+.5f*(lamp.brightness-.5f)).coerceIn(-1f,1f)
  val previous=if(turning&&step<0)target-1 else i-1
  val current=if(turning&&step>0)target else i
@@ -47,13 +48,13 @@ internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:F
  c.save()
  c.translate(w*.5f*t+(if(flow<0)w*(1-t) else 0f),(1-scale)*h*.5f)
  c.scale(scale,scale)
- binding.frame(c,book,paper,t,if(flow<0)1f-fraction else fraction,night,lamp)
+ binding.frame(c,book,paper,t,fraction,night,lamp)
  binding.leaf(c,if(previous>=0)at(previous) else null,-flow,t,light,paper,if(previous<0)grain(0) else null)
  binding.leaf(c,at(current),flow,t,light,paper)
  if(turning){
  val front=at(if(step>0)i else i-1)
  val back=at(if(step>0)target-1 else target)
- spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h,t,light,inertia)
+ spreadMesh.update(w.toFloat(),h.toFloat(),dir,turn,angle,anchor/h,t,light,inertia,binding.profile)
  spreadMesh.draw(c,front,back,binding.pen)
  }
  c.restore()

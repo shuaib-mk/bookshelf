@@ -9,6 +9,7 @@ internal class SpreadBinding(width:Int,height:Int) {
  private val w=width.toFloat()
  private val h=height.toFloat()
  private val n=SpreadMesh.X
+ val profile=StackProfile()
  private val points=FloatArray(4*(n+1))
  private val colors=IntArray(2*(n+1))
  private val stack=FloatArray(4*(n+2))
@@ -47,13 +48,16 @@ internal class SpreadBinding(width:Int,height:Int) {
  fun leaf(c:Canvas,bitmap:Bitmap?,side:Int,t:Float,tilt:Float,paper:Int,grain:Paint?=null){
   if(bitmap==null&&(lastPaper!=paper||lastGrain!==grain)){
    plain.eraseColor(paper)
-   if(grain!=null)Canvas(plain).drawRect(0f,0f,256f,512f,grain)
+   if(grain!=null)Canvas(plain).apply{
+    scale(plain.width/w,plain.height/h)
+    drawRect(0f,0f,w,h,grain)
+   }
    lastPaper=paper;lastGrain=grain
   }
   for(k in 0..n){
    val u=k.toFloat()/n
    val j=if(side>0)k else n-k
-   val y=-w*t*arch(u)
+   val y=-w*t*profile.height(u,side)
    val bottom=j+n+1
    points[2*j]=side*w*u
    points[2*j+1]=y
@@ -66,18 +70,18 @@ internal class SpreadBinding(width:Int,height:Int) {
   c.drawBitmapMesh(bitmap?:plain,n,1,points,0,colors,0,pen)
  }
 
- private fun block(c:Canvas,depth:Float,t:Float,light:Float,base:Int){
+ private fun block(c:Canvas,depth:Float,t:Float,light:Float,base:Int,side:Int){
   val stride=n+2
-  val rise=w*t*arch(1f)
+  val rise=w*t*profile.height(1f,side)
   val z=.59f*depth
   for(k in 0..n+1){
    val u=min(k,n).toFloat()/n
-   val y=if(k>n)-rise else h-w*t*arch(u)
+   val y=if(k>n)-rise else h-w*t*profile.height(u,side)
    val last=k+stride
    stack[2*k]=u*w-.5f
    stack[2*k+1]=y-.7f
    stack[2*last]=u*(w+z)
-   stack[2*last+1]=if(k>n)y+z*.2f else h+w*t*(.012f*(1-u)*(1-u)-.17f*arch(u))
+   stack[2*last+1]=if(k>n)y+z*.2f else h+w*t*(.006f*(1-u)*(1-u)-.045f*arch(u))
    val tone=(.73f+light*.06f+.23f*u-.23f*(1-u).pow(6)).coerceIn(.55f,1f)
    tones[k]=base
    tones[last]=Color.rgb((Color.red(base)*tone).toInt(),(Color.green(base)*tone*.93f).toInt(),(Color.blue(base)*tone*.83f).toInt())
@@ -99,7 +103,11 @@ internal class SpreadBinding(width:Int,height:Int) {
   }
   val soft=b.str("binding")=="Paperback"
   val board=w*(if(soft).005f else .010f)
-  val thickness=w*(.023f+.067f*(b.shelfWidth()/43f))*(if(soft).8f else 1f)
+  profile.set(progress,b.shelfWidth(),soft)
+  val thickness=w*profile.stock
+  // Equal and opposite to the projected difference between the fore edges.
+  // Keeps the two cover corners fixed while the gutter migrates.
+  c.translate(.59f*thickness*t*(progress-.5f),0f)
   val light=lamp.tilt
   val base=if(night)0xff574f47.toInt() else paper
   // The bottom shows the lip and the projected thickness of the board.
@@ -114,7 +122,7 @@ internal class SpreadBinding(width:Int,height:Int) {
   val left=-w-(w*.007f+thickness*progress)*.59f*t-board
   val right=w+(w*.007f+thickness*(1-progress))*.59f*t+board
   // Recess the upper hinge behind the page valley, including paperbacks.
-  val top=-w*t*.041f
+  val top=-w*t*.012f
   val r=w*.008f
   outline.rewind()
   outline.moveTo(left+r,top)
@@ -143,7 +151,7 @@ internal class SpreadBinding(width:Int,height:Int) {
    val depth=t*(w*.007f+thickness*share)
    c.save()
    c.scale(side.toFloat(),1f)
-   block(c,depth,t,side*light,base)
+   block(c,depth,t,side*light,base,side)
    c.restore()
   }
   if(soft){

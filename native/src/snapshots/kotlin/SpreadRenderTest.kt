@@ -98,6 +98,8 @@ class SpreadRenderTest {
   render(32,.998f,1,"landing")
   render(34,0f,-1,"next")
   render(0,0f,1,"first")
+  render(page.lines.lastIndex/2,0f,1,"middle")
+  render(page.lines.lastIndex,0f,-1,"last")
   render(34,.34f,-1,"reverse")
   b.put("binding","Paperback")
   b.put("color","#345171")

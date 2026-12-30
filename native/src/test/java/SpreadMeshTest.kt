@@ -87,7 +87,8 @@ class SpreadMeshTest {
  for(side in listOf(-1,1))for(t in listOf(.01f,.12f,.18f,.36f,.5f,.64f,.91f,.99f)){
  // Remove the tiny release recoil shared with an unarched sheet.
  val flat=SpreadMesh()
- flat.update(500f,900f,side,t,0f,.5f,0f)
+ // A zero-stock profile isolates the arch under identical camera projection.
+ flat.update(500f,900f,side,t,0f,.5f,profile=StackProfile())
  mesh.update(500f,900f,side,t,0f,.5f)
  for(k in 0..32){
  val u=k/32f
@@ -109,10 +110,20 @@ class SpreadMeshTest {
  mesh.update(500f,900f,side,.5f,0f,grip)
  val upper=-500f*arch(1f)-mesh.back[top]
  val lower=mesh.back[bottom]-(900f-500f*arch(1f))
- assertTrue(upper in 0f..15f&&lower in 0f..15f)
- assertTrue(if(grip==0f)upper>lower else lower>upper)
+ // The lifted edge clears the boards while the sewing stays fixed.
+ assertTrue(upper in 50f..80f&&lower in 20f..46f)
+ assertTrue(mesh.back[top]<-500f*arch(.5f))
+ assertTrue(mesh.back[bottom]>900f)
+ assertTrue(if(grip==0f)upper>65f else lower>35f)
  assertEquals(0f,mesh.front[top],.001f)
  assertEquals(900f,mesh.front[bottom],.001f)
+ }
+ }
+ @Test fun bottomPullStillClearsTopOfBook(){
+ for(dir in listOf(-1,1)){
+ val mesh=SpreadMesh()
+ mesh.update(500f,900f,dir,.5f,.42f,1f)
+ assertTrue(mesh.back[if(dir==1)1 else 65]<-500f*arch(.5f)-12f)
  }
  }
  @Test fun singlePageStartsFlat(){
