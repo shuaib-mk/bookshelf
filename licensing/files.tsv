@@ -2,13 +2,7 @@ File	Notice or review route
 .gitattributes	LICENSE • q04ti original portions only
 .github/workflows/android-release.yml	LICENSE • q04ti original portions only
 .gitignore	LICENSE • q04ti original portions only
-Android-Book.png	Original portions under LICENSE • verify underlying assets
-Android-Edges.png	Original portions under LICENSE • verify underlying assets
-Android-Library.png	Original portions under LICENSE • verify underlying assets
-Android-QA.png	Original portions under LICENSE • verify underlying assets
-Android-Reader.png	Original portions under LICENSE • verify underlying assets
 Archive-sources.md	LICENSE • q04ti original portions only
-Explore.md	LICENSE • q04ti original portions only
 LICENSE	LICENSE • q04ti original portions only
 Play-Store/Alt-text.txt	LICENSE • q04ti original portions only
 Play-Store/Feature-graphic.png	Original portions under LICENSE • verify underlying assets
@@ -30,7 +24,6 @@ Play-Store/Short-description.txt	LICENSE • q04ti original portions only
 Play-Store/Title.txt	LICENSE • q04ti original portions only
 README.md	LICENSE • q04ti original portions only
 ReaderWindow.kt	LICENSE • q04ti original portions only
-Shelf-comparison.html	Mixed • LICENSE and individual notices
 android/gradle/wrapper/gradle-wrapper.jar	Gradle wrapper • upstream terms
 android/gradle/wrapper/gradle-wrapper.properties	Gradle wrapper • upstream terms
 android/gradlew	Gradle wrapper • upstream terms
@@ -47,6 +40,15 @@ cloud.js	LICENSE • q04ti original portions only
 compare-native.cjs	LICENSE • q04ti original portions only
 controls.js	LICENSE • q04ti original portions only
 controls.test.cjs	LICENSE • q04ti original portions only
+docs/archive/Android-Book.png	Original portions under LICENSE • verify underlying assets
+docs/archive/Android-Edges.png	Original portions under LICENSE • verify underlying assets
+docs/archive/Android-Library.png	Original portions under LICENSE • verify underlying assets
+docs/archive/Android-QA.png	Original portions under LICENSE • verify underlying assets
+docs/archive/Android-Reader.png	Original portions under LICENSE • verify underlying assets
+docs/archive/Shelf-comparison.html	Mixed • LICENSE and individual notices
+docs/archive/shelf-objects.png	Original portions under LICENSE • verify underlying assets
+docs/build.md	LICENSE • q04ti original portions only
+docs/reading.md	LICENSE • q04ti original portions only
 features.js	LICENSE • q04ti original portions only
 index.html	LICENSE • q04ti original portions only
 index.js	LICENSE • q04ti original portions only
@@ -332,7 +334,6 @@ native/src/test/java/SpreadMeshTest.kt	LICENSE • q04ti original portions only
 native/src/test/java/StarterTest.kt	LICENSE • q04ti original portions only
 native/src/test/java/TabDragTest.kt	LICENSE • q04ti original portions only
 native/src/test/java/VolumeTest.kt	LICENSE • q04ti original portions only
-output/imagegen/shelf-objects.png	Original portions under LICENSE • verify underlying assets
 package-lock.json	Dependency metadata • licensing/npm.tsv
 package.json	LICENSE • q04ti original portions only
 paper.js	LICENSE • q04ti original portions only
