@@ -314,6 +314,10 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
  private val shading=Paint()
+ // Sample only the projected strip instead of clipping twelve full-spine draws.
+ private val stripPaint=Paint(Paint.FILTER_BITMAP_FLAG).apply{
+ shader=BitmapShader(spine,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
+ }
  private val cap=Path()
  private val capLip=Paint(Paint.ANTI_ALIAS_FLAG).apply{
  style=Paint.Style.STROKE
@@ -407,13 +411,14 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val iw=im?.width?.toFloat()?:1f;val ih=im?.height?.toFloat()?:1f
  src[0]=iw*left;src[6]=src[0];src[2]=iw*right;src[4]=src[2];src[5]=ih;src[7]=ih
  if(!matrix.setPolyToPoly(src,0,dest,0,4))return
- c.save();c.concat(matrix);if(left!=0f||right!=1f)c.clipRect(src[0],0f,src[2],ih)
+ val strip=im===spine && full==null && !rtl
+ c.save();c.concat(matrix);if(!strip&&(left!=0f||right!=1f))c.clipRect(src[0],0f,src[2],ih)
  val print=rtl && (im===front||im===back||im===spine)
  if(print){c.save();c.scale(-1f,1f,iw/2,0f)}
  if(im==null){
  c.drawRect(0f,0f,1f,1f,edge)
  if(abs(u)<.01f&&abs(w)>0f)c.drawRect(0f,0f,1f,1f,bevel)
- }else c.drawBitmap(im,0f,0f,paint)
+ }else if(strip)c.drawRect(src[0],0f,src[2],ih,stripPaint) else c.drawBitmap(im,0f,0f,paint)
  if(im===spine && full!=null && blend>0f){
  paint.alpha=(blend*255).roundToInt()
  c.drawBitmap(full,0f,0f,paint)
@@ -430,7 +435,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  val intensity=when(stock){"Leather"->100;"Paper"->49;"Linen"->62;else->78}
  gloss.shader=highlight
  gloss.alpha=(intensity*(.13f+(if(lighting.ready).26f+.55f*lighting.brightness else 0f)+polish+.45f*moon)*amount).roundToInt().coerceIn(0,255)
- c.drawRect(0f,0f,iw,ih,gloss)
+ c.drawRect(src[0],0f,src[2],ih,gloss)
  }
  if(shade>0){shading.alpha=(shade*255).toInt();c.drawRect(src[0],0f,src[2],ih,shading)}
  c.restore()

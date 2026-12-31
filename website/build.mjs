@@ -1,0 +1,35 @@
+import {createHash} from 'node:crypto'
+import {existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+process.chdir(fileURLToPath(new URL('.', import.meta.url)))
+const config=JSON.parse(readFileSync('versions.json','utf8'))
+const {standard,lite,notes}=config
+const dist='public/releases'
+mkdirSync(dist,{recursive:true})
+async function publish(version,light){
+ if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid version')
+ const filename='Readvyn-'+(light?'Lite-':'')+version+'.apk'
+ const source='packages/'+filename
+ const path=light?'shelf-lite-v'+version+'/q04ti-Shelf-Lite-release.apk':'readvyn-v'+version+'/'+filename
+ let file
+ if(existsSync(source))file=readFileSync(source)
+ else{
+  const request=await fetch('https://github.com/shuaib-mk/bookshelf/releases/download/'+path)
+  if(!request.ok)throw Error('Add '+source+' before deploying. Release HTTP '+request.status)
+  file=Buffer.from(await request.arrayBuffer())
+ }
+ const sha256=createHash('sha256').update(file).digest('hex')
+ const expected=light?config.liteHash:config.standardHash
+ if(!file.length||file.length>300000000||file.readUInt32LE(0)!==0x04034b50||sha256!==expected)throw Error('Unexpected APK: '+filename)
+ writeFileSync(dist+'/'+filename,file)
+ const data={package:'app.q04ti.shelf.compose'+(light?'.lite':''),version,bytes:file.length,sha256}
+ writeFileSync(dist+(light?'/lite.json':'/standard.json'),JSON.stringify(data))
+ return {size:(file.length/1e6).toFixed(1),line:sha256+'  '+filename+'\n'}
+}
+const main=await publish(standard,false)
+const small=await publish(lite,true)
+writeFileSync(dist+'/SHA256SUMS.txt',main.line+small.line)
+const safe=notes.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const page=readFileSync('index.html','utf8').replaceAll('@standard',standard).replaceAll('@liteSize',small.size).replaceAll('@lite',lite).replaceAll('@size',main.size).replaceAll('@notes',()=>safe)
+writeFileSync('public/index.html',page)
+for(const file of ['icon.svg','style.css','library.webp','binding.webp','reading.webp','privacy.txt'])copyFileSync(file,'public/'+file)

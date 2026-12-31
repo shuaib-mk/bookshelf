@@ -9,6 +9,7 @@ class DiscoveryTest {
  val b=JSONObject().with("title" to "On Emma","author" to "Other")
  val c=JSONObject().with("title" to "الأَيَّـام","author" to "طه حسين")
  val index=BookIndex(listOf(b,c,a))
+ assertEquals(listOf(b,c,a),index.find(" "))
  assertEquals(listOf(a,b),index.find("emma"))
  assertEquals(listOf(a),index.find("aus em"))
  assertEquals(listOf(a),index.find("٩٧٨١٢٣٤٥٦٧٨٩٠"))

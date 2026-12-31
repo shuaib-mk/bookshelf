@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#151515">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Readvyn — A shelf of your own</title>
+<meta name="description" content="A personal bookshelf and reader for Android. Arrange your books, turn the pages and track your reading. Get Readvyn Standard or Lite.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="./"><img src="icon.svg" width="56" height="56" alt="">Readvyn</a>
+<nav><a href="#editions">Editions</a><a href="#updates">Updates</a><a href="privacy.txt">Privacy</a></nav></header>
+<main>
+<section class="hero">
+<div class="intro">
+<small>Readvyn for Android</small>
+<h1>A shelf of<br><em>your own.</em></h1>
+<p>Set your favourites spine by spine. Let a pothos trail over the edge. Open a book and turn the page with your thumb.</p>
+<a class="button" href="releases/Readvyn-@standard.apk" download>Download for Android <span>↓</span></a>
+<div class="meta">Standard &nbsp;·&nbsp; @standard &nbsp;·&nbsp; @size MB &nbsp;·&nbsp; Android 8+</div>
+</div>
+<figure>
+<div class="stage"><div class="phone"><img id="screen" alt="Readvyn library with oak shelving, a hanging pothos and a globe" src="library.webp" width="1080" height="2340"></div></div>
+<figcaption aria-label="App previews">
+<button aria-pressed="true" data-view="library" data-alt="An oak bookcase with a hanging pothos and a globe">Shelf</button>
+<button aria-pressed="false" data-view="binding" data-alt="The three-dimensional binding of Moby-Dick">Binding</button>
+<button aria-pressed="false" data-view="reading" data-alt="An open page of Moby-Dick in the Readvyn reader">Page</button>
+</figcaption>
+</figure></section>
+<section id="editions"><small>01 &nbsp; / &nbsp; Downloads</small><h2>Choose your edition.</h2>
+<div class="pair"><article><h3>Standard</h3><p>The current Readvyn experience with 3D bindings, a living shelf, two-page reading and automatic update checks.</p>
+<a class="link" href="releases/Readvyn-@standard.apk" download>Download Standard ↓</a><div class="meta">@standard &nbsp;·&nbsp; @size MB &nbsp;·&nbsp; Android 8+</div></article>
+<article><h3>Lite</h3><p>The original q04ti Shelf Lite for lower-powered phones. It installs separately and keeps its own library.</p>
+<a class="link" href="releases/Readvyn-Lite-@lite.apk" download>Download Lite ↓</a><div class="meta">@lite &nbsp;·&nbsp; @liteSize MB &nbsp;·&nbsp; Android 10+</div></article></div></section>
+<section id="updates"><small>02 &nbsp; / &nbsp; Release notes</small><h2>What’s new in @standard</h2><p>@notes</p>
+<details><summary>How do I update without losing my library?</summary><p>Keep your existing installation. Download the same edition and open the APK. Android should offer Update. If it asks you to uninstall, stop and check the edition. Keep a backup before changing phones.</p></details>
+<details><summary>Where do updates come from?</summary><p>Starting with Standard 0.4.37, Readvyn checks this site first and can use public GitHub releases as a backup. Older Standard builds can use the download above. Android asks before installation.</p><a class="link" href="releases/SHA256SUMS.txt">Check file hashes</a></details></section>
+</main><footer>Readvyn &nbsp; / &nbsp; q04ti <a href="https://www.buymeacoffee.com/q04ti">Support the developer ↗</a></footer>
+<script>
+const screenImage=document.querySelector('#screen')
+for(const button of document.querySelectorAll('button'))button.onclick=()=>{
+ for(const item of document.querySelectorAll('button'))item.setAttribute('aria-pressed',item===button)
+ screenImage.alt=button.dataset.alt
+ screenImage.src=button.dataset.view+'.webp'
+}
+</script>
+</body></html>

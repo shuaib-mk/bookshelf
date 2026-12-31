@@ -250,7 +250,7 @@ fun Library.flip(b:JSONObject){
      if(value==null)styles.remove(target) else styles.put(target,value.json())
      lib.save(lib.data.with("shelfFinishes" to styles))
  }
- val ratio=(LocalConfiguration.current.screenWidthDp-36f).coerceAtLeast(180f)/213f
+ val ratio=(LocalConfiguration.current.screenWidthDp.coerceAtMost(shelfWidthLimit)-36f).coerceAtLeast(180f)/213f
  ShelfPanel(finish,Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)))
  Hint("Shelf collection")
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -281,6 +281,7 @@ fun Library.flip(b:JSONObject){
  Hint("Lighting · "+finish.light+"%")
  Slider(finish.light.toFloat(),{finish=finish.copy(light=it.roundToInt())},valueRange=0f..100f,onValueChangeFinished={save(finish)})
  Action(if(target.isBlank())"Reset appearance" else "Use default appearance"){
-     save(if(target.isBlank())ShelfFinish("",0,50) else null)
+     finish=if(target.isBlank())defaultShelfFinish else lib.data.shelfFinish("")
+     save(if(target.isBlank())finish else null)
  }
 }

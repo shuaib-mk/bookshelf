@@ -10,17 +10,17 @@ internal fun searchKey(s:String)=Normalizer.normalize(s,Normalizer.Form.NFKD).lo
  .map{if(it.isDigit())it.digitToInt().digitToChar() else it}.joinToString("")
  .replace(separators," ").trim()
 
-internal class BookIndex(books:List<JSONObject>){
+internal class BookIndex(private val books:List<JSONObject>){
  private class Entry(val book:JSONObject){
   val title=searchKey(book.str("title"))
   val author=searchKey(book.str("author"))
   val isbn=searchKey(book.str("isbn")).replace(" ","")
   val words=(title+" "+author+" "+searchKey(listOf("series","category","tags","publisher","year").joinToString(" "){book.str(it)})).split(" ")
  }
- private val items=books.map(::Entry)
+ private val items by lazy { books.map(::Entry) }
  fun find(query:String):List<JSONObject>{
   val q=searchKey(query)
-  if(q.isBlank())return if(query.isBlank())items.map{it.book} else emptyList()
+  if(q.isBlank())return if(query.isBlank())books else emptyList()
   val terms=q.split(" ").distinct()
   val compact=q.replace(" ","")
   return items.mapNotNull{e->

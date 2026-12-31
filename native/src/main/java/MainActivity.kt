@@ -271,7 +271,7 @@ private class CoverPosition {
  if(spine)handling.slide(weight,1f)
  }
  if(dropped&&duration>0){
- val stiffness=200f*(310f/duration).let{it*it}/weight.mass
+ val stiffness=200f*(310f/duration).let{it*it}/weight.mass.coerceAtMost(1.14f)
  val velocity=handling.releaseSpeed
  motion.updateBounds(0f,1f)
  try{motion.animateTo(target,spring(.88f,stiffness,.001f),initialVelocity=velocity)}
@@ -284,7 +284,11 @@ private class CoverPosition {
  }
  LaunchedEffect(lib.account){while(lib.account!=null){delay(60000);lib.sync()}}
  TimerEvents(lib){overlay=it}
- val index=remember(lib.books,shelf){BookIndex(lib.books.filter{it.belongs(shelf)})}
+ // Keep the source shelf fixed during pickup and reading. Progress still saves immediately.
+ val heldScene=remember(lib,active){if(active)lib.data to lib.books else null}
+ val shelfBooks=heldScene?.second?:lib.books
+ val shelfScene=heldScene?.first?:lib.data
+ val index=remember(shelfBooks,shelf){BookIndex(shelfBooks.filter{it.belongs(shelf)})}
  val matches=remember(index,query){index.find(query)}
  val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
  NavigationBack(lib,overlay!=""||active||editing||query.isNotEmpty()){
@@ -328,7 +332,7 @@ private class CoverPosition {
  val density=LocalDensity.current
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
  CompositionLocalProvider(tabClearance provides (bottom+barHeight)){
- Column(Modifier.align(Alignment.TopCenter).widthIn(max=1100.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
+ Column(Modifier.align(Alignment.TopCenter).widthIn(max=shelfWidthLimit.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))){
  ShelfTabs(lib,duration,glassDock,wall,shelfTouch.observe(Modifier.weight(1f).fillMaxWidth(),lamp)){tab->
  when(tab){
  1->Column(Modifier.padding(horizontal=18.dp).then(if(editing)Modifier else Modifier.libraryGestures({explore="Rooms"},{explore="Rewind"}))){
@@ -362,9 +366,9 @@ private class CoverPosition {
  }
  }
  }
- }else key(query,shelf,sort){Bookcase(lib,books,shelf,editing,sort!="Custom",openDecor=showDecor,consumeDecor={showDecor=false}){item,r,side->show(item,r,side)}}
+ }else key(query,shelf,sort){Bookcase(lib,books,shelf,editing,sort!="Custom",scene=shelfScene,openDecor=showDecor,consumeDecor={showDecor=false}){item,r,side->show(item,r,side)}}
  }
- 0->Dashboard(lib,{overlay=it},{shelf=it;query="";editing=false;lib.tab=1},{book,rect->
+ 0->Dashboard(lib,shelfBooks,shelfScene,{overlay=it},{shelf=it;query="";editing=false;lib.tab=1},{book,rect->
  if(book.readable()&&!rect.isEmpty){
  directRead=true;show(book,rect,false)
  }else{lib.selected=book.id();overlay="Read"}
@@ -535,10 +539,10 @@ internal class TabMotion(initial:Int){
  // Prepare the heavy, retained lists one at a time after navigation settles.
  // Never start the clock or GL renderer while their tab is transparent.
  var ready by remember{mutableStateOf(false)}
- if(keepWarm && (tab==2||tab==4||tab==0) && !visited[0] && !on && !ready &&
+ if(keepWarm && tab!=1 && !visited[0] && !on && !ready &&
     !lib.introduction && !lib.showGuide && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
   LaunchedEffect(lib.tab){
-   delay(when(tab){2->1550L;4->2950L;else->4500L})
+   delay(when(tab){0->550L;2->1250L;3->2050L;else->2850L})
    val queue=android.os.Looper.myQueue()
    suspendCancellableCoroutine<Unit>{continuation->
     val idle=android.os.MessageQueue.IdleHandler{
@@ -564,9 +568,8 @@ internal class TabMotion(initial:Int){
  // Composite one opaque incoming scene over the previous scene.
  // Fading both layers independently exposes the dark surface in between.
  alpha=if(base)1f else opacity.floatValue
- // Cache the departing display list for the slide only. Android still
- // redraws dirty children (including wildlife) and releases the layer at rest.
- compositingStrategy=if(base&&!on&&keepWarm)CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ // Reuse the departing shelf while its spines and shadows slide away.
+ compositingStrategy=if(base&&!on&&keepWarm&&tab<2)CompositingStrategy.Offscreen else CompositingStrategy.Auto
  translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
  }
  }

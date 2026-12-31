@@ -127,7 +127,7 @@ class UpdateActivity:ComponentActivity(){
    val requested=intent.getStringExtra("downloadVersion")
    intent.removeExtra("downloadVersion")
    if(play)return@LaunchedEffect
-   checking=true;release=null;file=null;message="Checking GitHub…"
+   checking=true;release=null;file=null;message="Checking for updates…"
    try{
     val apk=ReadvynUpdates.checkFeed(applicationContext,true)
     release=apk
@@ -164,7 +164,7 @@ class UpdateActivity:ComponentActivity(){
     Text("Automatic checks",Modifier.weight(1f))
     Switch(enabled,{enabled=it;prefs.edit().putBoolean("enabled",it).apply();ReadvynUpdates.schedule(applicationContext)})
    }
-   Hint("Checks GitHub about twice daily. No library data is sent. Downloads only start when you choose. Keep this screen open while downloading.")
+   Hint("Checks Readvyn for updates about twice daily, with GitHub as a fallback. No library data is sent. Downloads only start when you choose. Keep this screen open while downloading.")
    if(enabled)TextButton({
     if(!alerts&&Build.VERSION.SDK_INT>=33&&!prefs.getBoolean("asked",false)){
      prefs.edit().putBoolean("asked",true).apply()

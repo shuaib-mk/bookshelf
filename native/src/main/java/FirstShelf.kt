@@ -66,10 +66,15 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
   shown.complete(Unit)
  }
  scope.launch{
-  if(lib.tab in 0..1)getImage(R.drawable.walnut)
+  if(lib.tab in 0..1){
+   val name=if(lib.tab==0&&!lib.introduction)lib.data.str("chosen") else ""
+   val background=lib.data.shelfFinish(name).background
+   if(background.isEmpty())getImage(R.drawable.walnut)
+   else withContext(workers){loadShelfImage(art.context,background)}
+  }
   shown.await()
   snapshotFlow{ready}.first{it}
-  for(id in listOf(R.drawable.note_paper,R.drawable.note_clip,R.drawable.walnut)){
+  for(id in listOf(R.drawable.note_paper,R.drawable.note_clip)){
    if(id !in readyImages){yield();getImage(id)}
   }
  }
@@ -81,11 +86,15 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  val books=lib.books
  val screen=art.context.resources.configuration
  val rows=((screen.screenHeightDp-100)/213+1).coerceAtLeast(1)
- val width=screen.screenWidthDp.coerceAtMost(1100)-59f
+ val width=screen.screenWidthDp.coerceAtMost(shelfWidthLimit)-(if(home)59f else 57f)
  val preview=if(home)homeBooks(books,name,lib.layout(name).optJSONArray("hidden")?.strings()?.toSet().orEmpty()) else books
  val raw=lib.slots(name,preview)
- val slots=if(home)lib.data.homeShelf(name,raw,preview,width-22f) else raw
  val byId=books.associateBy{it.id()}
+ val slots=when{
+  home->lib.data.homeShelf(name,raw,preview,width-22f)
+  lib.layout(name).optInt("starterCount",-1)==raw.size->balanceStarter(raw,byId,width)
+  else->raw
+ }
  fun preload(b:JSONObject,side:String){
  warm.getOrPut(b to side){scope.async(workers){load(b,side)}}
  }

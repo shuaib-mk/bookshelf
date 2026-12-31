@@ -99,7 +99,7 @@ import kotlin.math.*
  }while(event.changes.any{it.pressed})
  if(!handling.held&&down.position.y<size.height*.66f&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
  val v=tracker.calculateVelocity()
- val mass=weight.mass
+ val mass=weight.mass.coerceAtMost(1.12f)
  val vx=((if(vol.rtl)-v.x else v.x)/density*.72f*weight.resistance).coerceIn(-920f,920f)
  val vy=(-v.y/density*.38f).coerceIn(-280f,280f)
  if(abs(vx)+abs(vy)>48f)momentum=scope.launch{

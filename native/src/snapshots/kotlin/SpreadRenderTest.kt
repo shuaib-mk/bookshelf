@@ -79,6 +79,22 @@ class SpreadRenderTest {
    File(dir,"binding${yaw.toInt()}.png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
   }
  }
+ @Test fun landscapeSpread(){
+  val font=Typeface.createFromFile(File("src/main/res/font/serif.ttf"))
+  val body=File("src/main/assets/books/120.txt").readText().take(48000)
+  val b=JSONObject().with("binding" to "Hardcover","id" to "sample","color" to "#55392a")
+  val dir=File("build/spreads").apply{mkdirs()}
+  val page=Pages(spreadWidth(1280,800),800,body,font,1.5f,17,1.15f,20,false)
+  page.refresh(b,"Recycled",70)
+  page.cache.resize(4)
+  val bitmap=Bitmap.createBitmap(1280,800,Bitmap.Config.ARGB_8888)
+  for((name,turn) in listOf("tablet" to 0f,"tablet-turn" to .5f)){
+   page.spread(Canvas(bitmap),20,1f,1,turn,0f,600f,b,Lamp(),viewport=1280)
+   check(Color.red(bitmap.getPixel(320,180))>80)
+   check(Color.red(bitmap.getPixel(920,650))>80)
+   File(dir,"$name.png").outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+  }
+ }
  @Test fun proof(){
   val font=Typeface.createFromFile(File("src/main/res/font/serif.ttf"))
   val body=File("src/main/assets/books/120.txt").readText().take(120000)

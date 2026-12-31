@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReleaseUpdateTest {
+ @Test fun websiteAndBackup(){
+ val data=JSONObject().put("package","app.q04ti.shelf.compose").put("version","0.4.38").put("bytes",500L).put("sha256","a".repeat(64))
+ val site=siteRelease(data.toString())
+ assertEquals("https://readvyn.vercel.app/releases/Readvyn-0.4.38.apk",site.url)
+ val backup=site.copy(website=false)
+ assertEquals(site,bestRelease("0.4.37",{site},{error("unexpected fallback")}))
+ assertEquals(backup,bestRelease("0.4.37",{siteRelease("<html>")},{backup}))
+ assertNull(bestRelease("0.4.38",{site},{throw PrivateFeed()}))
+ assertEquals(backup,bestRelease("0.4.37",{site.copy(version="0.4.36")},{backup}))
+ for((key,value) in listOf("package" to "app.q04ti.shelf.compose.lite","sha256" to "bad","bytes" to 0,"version" to "../bad")){
+  assertTrue(runCatching{siteRelease(JSONObject(data.toString()).put(key,value).toString())}.isFailure)
+ }
+ }
  @Test fun rebrandBridge(){
   val bridge=release("0.4.28").put("tag_name","readify-v0.4.28")
   val apk=releaseFor(JSONArray().put(bridge),"0.4.27")!!

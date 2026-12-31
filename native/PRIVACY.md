@@ -24,6 +24,6 @@ Use book details to delete a book, or Settings to export your library, clear cac
 
 For questions, contact q04ti through [Readvyn support](https://github.com/shuaib-mk/bookshelf/issues). Do not post private reading data or account credentials in public reports.
 
-### GitHub updates
+### App updates
 
-Sideloaded Readvyn periodically checks public releases on GitHub (shuaib-mk/bookshelf). GitHub receives standard network information including your IP address. No library data or credentials are sent. Disable automatic checks in Settings under App updates. Opening that screen checks manually. Downloads start only on request. Cached installers are cleared on startup after installation or after 24 hours. Android controls installation and notification permissions.
+Sideloaded Readvyn periodically checks readvyn.vercel.app and uses GitHub (shuaib-mk/bookshelf) when the site is unavailable or has no newer build. These hosts receive standard network information including your IP address. No library data or credentials are sent. Disable automatic checks in Settings under App updates. Opening that screen checks manually. Downloads start only on request. Cached installers are cleared on startup after installation or after 24 hours. Android controls installation and notification permissions.

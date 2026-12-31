@@ -19,7 +19,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlin.math.*
 
-private val shelves=android.util.LruCache<String,ImageBitmap>(3)
+private val shelves=android.util.LruCache<String,ImageBitmap>(5)
+private val decodeLock=Any()
+internal fun loadShelfImage(ctx:android.content.Context,data:String):ImageBitmap?=shelves.get(data)?:synchronized(decodeLock){
+ shelves.get(data)?:shelfTexture(ctx,data)?.also{it.prepareToDraw()}?.asImageBitmap()?.also{shelves.put(data,it)}
+}
 internal fun shelfTexture(context:android.content.Context,data:String):Bitmap?{
  if(!data.startsWith("preset:"))return photo(data)
  val i=(data.substringAfter(":").toIntOrNull()?:0)-1
@@ -41,9 +45,8 @@ internal fun shelfTexture(context:android.content.Context,data:String):Bitmap?{
  return key(data){produceState(shelves.get(data),data){
  if(value==null)launch?.visible(pending,true)
  try{
- if(value==null)value=withContext(Dispatchers.Default){synchronized(shelves){
- shelves.get(data)?:shelfTexture(ctx,data)?.also{it.prepareToDraw()}?.asImageBitmap()?.also{shelves.put(data,it)}
- }}
+ if(value==null)value=withContext(Dispatchers.Default){loadShelfImage(ctx,data)}
+    ?:launch?.getImage(R.drawable.walnut)
  }finally{launch?.visible(pending,false)}
  }.value}
 }

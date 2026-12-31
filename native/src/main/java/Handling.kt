@@ -19,8 +19,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.*
 
 internal data class BookWeight(val mass:Float,val soft:Boolean,val leather:Boolean){
- val time=sqrt(mass).coerceIn(.83f,1.26f)
- val resistance=1f/time
+ val time=(.9f+.16f*(sqrt(mass)-1f)).coerceIn(.83f,.96f)
+ val resistance=1f/sqrt(mass).coerceIn(.83f,1.26f)
 }
 internal fun JSONObject.weightProfile():BookWeight{
  val soft=str("binding")=="Paperback"

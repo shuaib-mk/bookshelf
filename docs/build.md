@@ -12,7 +12,7 @@ This builds a separate test app with its own library and runs the reader render 
 
 Run **Signed Android APK** in GitHub Actions on main, or run `./native/release.ps1` on the original Windows signing account. Keep the original signing key and password backed up outside Git. The encrypted password file is tied to that account.
 
-Use a tag like `readvyn-v0.4.36` and attach `Readvyn-0.4.36.apk` and `SHA256SUMS.txt`. The [Play Store build](../Play-Store/README.md) uses a separate bundle.
+Use a tag like `readvyn-v0.4.37` and attach `Readvyn-0.4.37.apk` and `SHA256SUMS.txt`. The [Play Store build](../Play-Store/README.md) uses a separate bundle.
 
 ## Older builds
 

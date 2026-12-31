@@ -35,9 +35,8 @@ fun demo():JSONObject{
  return JSONObject().with("books" to books,"logs" to JSONArray(),"notes" to JSONArray(),"daily" to 30,"goal" to 20)
 }
 class Library(app:Application):AndroidViewModel(app){
- // Check before opening SQLite so upgrades leave existing readers alone.
- var showGuide by mutableStateOf(!app.getDatabasePath("shelf.db").exists())
- var introduction by mutableStateOf(showGuide)
+ // A widget can create the database before the first launch.
+ private var newLibrary=false
  private val startup=app.getSharedPreferences("readify_startup",0)
  var everyOpening by mutableStateOf(startup.getBoolean("everyOpening",false))
   private set
@@ -69,7 +68,9 @@ class Library(app:Application):AndroidViewModel(app){
  }
  private val stateWriter=StateWriter()
  private val checkpoint=app.getSharedPreferences("last-page",0)
- private var loaded:JSONObject?=loadState(store,writer=stateWriter)
+ private var loaded:JSONObject?=loadState(store,writer=stateWriter){newLibrary=true}
+ var showGuide by mutableStateOf(newLibrary)
+ var introduction by mutableStateOf(newLibrary)
  var data by mutableStateOf(recoverProgress(loaded!!,checkpoint.getString("progress",null)))
  private set
  // Library writes replace arrays. Reuse their projections across settings and timer changes.
@@ -139,7 +140,7 @@ class Library(app:Application):AndroidViewModel(app){
  val catalogue=JSONArray(app.assets.open("archive.json").bufferedReader().use{it.readText()}).objects()
  if(catalogue.size==50){
  val merged=mergeClassics(data,catalogue)
- save(if(showGuide)starterLibrary(merged) else merged,true)
+ save(if(newLibrary)starterLibrary(merged) else merged,true)
  }
  }
  }

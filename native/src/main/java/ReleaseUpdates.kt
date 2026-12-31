@@ -15,6 +15,7 @@ import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
+private const val siteHost="readvyn.vercel.app"
 private const val repository="shuaib-mk/bookshelf"
 private const val updateChannel="readify-releases"
 private const val jobId=45609
@@ -22,8 +23,8 @@ private const val interval=12*60*60*1000L
 private val versionPattern=Regex("""[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}""")
 // Keep the original tag and a second APK filename for the first rebrand update.
 private fun releaseTag(version:String)=if(version=="0.4.28")"readify-v$version" else "readvyn-v$version"
-internal data class ReleaseApk(val version:String,val bytes:Long,val digest:String){
- val url get()="https://github.com/$repository/releases/download/${releaseTag(version)}/Readvyn-$version.apk"
+internal data class ReleaseApk(val version:String,val bytes:Long,val digest:String,val website:Boolean=false){
+ val url get()=if(website)"https://$siteHost/releases/Readvyn-$version.apk" else "https://github.com/$repository/releases/download/${releaseTag(version)}/Readvyn-$version.apk"
 }
 internal fun newerVersion(a:String,b:String):Boolean{
  if(!versionPattern.matches(a)||!versionPattern.matches(b))return false
@@ -52,18 +53,43 @@ internal fun releaseFor(list:JSONArray,current:String):ReleaseApk?{
  }
  return best
 }
+internal fun siteRelease(raw:String):ReleaseApk{
+ val manifest=org.json.JSONObject(raw)
+ val version=manifest.getString("version")
+ val hash=manifest.getString("sha256")
+ val size=manifest.getLong("bytes")
+ require(manifest.getString("package")=="app.q04ti.shelf.compose" && versionPattern.matches(version))
+ require(size in 1L..300_000_000L && hash.matches(Regex("[a-f0-9]{64}")))
+ return ReleaseApk(version,size,hash,true)
+}
+
+private fun readSite():ReleaseApk{
+ val c=connection("https://$siteHost/releases/standard.json")
+ return try{siteRelease(c.inputStream.use{it.readBytesBounded()}.toString(Charsets.UTF_8))}
+ finally{c.disconnect()}
+}
+
+internal fun bestRelease(current:String,site:()->ReleaseApk,github:()->ReleaseApk?):ReleaseApk?{
+ val published=try{site()}catch(e:CancellationException){throw e}catch(_:Exception){null}
+ if(published!=null&&newerVersion(published.version,current))return published
+ return try{github()}catch(e:CancellationException){throw e}catch(e:Exception){
+  if(published==null)throw e
+  null
+ }
+}
+
 internal class PrivateFeed:IOException()
 private fun connection(url:String,head:Boolean=false):HttpsURLConnection{
  var target=URL(url)
  repeat(5){
   val host=target.host
   require(target.protocol=="https" && target.userInfo==null && (target.port==-1||target.port==443) &&
-    (host=="api.github.com"||host=="github.com"||host.endsWith(".githubusercontent.com")))
+    (host==siteHost||host=="api.github.com"||host=="github.com"||host.endsWith(".githubusercontent.com")))
   val c=target.openConnection() as HttpsURLConnection
   try{
    if(head)c.requestMethod="HEAD"
    c.setRequestProperty("Accept-Encoding","identity")
-   c.connectTimeout=10000;c.readTimeout=20000;c.useCaches=false;c.instanceFollowRedirects=false
+   c.connectTimeout=if(host==siteHost)4500 else 10000;c.readTimeout=if(host==siteHost&&target.path.endsWith(".json"))4500 else 20000;c.useCaches=false;c.instanceFollowRedirects=false
    c.setRequestProperty("User-Agent","Readvyn-Android")
    when(val code=c.responseCode){
     200->return c
@@ -111,8 +137,8 @@ private fun java.io.InputStream.readBytesBounded():ByteArray{
 }
 
 internal fun Exception.updateMessage()=when(this){
- is java.net.UnknownHostException->"Couldn’t resolve GitHub. Check your network or private DNS."
- is java.net.SocketTimeoutException->"GitHub took too long to respond. Try again."
+ is java.net.UnknownHostException->"Couldn’t reach the update servers. Check your network or private DNS."
+ is java.net.SocketTimeoutException->"The update server took too long to respond. Try again."
  is javax.net.ssl.SSLException->"Secure connection failed. Check your device clock and network."
  is PrivateFeed->"The public release feed is unavailable. Try again later."
  is org.json.JSONException->"GitHub returned an unreadable release list."
@@ -170,7 +196,8 @@ internal object ReadvynUpdates{
    val now=System.currentTimeMillis()
    if(!manual && (!ctx.updatesAllowed()||now-prefs.getLong("checked",0L) in 0L until 6*3600000L))return@withLock null
    val installed=ctx.currentRelease()
-   val apk=try{
+   val apk=bestRelease(installed,::readSite){
+   try{
     val c=connection("https://api.github.com/repos/$repository/releases?per_page=30")
     try{releaseFor(JSONArray(c.inputStream.bufferedReader().use{it.readText()}),installed)}finally{c.disconnect()}
    }catch(e:CancellationException){throw e}
@@ -180,6 +207,7 @@ internal object ReadvynUpdates{
      primary.addSuppressed(second)
      throw primary
     }
+   }
    }
    ensureActive()
    prefs.edit().putLong("checked",now).putString("available",apk?.version).apply()
@@ -230,7 +258,10 @@ internal suspend fun fetchUpdate(ctx:Context,apk:ReleaseApk,progress:(Int)->Unit
  val temp=File.createTempFile("release",".part",folder)
  try{
   val hash=MessageDigest.getInstance("SHA-256")
-  val c=connection(apk.url)
+  val c=try{connection(apk.url)}catch(e:IOException){
+   if(!apk.website)throw e
+   connection(apk.copy(website=false).url)
+  }
   var count=0L
   var percent=-1
   try{

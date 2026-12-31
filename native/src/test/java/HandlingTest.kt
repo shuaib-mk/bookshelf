@@ -9,6 +9,7 @@ class HandlingTest {
  val heavy=JSONObject().put("total",1200).put("binding","Leather").put("height",210).weightProfile()
  assertTrue(heavy.mass>light.mass)
  assertTrue(heavy.time>light.time)
+ assertTrue(heavy.time<=1f && heavy.time-light.time<.12f)
  assertTrue(heavy.resistance<light.resistance)
  assertTrue(pullDistance(90f,360f,heavy)<pullDistance(90f,360f,light))
  assertTrue(pullDistance(9000f,360f,heavy)<1f)

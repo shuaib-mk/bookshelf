@@ -3,7 +3,8 @@ package app.q04ti.shelf.compose
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Keep the reading queue independent from the display order.
+internal const val shelfWidthLimit=760
+internal val defaultShelfFinish=ShelfFinish("",100,50,preset=1)
 internal fun starterLibrary(data:JSONObject):JSONObject{
  val order=listOf(11,16,113,236,55,45,120,74,76,521,215,829,2701,
  1342,158,105,161,141,121,514,1260,768,174,84,345,43,209,
@@ -28,7 +29,39 @@ internal fun starterLibrary(data:JSONObject):JSONObject{
  items.put(Slot(b.id(),listOf(b.id()),face=b.optInt("archiveId") in setOf(11,1342,1661,1400,2600)).json())
  }
  return data.with("books" to JSONArray(books),
- "layouts" to JSONObject().put("All books",JSONObject().put("items",items)),
+ "layouts" to JSONObject().put("All books",JSONObject().put("items",items).put("starterCount",items.length())),
  "homeDecor" to JSONArray(listOf("studio:fern","")),
- "shelfFinishes" to JSONObject().put("",ShelfFinish("oak",100,50,preset=1).json()))
+ "shelfFinishes" to JSONObject().put("",defaultShelfFinish.json()))
+}
+
+// Choose breaks for the entire starter shelf so the last row isn't left with a lone book.
+internal fun balanceStarter(items:List<Slot>,books:Map<String,JSONObject>,edge:Float):List<Slot>{
+ if(items.size !in 2..80 || items.any{it.rowStart||it.isStop||it.atRight||it.placement>=0f})return items
+ val widths=items.map{it.widthOf(books[it.ids.firstOrNull()])}
+ val cost=FloatArray(items.size+1)
+ val next=IntArray(items.size)
+ for(i in items.indices.reversed()){
+  cost[i]=Float.POSITIVE_INFINITY
+  var end=22f
+  var covers=0
+  var decor=0
+  for(j in i..items.lastIndex){
+   end+=widths[j]
+   if(end>edge && j>i)break
+   if(items[j].face)covers++
+   if(items[j].decor.isNotBlank())decor++
+   val gap=(edge-end)/edge.coerceAtLeast(1f)
+   val score=cost[j+1]+1f+gap*gap*12f+
+    (if(decor>1).45f else 0f)+(if(covers>1).25f else 0f)+(if(i==j)4f else 0f)
+   if(score<cost[i]){cost[i]=score;next[i]=j+1}
+   end+=if(items[j].ids.isEmpty())5f else .8f
+  }
+ }
+ val result=items.toMutableList()
+ var i=next[0]
+ while(i in 1 until items.size){
+  result[i]=items[i].copy(rowStart=true)
+  i=next[i]
+ }
+ return result
 }

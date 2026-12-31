@@ -59,7 +59,7 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
 }
 fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layout(name).optJSONArray("hidden")?.strings()?:emptyList()){
  val layouts=data.optJSONObject("layouts")?:JSONObject()
- val details=layout(name).with("items" to JSONArray(items.map{it.json()}),"hidden" to JSONArray(hidden))
+ val details=layout(name).with("items" to JSONArray(items.map{it.json()}),"hidden" to JSONArray(hidden)).apply{remove("starterCount")}
  save(data.with("layouts" to layouts.with(name.ifBlank{"All books"} to details)))
 }
 class Decor(val art:BookArt){
@@ -340,7 +340,10 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val max=maxWidth.value-21
  val items=if(expand)remember(name,arrangement,books,max,scene.optJSONArray("homeDecor"),scene.optJSONObject("homePositions"),scene.optJSONObject("homeStops"),scene.optJSONObject("homeOffsets"),scene.optJSONObject("homeBookOrder")){
   scene.homeShelf(name,arrangement,books,max-22f)
- }else if(resizing)remember(arrangement,selected,scaleSize,max){sized(arrangement,max)} else arrangement
+ }else if(resizing)remember(arrangement,selected,scaleSize,max){sized(arrangement,max)}
+ else if(!sorted&&!homeEditor&&!historical&&name.isBlank()&&lib.layout(name).optInt("starterCount",-1)==arrangement.size)
+  remember(arrangement,byId,max){balanceStarter(arrangement,byId,max)}
+ else arrangement
  var grabbed by remember{mutableStateOf("")}
  var drag by remember{mutableStateOf(Offset.Zero)}
  var base by remember{mutableStateOf(mapOf<String,Place>())}
@@ -364,7 +367,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  var start by remember{mutableStateOf(Offset.Zero)}
  var pileTarget by remember{mutableStateOf("")}
  var original by remember{mutableStateOf(listOf<Slot>())}
- val (places,row)=remember(items,byId,max){
+ val (places,row)=remember(items,byId,max,expand,homeEditor,sorted){
  shelfLayout(items,byId,max,expand,homeEditor,sorted)
  }
  val reveal=androidx.compose.animation.core.animateFloatAsState(
@@ -430,7 +433,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val order=reorderAt(original,base,grabbed,x,floor,max)
  arrangement=fitEdit(order,base,grabbed,floor,byId,max,homeEditor)
  }
- LaunchedEffect(grabbed){while(grabbed.isNotEmpty()){
+ LaunchedEffect(grabbed,height,max,unit){while(grabbed.isNotEmpty()){
  val margin=42f*unit
  val speed=((cursor.y-(height-margin)).coerceAtLeast(0f)-(margin-cursor.y).coerceAtLeast(0f))/margin
  if(speed!=0f&&scroller.scrollBy(speed.coerceIn(-1f,1f)*9f*unit)!=0f)move()
@@ -445,7 +448,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  if(editing&&!resizing)awaitEachGesture{
  downPoint=awaitFirstDown(false,androidx.compose.ui.input.pointer.PointerEventPass.Initial).position
  }
- }.pointerInput(editing,resizing,name,lib.data,books.map{it.id()}){
+ }.pointerInput(editing,resizing,name,lib.data,books,max,height,unit){
  val velocity=androidx.compose.ui.input.pointer.util.VelocityTracker()
  if(editing&&!resizing)detectDragGestures(onDragStart={point->
  velocity.resetTracking()
@@ -477,9 +480,9 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
    start..(start+kotlin.math.ceil(height/(213f*unit)).toInt())
   }
  }
- val window=remember(viewport,row){derivedStateOf{
+ val window=remember(viewport,row,max){derivedStateOf{
   val range=viewport.value
-  if(row<6)0..row else (range.first-1).coerceIn(0,row)..(range.last+1).coerceAtMost(row)
+  if(row<6&&max<600f)0..row else (range.first-1).coerceIn(0,row)..(range.last+1).coerceAtMost(row)
  }}
  val visible by window
  // Editing and rewind need a shared coordinate space across rows.
@@ -511,11 +514,11 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  // Limit recomposition to the visible rows and their neighbors.
  val groups=if(!layered)0..0 else if(row<32)0..row else visible
  for(group in groups)key(group){
- ShelfRowWindow(group,window,layered,!art.constrained&&row<12&&items.size<=90){
+ ShelfRowWindow(group,window,layered,!art.constrained&&row<12&&items.size<=90&&max<600f){
  val baseY=group*213f
  val rowModifier=if(layered)Modifier.offset(y=baseY.dp).fillMaxWidth().height(213.dp)
  .graphicsLayer{
- compositingStrategy=CompositingStrategy.Offscreen
+ compositingStrategy=if(max>=600f)CompositingStrategy.Auto else CompositingStrategy.Offscreen
  }
  else Modifier.matchParentSize()
  val growing=group==building&&layered
@@ -857,6 +860,7 @@ internal data class ShelfFinish(val wood:String,val color:Int,val light:Int,val 
 internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  val all=optJSONObject("shelfFinishes")
  val selected=all?.optJSONObject(name)?:all?.optJSONObject("")
+ if(selected==null && str("wood").isBlank())return defaultShelfFinish
  return ShelfFinish(selected?.optString("wood")?:str("wood"),
      selected?.optInt("color",0)?.coerceIn(0,100)?:0,
      selected?.optInt("light",50)?.coerceIn(0,100)?:50,selected?.str("image").orEmpty(),selected?.optInt("preset")?:0)
@@ -867,13 +871,9 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
  val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Box(modifier){
- val bitmap=rememberShelfImage(finish.background)
+ val bitmap=if(finish.background.isEmpty())shelfAsset(R.drawable.walnut) else rememberShelfImage(finish.background)
  if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
- else {
- val wood=shelfAsset(R.drawable.walnut)
- if(wood==null)Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
- else Image(wood,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
- }
+ else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
  Spacer(Modifier.matchParentSize().drawWithCache{
  val h=size.height
  val vertical=Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)

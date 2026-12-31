@@ -34,8 +34,8 @@ internal fun JSONObject.readAtmosphere(dark:Boolean,hour:Int=java.time.LocalTime
  return with("moon" to ((optDouble("moon",0.0)*n+night)/(n+1)),"lightCount" to (n+1),"lightSample" to System.currentTimeMillis())
 }
 
-internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:Float,angle:Float,anchor:Float,book:JSONObject,lamp:Lamp,inertia:Float=0f){
- val scale=1f-.56f*t
+internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:Float,angle:Float,anchor:Float,book:JSONObject,lamp:Lamp,inertia:Float=0f,viewport:Int=w){
+ val scale=1f-(1f-spreadFit(viewport,w))*t
  val step=dir*flow
  val target=(i+2*step).coerceIn(0,lines.lastIndex)
  val turning=turn>0f&&target!=i
@@ -46,7 +46,7 @@ internal fun Pages.spread(c:android.graphics.Canvas,i:Int,t:Float,dir:Int,turn:F
  val current=if(turning&&step>0)target else i
  c.drawColor(android.graphics.Color.argb((255*t).toInt(),21,21,21))
  c.save()
- c.translate(w*.5f*t+(if(flow<0)w*(1-t) else 0f),(1-scale)*h*.5f)
+ c.translate(viewport*.5f*t+(if(flow<0)w*(1-t) else 0f),(1-scale)*h*.5f)
  c.scale(scale,scale)
  binding.frame(c,book,paper,t,fraction,night,lamp)
  binding.leaf(c,if(previous>=0)at(previous) else null,-flow,t,light,paper,if(previous<0)grain(0) else null)

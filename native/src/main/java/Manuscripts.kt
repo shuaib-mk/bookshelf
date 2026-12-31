@@ -58,10 +58,10 @@ internal class StateWriter{
  }
 }
 
-internal fun loadState(store:SQLiteDatabase,includeText:Boolean=true,writer:StateWriter?=null):JSONObject{
+internal fun loadState(store:SQLiteDatabase,includeText:Boolean=true,writer:StateWriter?=null,onEmpty:()->Unit={}):JSONObject{
  store.beginTransactionNonExclusive()
  try{
-  val data=loadCatalog(store)
+  val data=loadCatalog(store,onEmpty)
   val compressed=linkedMapOf<String,String>()
  val ids=data.remove("_storedTexts") as? JSONArray
   if(includeText&&ids!=null){

@@ -3,9 +3,12 @@ package app.q04ti.shelf.compose
 import android.graphics.*
 import kotlin.math.*
 
+internal fun spreadWidth(w:Int,h:Int)=min(w,(h*.75f).roundToInt().coerceAtLeast(1))
+internal fun spreadFit(viewWidth:Int,pageWidth:Int)=min(.76f,.44f*viewWidth/pageWidth)
+
 internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0f){
  fun localY(screen:Float,h:Float)=(screen-y-h*.5f)/scale+h*.5f
- fun transform(w:Float,h:Float,fx:Float,fy:Float,dx:Float,dy:Float,factor:Float):SpreadCamera{
+ fun transform(w:Float,h:Float,fx:Float,fy:Float,dx:Float,dy:Float,factor:Float,fit:Float=.44f):SpreadCamera{
   if(!factor.isFinite()||factor<=0f)return this
   val next=(scale*factor).coerceIn(1f,4f)
   if(next==1f)return SpreadCamera()
@@ -14,7 +17,7 @@ internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0
    val limit=size*min((next-1)*.5f,half*next-.12f)
    return (center+delta+(pos-center)*next/scale).coerceIn(-limit,limit)
   }
-  return SpreadCamera(next,shift(x,fx,dx,w,.44f),shift(y,fy,dy,h,.22f))
+  return SpreadCamera(next,shift(x,fx,dx,w,.44f),shift(y,fy,dy,h,fit*.5f))
  }
 }
 
@@ -39,8 +42,8 @@ internal class LeafInertia {
  }
 }
 
-internal fun spreadGrip(screenY:Float,height:Float)=
- ((screenY-height*.28f)/.44f).coerceIn(0f,height)
+internal fun spreadGrip(screenY:Float,height:Float,fit:Float=.44f)=
+ ((screenY-height*((1f-fit)*.5f))/fit).coerceIn(0f,height)
 
 // Height from the fixed hinge (u = 0) to the outer edge (u = 1).
 internal fun arch(u:Float):Float {

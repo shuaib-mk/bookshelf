@@ -51,11 +51,11 @@ val panelColor=Color(0xff1e1e1e)
  Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(Color.LightGray,RoundedCornerShape(4.dp)))
  }
 }
-@Composable fun Dashboard(lib:Library,route:(String)->Unit,viewAll:(String)->Unit,read:(JSONObject,Rect)->Unit,open:(JSONObject,Rect,Boolean)->Unit){
+@Composable fun Dashboard(lib:Library,shelfBooks:List<JSONObject>,shelfScene:JSONObject,route:(String)->Unit,viewAll:(String)->Unit,read:(JSONObject,Rect)->Unit,open:(JSONObject,Rect,Boolean)->Unit){
  val today=LocalDate.now()
  val chosen=lib.data.str("chosen")
  val hidden=lib.layout(chosen).optJSONArray("hidden")
- val preview=remember(lib.books,chosen,hidden){homeBooks(lib.books,chosen,hidden?.strings()?.toSet().orEmpty())}
+ val preview=remember(shelfBooks,chosen,hidden){homeBooks(shelfBooks,chosen,hidden?.strings()?.toSet().orEmpty())}
  val current=lib.books.firstOrNull{it.str("status")==states[1]}?:lib.book
  Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
@@ -69,7 +69,7 @@ val panelColor=Color(0xff1e1e1e)
  PanelCard{
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
  var coverBounds by remember(b.id()){mutableStateOf(Rect.Zero)}
- Pic(b,false,Modifier.fillMaxWidth(.325f).aspectRatio(2f/3).onGloballyPositioned{coverBounds=it.boundsInRoot()}){open(b,it,false)}
+ Pic(b,false,Modifier.widthIn(max=400.dp).fillMaxWidth(.325f).aspectRatio(2f/3).onGloballyPositioned{coverBounds=it.boundsInRoot()}){open(b,it,false)}
  Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(9.dp)){
  Text(b.str("status"),fontSize=12.sp,color=muted)
  Title(b.str("title"),21)
@@ -122,7 +122,7 @@ val panelColor=Color(0xff1e1e1e)
  if(decorating)HomeDecor(lib,chosen,preview){decorating=false}
  }
  if(preview.isEmpty()&&chosen.isBlank())Hint("Mark a book Currently reading or Want to read to see it here.")
- else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,open=open)
+ else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,scene=shelfScene,open=open)
  }
  if(lib.data.optBoolean("showJournal",true))lib.notes.getOrNull((today.toEpochDay()%max(1,lib.notes.size)).toInt())?.let{Title("From your journal",20);Text(it.str("text"))}
  }
@@ -260,7 +260,8 @@ internal fun JSONObject.editHome(name:String,sequence:List<Slot>,booksMoved:Bool
 @Composable private fun HomeDecor(lib:Library,name:String,books:List<JSONObject>,close:()->Unit){
  androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
  Surface(Modifier.fillMaxSize(),color=bg){
- Column(Modifier.safeDrawingPadding().padding(horizontal=19.dp)){
+ Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter){
+ Column(Modifier.widthIn(max=shelfWidthLimit.dp).fillMaxWidth().safeDrawingPadding().padding(horizontal=19.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
  Title("Home shelf",24,Modifier.weight(1f))
  TextButton(close){Text("Done")}
@@ -269,6 +270,7 @@ internal fun JSONObject.editHome(name:String,sequence:List<Slot>,booksMoved:Bool
  Spacer(Modifier.height(10.dp))
  CompositionLocalProvider(tabClearance provides 0.dp){
  Bookcase(lib,books,name,true,homeEditor=true){_,_,_->}
+ }
  }
  }
  }

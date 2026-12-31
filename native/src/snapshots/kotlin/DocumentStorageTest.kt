@@ -11,6 +11,17 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[34])
 class DocumentStorageTest{
+ @Test fun widgetBeforeFirstLaunch(){
+  android.database.sqlite.SQLiteDatabase.create(null).use{db->
+   loadState(db,includeText=false)
+   var fresh=false
+   val data=loadState(db){fresh=true}
+   check(fresh)
+   writeState(db,data)
+   loadState(db){error("Saved library mistaken for a new install")}
+  }
+ }
+
  @Test fun linkedPublication(){
  val ctx=RuntimeEnvironment.getApplication()
  val file=File(ctx.cacheDir,"reader.epub")

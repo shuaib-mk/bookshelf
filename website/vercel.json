@@ -1,0 +1,8 @@
+{
+ "buildCommand":"node build.mjs",
+ "outputDirectory":"public",
+ "headers":[
+  {"source":"/releases/:file*.json","headers":[{"key":"Cache-Control","value":"no-store"}]},
+  {"source":"/releases/:file*.apk","headers":[{"key":"Content-Type","value":"application/vnd.android.package-archive"},{"key":"Content-Disposition","value":"attachment"}]}
+ ]
+}

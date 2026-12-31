@@ -190,7 +190,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val night=settings.optBoolean("nightPaper")
  val load=ReaderLoad(b.id(),custom,id,listOf(w,h,point,gap,pad,night,topInset,bottomInset,sideInset),scope.async(Dispatchers.Default){
  try{
- if(pickup!=null)snapshotFlow{pickup.value>=.25f}.first{it}
+ if(pickup!=null)snapshotFlow{pickup.value>=.62f}.first{it}
  val began=android.os.SystemClock.elapsedRealtime()
  val body=custom.ifBlank{art.context.assets.open("books/$id.txt").bufferedReader().use{bookParagraphs(it.readText())}}
  ensureActive()
@@ -356,7 +356,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  if(text.isEmpty())return@BoxWithConstraints
  val canSwap=remember{mutableStateOf(false)}
  val currentBook=rememberUpdatedState(b)
- val pages by produceState<Pages?>(null,w,h,text,streaming,size,spacing,margins,dark,topInset,bottomInset,sideInset){
+ var wide by remember(b.id()){mutableStateOf(false)}
+ val pageWidth=if(wide)spreadWidth(w,h) else w
+ val pages by produceState<Pages?>(null,pageWidth,h,text,streaming,size,spacing,margins,dark,topInset,bottomInset,sideInset){
  val requestedSize=size
  if(tools)delay(160)
  if(!ready&&warm?.config==listOf(w,h,size,spacing,margins,dark,topInset,bottomInset,sideInset)){
@@ -371,11 +373,11 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val initialStock=stock;val initialStrength=strength
  val warmOpening=value==null && !ready && ms>0
  val complete=withContext(Dispatchers.Default){
- val result=Pages(w,h,text,art.font,density,requestedSize,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),streaming,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
+ val result=Pages(pageWidth,h,text,art.font,density,requestedSize,spacing,margins,dark,if(customText.isEmpty())editionStart(text,b.optInt("archiveStart"),archived) else b.optInt("proseStart"),b.id().hashCode(),streaming,topInset,bottomInset,sideInset,readingFlow(text,b.str("language")))
  ensureActive()
  result.refresh(b,initialStock,initialStrength)
  val start=result.resumeIndex(b)
- for(page in (if(warmOpening)max(0,start-2) else start)..start){
+ for(page in (if(warmOpening)max(0,start-2) else if(wide)max(0,start-1) else start)..start){
  ensureActive()
  result.at(page).prepareToDraw()
  }
@@ -400,23 +402,36 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  remember(layout,stock,strength,b.optJSONArray("marks"),b.optJSONArray("folds"),wearOf(b)){
  layout.refresh(b,stock,strength)
  }
- var wide by remember(b.id()){mutableStateOf(false)}
+ val fit=spreadFit(w,layout.w)
+ val span=2f*layout.w*fit
+ // The opening preview can outlive its pagination through the deferred load.
+ DisposableEffect(layout){onDispose{layout.cache.evictAll()}}
  LaunchedEffect(wide,dark,barsLight,sheetVisible){
  ctrl.isAppearanceLightStatusBars=!wide&&!dark&&barsLight
  ctrl.isAppearanceLightNavigationBars=!wide&&!dark&&barsLight&&!sheetVisible
  }
  // A turn exposes four faces.
  DisposableEffect(layout,wide){
- if(wide)layout.cache.resize(4)
- onDispose{if(wide)layout.cache.resize(3)}
+ val capacity=if(layout.w.toLong()*layout.h*24L<=Runtime.getRuntime().maxMemory()/5)6 else 4
+ if(wide)layout.cache.resize(capacity)
+ onDispose{layout.cache.resize(3)}
  }
  var progress by remember(layout){mutableFloatStateOf(0f)}
+ val lastTurn=remember(layout){mutableIntStateOf(1)}
  LaunchedEffect(layout,i,opened,wide,stock,strength,b.optJSONArray("marks"),b.optJSONArray("folds")){
  if(opened){
- kotlinx.coroutines.delay(120)
+ withFrameNanos { }
  if(progress==0f)withContext(Dispatchers.Default){
- for(n in if(wide)listOf(i,i-1,i+1,i+2) else listOf(i,i+1,i-1)){
+ val targets=when{
+ !wide->intArrayOf(i,i+1,i-1)
+ lastTurn.intValue<0->intArrayOf(i,i-1,i-2,i-3)
+ else->intArrayOf(i,i-1,i+1,i+2)
+ }
+ val ahead=if(wide&&layout.cache.maxSize()>=6)
+ targets+(if(lastTurn.intValue<0)intArrayOf(i+1,i+2) else intArrayOf(i-2,i-3)) else targets
+ for(n in ahead){
  ensureActive()
+ if(progress!=0f)break
  if(n in layout.lines.indices)layout.at(n).prepareToDraw()
  }
  }
@@ -489,7 +504,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val spreadTurn=wide
  val remaining=if(commit)1f-start else start
  val along=if(commit)speed else -speed
- val velocity=along*density/(.88f*w)
+ val velocity=along*density/(if(spreadTurn)span else .88f*w)
  val duration=if(spreadTurn){
  val base=if(commit)470f else 305f
  (base*(.47f+.53f*sqrt(remaining))/(stockRate*(1f+.14f*velocity.coerceIn(0f,2f)))).roundToInt().coerceIn(155,535)
@@ -501,6 +516,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  angle=tilt*(1-u)
  }
  if(commit && !leaving && layout===liveLayout){
+ lastTurn.intValue=step
  jump(if(wide)(i+2*step).coerceIn(0,layout.lines.lastIndex) else i+step,true)
  }
  progress=0f;busy=false
@@ -509,7 +525,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
 
  val down=remember(layout){android.graphics.PointF()}
  var trailing by remember(layout){mutableFloatStateOf(0f)}
- val movingLeaf=wide&&progress>0f&&progress<1f
+ val movingLeaf by remember(layout){derivedStateOf{wide&&progress>0f&&progress<1f}}
  LaunchedEffect(layout,movingLeaf){
  if(!movingLeaf){trailing=0f;return@LaunchedEffect}
  val spring=LeafInertia()
@@ -526,11 +542,11 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  }
  }
- var camera by remember(b.id()){mutableStateOf(SpreadCamera())}
+ var camera by remember(b.id(),w,h){mutableStateOf(SpreadCamera())}
  fun exitSpread(){if(!busy){wide=false}}
 
  val spreadLamp=rememberLamp(wide&&lib.data.optBoolean("dynamicLight",false))
- val overview=animateFloatAsState(if(wide)1f else 0f,spring(1f,180f),label="Open spread")
+ val overview=animateFloatAsState(if(wide||layout.w<w)1f else 0f,spring(1f,180f),label="Open spread")
  androidx.activity.compose.BackHandler(wide){exitSpread()}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
  if(!tools&&!writing)awaitEachGesture{
@@ -567,7 +583,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val focus=event.calculateCentroid(useCurrent=false)
  if(focus!=androidx.compose.ui.geometry.Offset.Unspecified){
  val pan=event.calculatePan()
- camera=camera.transform(w.toFloat(),h.toFloat(),focus.x,focus.y,pan.x,pan.y,event.calculateZoom())
+ camera=camera.transform(w.toFloat(),h.toFloat(),focus.x,focus.y,pan.x,pan.y,event.calculateZoom(),fit)
  }
  }else{
  ratio*=event.calculateZoom()
@@ -580,7 +596,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }.pointerInput(layout){
  detectTapGestures{p->if(!busy&&edge==null){
  if(wide&&p.x in w*.32f..w*.68f)return@detectTapGestures else if(tools)dismissSettings() else if(p.x in w*.32f..w*.68f)tools=true
- else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(camera.localY(p.y,h.toFloat()),h.toFloat()) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
+ else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(camera.localY(p.y,h.toFloat()),h.toFloat(),fit) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
  }}
  }.pointerInput(layout){
  var startX=0f
@@ -595,7 +611,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  velocity.resetTracking()
  dir=if(p.x>w/2)1 else -1
  startX=if(wide)down.x else p.x;startY=if(wide)down.y else p.y
- anchor=if(wide)spreadGrip(camera.localY(startY,h.toFloat()),h.toFloat()) else if(p.y<h/2)0f else h.toFloat()
+ anchor=if(wide)spreadGrip(camera.localY(startY,h.toFloat()),h.toFloat(),fit) else if(p.y<h/2)0f else h.toFloat()
  angle=0f
  }
  },onDragEnd={
@@ -614,9 +630,8 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }
  val dx=max(0f,(startX-change.position.x)*dir-2*density)
  if(wide){
- // A full drag crosses both leaves, each drawn at 44 percent scale.
- progress=(dx/(.88f*w)).coerceIn(0f,.995f)
- angle=((change.position.y-startY)/(.44f*h*camera.scale)).coerceIn(-.42f,.42f)
+ progress=(dx/span).coerceIn(0f,.995f)
+ angle=((change.position.y-startY)/(fit*h*camera.scale)).coerceIn(-.42f,.42f)
  change.consume()
  return@detectDragGestures
  }
@@ -640,7 +655,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  canvas.save()
  canvas.translate(view.x*blend,view.y*blend)
  canvas.scale(zoom,zoom,w*.5f,h*.5f)
- layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value,trailing)
+ layout.spread(canvas,i,overview.value.coerceIn(0f,1f),dir,progress,angle,anchor,b,spreadLamp.value,trailing,w)
  canvas.restore()
  }
  else layout.paint(canvas,i,dir,progress,angle,anchor)
