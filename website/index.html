@@ -12,7 +12,7 @@
 <body>
 <header><a class="brand" href="./"><img src="icon.svg" width="56" height="56" alt="">Readvyn</a>
 <button class="menu" aria-controls="sections" aria-expanded="false">Menu <span aria-hidden="true">☰</span></button>
-<nav id="sections"><a href="#editions">Editions</a><a href="#updates">Updates</a><a href="#extras">Extras</a><a href="privacy.txt">Privacy</a></nav></header>
+<nav id="sections"><a href="#downloads">Downloads</a><a href="#extras">Shelf extras</a><a href="#updates">Updates</a><a href="privacy.txt">Privacy</a></nav></header>
 <main>
 <section class="hero">
 <div class="intro">
@@ -30,17 +30,23 @@
 <button aria-pressed="false" data-view="reading" data-alt="An open page of Moby-Dick in the Readvyn reader">Page</button>
 </figcaption>
 </figure></section>
-<section id="editions"><small>01 &nbsp; / &nbsp; Downloads</small><h2>Choose your edition.</h2>
+<section id="downloads">
+<small>Readvyn &nbsp; / &nbsp; Android</small>
+<h2>Downloads</h2>
+<nav class="switcher" aria-label="Downloads">
+<a href="#editions">App</a><a href="#extras">Shelf extras</a><a href="#updates">Updates</a>
+</nav>
+<section id="editions" class="pane"><h3 class="visually-hidden">Editions</h3>
 <div class="pair"><article><h3>Standard</h3><p>Recommended for most phones. Includes 3D books, a living shelf, two-page reading, optional extras and automatic update checks.</p>
 <a class="link" href="releases/Readvyn-@standard.apk" download>Download Standard ↓</a><div class="meta">@standard &nbsp;·&nbsp; @size MB &nbsp;·&nbsp; Android 8+</div></article>
 <article><h3>Lite</h3><p>Same features and books, smaller cover images and lower memory limits. Installs separately with its own library. Choose this for older phones or limited storage.</p>
 <a class="link" href="releases/Readvyn-Lite-@lite.apk" download>Download Lite ↓</a><div class="meta">@lite &nbsp;·&nbsp; @liteSize MB &nbsp;·&nbsp; Android 8+</div></article></div></section>
-<section id="updates"><small>02 &nbsp; / &nbsp; Release notes</small><h2>What’s new in @standard</h2><p>@notes</p>
+<section id="updates" class="pane"><h3>What’s new in @standard</h3><p>@notes</p>
 <details><summary>How do I update without losing my library?</summary><p>Keep your existing installation. Download the same edition and open the APK. Android should offer Update. If it asks you to uninstall, stop and check the edition. Keep a backup before changing phones.</p></details>
 <details><summary>Where do updates come from?</summary><p>Starting with Standard 0.4.37, Readvyn checks this site first and can use public GitHub releases as a backup. Older Standard builds can use the download above. Android asks before installation.</p><a class="link" href="releases/SHA256SUMS.txt">Check file hashes</a></details></section>
-<section id="extras"><small>03 &nbsp; / &nbsp; Shelf extras</small><h2>Make it yours.</h2>
-<p>In either edition, open Studio and choose More decor, or find More shelves in Shelf appearance. Download only the pieces you want.</p>
-<div id="collection"></div></section>
+<section id="extras" class="pane"><h3>Shelf extras</h3>
+<p>In Settings, open Updates, extras &amp; website and choose Shelf extras. Download an item there, then place it in Studio or apply it in Shelf appearance.</p>
+<div id="collection"></div></section></section>
 </main><footer>Readvyn &nbsp; / &nbsp; q04ti <a href="https://www.buymeacoffee.com/q04ti">Support the developer ↗</a></footer>
 <script>
 fetch("extras/catalog.json").then(r=>r.json()).then(items=>{
@@ -52,10 +58,31 @@ fetch("extras/catalog.json").then(r=>r.json()).then(items=>{
   img.loading="lazy"
   img.alt=""
   img.src="extras/"+item.id+"-preview.webp"
-  a.append(img,document.createTextNode(item.name+" ↓"))
+  const label=document.createElement("strong"),kind=document.createElement("span")
+  label.textContent=item.name+" ↓"
+  kind.textContent=item.type==="decor"?"Decor":"Shelf finish"
+  a.append(img,label,kind)
   document.querySelector("#collection").append(a)
  }
 }).catch(()=>document.querySelector("#collection").textContent="Downloads are temporarily unavailable.")
+const links=[...document.querySelectorAll('.switcher a')]
+const hub=document.querySelector('#downloads')
+function choosePane(scroll){
+ const selected=links.find(link=>link.hash===location.hash)||links[0]
+ for(const link of links){
+  const current=link===selected
+  document.querySelector(link.hash).hidden=!current
+  if(current)link.setAttribute('aria-current','location')
+  else link.removeAttribute('aria-current')
+ }
+ if(scroll)hub.scrollIntoView()
+}
+const inHub=()=>location.hash==='#downloads'||links.some(link=>link.hash===location.hash)
+choosePane(inHub())
+window.addEventListener('hashchange',()=>choosePane(inHub()))
+document.querySelectorAll('a[href^="#"]').forEach(link=>link.addEventListener('click',event=>{
+ if(link.hash===location.hash&&inHub()){event.preventDefault();choosePane(true)}
+}))
 const menu=document.querySelector('.menu')
 function setMenu(open){menu.setAttribute('aria-expanded',String(open))}
 menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true')

@@ -60,9 +60,10 @@ private fun ByteArray.picture(max:Int):Boolean{
  return bounds.outMimeType=="image/webp" && bounds.outWidth in 1..max && bounds.outHeight in 1..max
 }
 
-@Composable internal fun ExtrasButton(type:String,use:(String)->Unit){
+@Composable internal fun ExtrasButton(type:String,use:((String)->Unit)?=null){
  var show by remember{mutableStateOf(false)}
- TextButton({show=true}){Text(if(type=="decor")"More decor" else "More shelves")}
+ val manage=type=="all"
+ TextButton({show=true}){Text(if(manage)"Shelf extras" else if(type=="decor")"More decor" else "More shelves")}
  if(!show)return
  val dir=File(LocalContext.current.filesDir,"shelf-extras")
  val scope=rememberCoroutineScope()
@@ -82,13 +83,13 @@ private fun ByteArray.picture(max:Int):Boolean{
    }
   }catch(e:Exception){ensureActive();message="Offline. Only saved downloads are available."}
  }
- ShelfDialog(onDismissRequest={show=false},title={Title(if(type=="decor")"Decor" else "Shelf finishes",22)},confirmButton={
+ ShelfDialog(onDismissRequest={show=false},title={Title(if(manage)"Shelf extras" else if(type=="decor")"Decor" else "Shelf finishes",22)},confirmButton={
   TextButton({show=false}){Text("Close")}
  },text={
   Column(Modifier.verticalScroll(rememberScrollState())){
    if(message.isNotEmpty())Hint(message)
    if(busy || entries==null && message.isEmpty())LinearProgressIndicator()
-   entries?.filter{it.type==type}?.forEach{entry->key(entry){
+   entries?.filter{manage || it.type==type}?.forEach{entry->key(entry){
     val file=File(dir,entry.hash+".webp")
     var saved by remember{mutableStateOf(file.exists())}
     val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,entry,saved){
@@ -103,6 +104,8 @@ private fun ByteArray.picture(max:Int):Boolean{
      Box(Modifier.size(72.dp)){preview?.let{Image(it,null,Modifier.fillMaxSize())}}
      Column(Modifier.weight(1f).padding(start=10.dp)){
       Text(entry.name)
+      if(manage)Hint(if(entry.type=="decor")"Studio · More decor" else "Shelf appearance · More shelves")
+      if(!manage || !saved)
       TextButton({
        busy=true
        message=""
@@ -112,18 +115,23 @@ private fun ByteArray.picture(max:Int):Boolean{
           fun valid(bytes:ByteArray)=bytes.picture(2048) && java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}==entry.hash
           val bytes=if(file.exists())file.readBytes() else fetchExtra(entry.id+".webp",2000000,::valid)
           require(valid(bytes))
+          val result=if(manage)null else {
           val image=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
-          val result=if(type=="decor")encodeDecoration(image) else photoData(image)
-          if(!file.exists())file.writeBytes(bytes)
+          if(type=="decor")encodeDecoration(image) else photoData(image)
+          }
+          if(!file.exists()){
+           val tmp=File.createTempFile("item-", ".part",dir)
+           try{tmp.writeBytes(bytes);check(tmp.renameTo(file)||file.exists())}finally{tmp.delete()}
+          }
           result
          }
          saved=true
-         show=false
-         apply(data)
+         if(data!=null){show=false;apply?.invoke(data)}
         }catch(e:Exception){ensureActive();message="Could not load this item. Try again."}
         finally{busy=false}
        }
-      },enabled=!busy){Text(if(saved)"Use" else "Download & use")}
+      },enabled=!busy){Text(if(manage)"Download" else if(saved)"Use" else "Download & use")}
+      if(saved && manage)Hint("Downloaded")
       if(saved)TextButton({if(file.delete())saved=false},enabled=!busy){Text("Remove download")}
      }
     }

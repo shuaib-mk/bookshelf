@@ -1,7 +1,7 @@
 {
-  "liteHash": "ed57894a8f5055f69ca6d28b1f1f1cb2b50baa0bdd54bf951a93815d499ceb7a",
-  "standard": "0.4.39",
-  "notes": "Book previews reuse lighting effects during rotation. Tab animations draw the moving selection separately. The website package verifies downloadable shelf extras.",
-  "lite": "0.4.39",
-  "standardHash": "5172c2e6dda22c3d3a46839307e45049e44243c4e2145a2d2de569c85b36182b"
+  "liteHash": "7630357cf8e33bdab621e547b8da25fc186a85534a1fb28214d75f4f1fd05406",
+  "standard": "0.4.40",
+  "notes": "Find updates, the website and optional shelf downloads together in Settings. Download and manage decor and shelf finishes without changing your current shelf.",
+  "lite": "0.4.40",
+  "standardHash": "f32276e17c4e841744997e850b9eca6658e6e85b3dfc6a8f7dfd07bb85f1ef0a"
 }

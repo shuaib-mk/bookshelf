@@ -202,13 +202,17 @@ import androidx.core.content.FileProvider
  when(name){
  "Settings"->{
  if(!BuildConfig.PLAY_STORE)SupportDeveloper(lib)
- Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+ Disclosure("Updates, extras & website"){
+  val edition=if(BuildConfig.APPLICATION_ID.endsWith(".lite"))"Readvyn Lite" else "Readvyn Standard"
+  Hint("$edition · ${BuildConfig.VERSION_NAME}")
+  if(!BuildConfig.PLAY_STORE)TextButton({
+   ctx.startActivity(android.content.Intent(ctx,UpdateActivity::class.java))
+  }){Text("App updates")}
+  ExtrasButton("all")
   TextButton({
-   runCatching{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://readvyn.vercel.app/#extras")))}
+   runCatching{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://readvyn.vercel.app/#downloads")))}
     .onFailure{lib.error="Could not open the Readvyn website."}
-  },Modifier.weight(1f)){Text("Website & extras ↗")}
- val updatesContext=LocalContext.current
- if(!BuildConfig.PLAY_STORE)TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
+  }){Text("Readvyn website ↗")}
  }
  Disclosure("Opening & walkthrough"){
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
