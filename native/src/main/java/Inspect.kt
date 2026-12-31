@@ -25,7 +25,7 @@ import org.json.*
 import kotlinx.coroutines.*
 import kotlin.math.*
 
-@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,directRead:Boolean,progress:Animatable<Float,AnimationVector1D>,close:()->Unit,panel:(String)->Unit){
+@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,shelfPreview:Boolean,directRead:Boolean,progress:Animatable<Float,AnimationVector1D>,close:()->Unit,panel:(String)->Unit){
  val art=artLocal.current
  val bridge=readingMotion.current
  val lighting=lampLocal.current
@@ -51,7 +51,6 @@ import kotlin.math.*
  val scope=rememberCoroutineScope()
  var momentum by remember{mutableStateOf<Job?>(null)}
  var drag by remember{mutableFloatStateOf(0f)}
- val shelfPreview=startEdge!=androidx.compose.ui.geometry.Offset.Zero
  var pitch by remember{mutableFloatStateOf(if(shelfPreview)-16f else -2.4f)}
  var zoom by remember{mutableFloatStateOf(1f)}
  fun rotate(to:Float){
@@ -135,16 +134,17 @@ import kotlin.math.*
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
  Canvas(Modifier.fillMaxSize().graphicsLayer{
-  if(shelfPreview)alpha=openingStep(progress.value,0f,.065f)
+  if(shelfPreview)alpha=openingStep(progress.value,0f,gripEnd)
  }){
  val raw=progress.value
- val t=if(shelfPreview)raw*openingStep(raw,0f,.24f) else raw
+ if(shelfPreview && raw<=0f)return@Canvas
+ val t=if(shelfPreview)freeTravel(raw) else raw
  val c=drawContext.canvas.nativeCanvas
  val w=size.width
  val push=bridge.push
  val h=min(size.height*(if(landscape).73f-.352f*push else .378f),w*.83f)
  val pickup=if(side&&!directRead&&!bridge.ending)sin(PI*t.coerceIn(0f,.4f)/.4f).toFloat().let{it*it} else 0f
- val travel=t*(1f-.38f*pickup)
+ val travel=if(shelfPreview)t else t*(1f-.38f*pickup)
  val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*travel
  val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-h*.028f*pickup
  val flat=bridge.flatten
@@ -163,6 +163,7 @@ import kotlin.math.*
  val initial=if(side)vol.spine else vol.front
  val base=min(w/680f,h/930f)
  if(startLean!=0f)c.rotate(startLean*(1-t),w/2,(h+origin.height)/2)
+ if(shelfPreview)c.extractFromRow(w/2,h/2,origin,startEdge,raw,t)
  val stacked=side&&origin.width>origin.height
  if(stacked)c.rotate(90f*(1-t),w/2,h/2)
  val sx=(if(stacked)origin.height else origin.width)/(base*(if(side)vol.depth else initial.width.toFloat()))
@@ -223,6 +224,20 @@ import kotlin.math.*
 }
 
 }
+}
+
+internal fun android.graphics.Canvas.extractFromRow(cx:Float,cy:Float,origin:Rect,
+ edge:androidx.compose.ui.geometry.Offset,progress:Float,travel:Float){
+ val fraction=exposedLength(progress)
+ val shift=fraction*(1f-openingStep(travel,0f,.52f))
+ val x=-edge.x*shift
+ val y=-edge.y*shift
+ if(fraction<1f){
+  // In the book's local axes the front advances while the seam stays fixed.
+  clipRect(cx-origin.width/2+min(0f,x),cy-origin.height/2+min(0f,y),
+   cx+origin.width/2+max(0f,x),cy+origin.height/2+max(0f,y))
+ }
+ translate(x,y)
 }
 
 internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Float,pitch:Float,

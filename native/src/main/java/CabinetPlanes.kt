@@ -34,11 +34,12 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
    depth[i]=z
    val shade=when{
     z==0f->1f
-    y<top->.72f
+    y<top->.98f
+    y==top && x in 3..columns-3->.83f
     y>bottom->.93f
     x<3->.77f
     x>columns-3->.84f
-    else->1f-.22f*(1f-min(min(x-3,columns-3-x)/3f,min(y-top,bottom-y)/3f).coerceIn(0f,1f))
+    else->1f-.18f*(1f-min(min(x-3,columns-3-x)/3f,min(y-top,bottom-y)/2f).coerceIn(0f,1f))
    }
    colors[i]=0xff000000.toInt() or ((shade*255).roundToInt()*0x010101)
   }
@@ -48,7 +49,7 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
   val sight=level.coerceIn(-1f,1f)
   if(shift!=lastX||sight!=lastY){
    lastX=shift;lastY=sight
-   val rearTop=h*(.108f-.047f*sight)
+   val rearTop=h*(.12f-.024f*sight)
    val rearBase=h*(.818f-.051f*sight)
    for(y in 0..rows){
     val v=(y-top).toFloat().div(bottom-top).coerceIn(0f,1f)

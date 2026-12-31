@@ -12,6 +12,55 @@ import org.robolectric.RuntimeEnvironment
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BindingRenderTest {
+ @Test fun shelfShadowsFadeToWood(){
+  for(wide in listOf(true,false)){
+   val mask=penumbraMask(wide)
+   for(i in 0..63){
+    check(Color.alpha(mask.getPixel(i,0))==0 && Color.alpha(mask.getPixel(0,i))==0)
+    check(Color.alpha(mask.getPixel(i,63))==0 && Color.alpha(mask.getPixel(63,i))==0)
+   }
+   for(i in 1..31)check(Color.alpha(mask.getPixel(i,32))-Color.alpha(mask.getPixel(i-1,32)) in 0..25)
+  }
+  check(shelfContactAlpha(0f)==1f && shelfContactAlpha(clearShelf)==0f && shelfContactAlpha(1f)==0f)
+ }
+ @Test fun narrowJacketAveragesFinePrintAndTracksEdits(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val stripes=Bitmap.createBitmap(480,720,Bitmap.Config.ARGB_8888)
+  for(x in 0 until 480)for(y in 0 until 720)
+   stripes.setPixel(x,y,if(x%2==0)Color.BLACK else Color.WHITE)
+  val filtered=art.grazingCover(stripes)
+  check(Color.red(filtered.getPixel(5,5)) in 120..135)
+  check(art.grazingCover(stripes)===filtered)
+  stripes.eraseColor(Color.RED)
+  check(art.grazingCover(stripes).getPixel(5,5)==Color.RED)
+ }
+ @Test fun closedBindingsStaySolidThroughRotation(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val image=Bitmap.createBitmap(240,260,Bitmap.Config.ARGB_8888)
+  val canvas=Canvas(image)
+  val pixels=IntArray(240*260)
+  for((i,material) in listOf("Hardcover","Leather","Paperback").withIndex()){
+   val book=org.json.JSONObject().with("id" to "solid$i","binding" to material,"title" to "New book",
+    "total" to listOf(42,1400,260)[i],"language" to if(i==1)"ar" else "en")
+   val model=Volume(art,book)
+   model.preparePickup()
+   for(yaw in -180..175 step 15)for(pitch in listOf(-46,-12,0,16,48)){
+    image.eraseColor(Color.TRANSPARENT)
+    model.draw(canvas,240f,260f,yaw.toFloat(),pitch.toFloat(),1f,1f)
+    image.getPixels(pixels,0,240,0,0,240,260)
+    for(y in 82..178 step 4){
+     val start=y*240
+     val first=(0..239).first{Color.alpha(pixels[start+it])>200}
+     val last=(239 downTo 0).first{Color.alpha(pixels[start+it])>200}
+     for(x in first+2..last-2){
+      // Only the antialiased cover lip may be partially covered.
+      val minimum=if(x==first+2 || x==last-2)180 else 220
+      check(Color.alpha(pixels[start+x])>=minimum){"Hole in $material at yaw $yaw pitch $pitch ($x,$y)"}
+     }
+    }
+   }
+  }
+ }
  @Test fun paperCacheKeepsMarksAndMaterialsCurrent(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val b=org.json.JSONObject().with("id" to "check","title" to "Test","total" to 240,"page" to 0,"binding" to "Hardcover")
@@ -60,26 +109,33 @@ class BindingRenderTest {
    val side=row!=2
    val book=catalog.first{it.optInt("archiveId")==158}.with("id" to "test$row","binding" to "Hardcover","language" to if(row==1)"ar" else "en")
    val vol=Volume(art,book)
+   vol.preparePickup()
    val edge=androidx.compose.ui.geometry.Offset(if(row==0)19f else if(side)-25f else 5f,if(side)-19f else -7f)
    val origin=androidx.compose.ui.geometry.Rect(0f,0f,if(side)50f else 139f,215f)
    val lean=if(row==1||row==3)24f else 0f
    val start=if(side)90f else 0f
-   val samples=listOf(0f,.055f,.21f,.48f,1f)
+   val samples=listOf(.055f,.135f,clearShelf,.48f,1f)
    val pixels=IntArray(240*340)
-   for(t in (samples+(0..40).map{it/40f}).distinct()){
-    val j=samples.indexOf(t)
+   for(raw in (samples+(0..40).map{it/40f}).distinct()){
+    val j=samples.indexOf(raw)
+    val t=freeTravel(raw)
     frame.eraseColor(Color.TRANSPARENT)
     val pickup=kotlin.math.sin(Math.PI*t.coerceAtMost(.4f)/.4f).toFloat().let{it*it}
-    val travel=t*(1f-.38f*pickup)
+    val travel=t
     c.save()
     c.rotate(lean*(1-t),120f,170f)
+    c.extractFromRow(120f,170f,origin,edge,raw,t)
     val base=minOf(240f/680f,340f/930f)
     val sx=origin.width/(base*(if(side)vol.depth else 480f))
     val sy=origin.height/(base*720f)
     c.scale((sx+(1-sx)*travel)*(1+.06f*pickup),(sy+(1-sy)*travel)*(1+.06f*pickup),120f,170f)
     vol.drawPickup(c,240f,340f,start+(42f-start)*travel,-16f*t,1f,t,travel,edge,origin,side)
     c.restore()
-    check(Color.alpha(frame.getPixel(120,170))>240)
+    val pull=exposedLength(raw)*(1f-openingStep(t,0f,.52f))
+    val angle=Math.toRadians((lean*(1-t)).toDouble())
+    val cx=(120-pull*(edge.x*kotlin.math.cos(angle)-edge.y*kotlin.math.sin(angle))).toInt()
+    val cy=(170-pull*(edge.x*kotlin.math.sin(angle)+edge.y*kotlin.math.cos(angle))).toInt()
+    check(Color.alpha(frame.getPixel(cx,cy))>240){"Gap at $cx,$cy for $raw, row $row"}
     // This edition has a red jacket. Check for a continuous light paper edge
     // above its title even when rotating through a nearly edge-on pose.
     frame.getPixels(pixels,0,240,0,0,240,340)
@@ -89,7 +145,13 @@ class BindingRenderTest {
      if(Color.alpha(pixel)>220 && Color.green(pixel)>135 && Color.blue(pixel)>105 &&
         kotlin.math.abs(Color.red(pixel)-Color.green(pixel))<45)paper++
     }
-    check(paper>30){"Missing page block at progress $t, row $row ($paper pixels)"}
+    if(raw>=clearShelf)check(paper>30){"Missing page block at progress $raw, row $row ($paper pixels)"}
+    if(raw<clearShelf && lean==0f){
+     val dx=-edge.x*exposedLength(raw)
+     val left=(120f-origin.width/2+minOf(0f,dx)).toInt()-1
+     val right=(120f+origin.width/2+maxOf(0f,dx)).toInt()+1
+     for(x in 0 until 240)if(x !in left..right)check(Color.alpha(pixels[170*240+x])==0)
+    }
     if(j>=0)sheet.drawBitmap(frame,j*240f,row*340f,null)
    }
   }

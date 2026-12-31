@@ -5,6 +5,29 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun shelfHidesTopsAboveEyeLevel(){
+  for(d in listOf(.32f,.91f,1f)){
+   for(top in 0..90)assertEquals(0f,visiblePageRise(top.toFloat(),d),0f)
+   assertTrue(visiblePageRise(110f,d) in .1f..2f)
+   assertTrue(visiblePageRise(190f,d)<=7f)
+  }
+ }
+ @Test fun projectionsRespectNeighborsOnBothSides(){
+  for(count in 1..32){
+   val order=ShelfDepthOrder(count)
+   for(eye in -2..count+2){
+    order.reset()
+    for(i in 0 until count)if(i%5!=3)order.add(i,(eye-i)*(.5f+i%3))
+    val row=(0 until count).filter{it%5!=3}
+    val actual=(0 until order.size).map{order[it]}
+    assertEquals(row.sorted(),actual.sorted())
+    for((a,b) in row.zipWithNext()){
+     if(a>eye)assertTrue(actual.indexOf(a)>actual.indexOf(b))
+     if(b<=eye)assertTrue(actual.indexOf(a)<actual.indexOf(b))
+    }
+   }
+  }
+ }
  @Test fun reversibleShelfFlight(){
  val gap=Place(42.8f,44f,24f,150f)
  val a=gapResponse(Place(22f,44f,20f,150f),gap)
@@ -42,6 +65,23 @@ class MemoryTest {
    b.key to place
   }.toMap()
   val contacts=restingContacts(slots,places,x+extra)
+  for((a,b) in slots.zipWithNext()){
+   val p=contacts.getValue(a.key)
+   val q=contacts.getValue(b.key)
+   val w=places.getValue(a.key).width
+   val v=places.getValue(b.key).width
+   val angle=p.degrees*.017453293f
+   val cos=kotlin.math.cos(angle)
+   if(p.degrees==q.degrees){
+    // Project the lifted bottom centers onto the shared cover normal.
+    val dx=q.left+v/2-p.left-w/2
+    val dy=(w-v)*.5f*kotlin.math.abs(kotlin.math.sin(angle))
+    assertEquals((w+v)*.5f,dx*cos+dy*kotlin.math.sin(angle),.002f)
+   }else{
+    val other=kotlin.math.cos(q.degrees*.017453293f)
+    assertTrue(p.left+w*(1+cos)*.5f<=q.left+v*(1-other)*.5f)
+   }
+  }
   var left=Float.MAX_VALUE
   var right=0f
   for(slot in slots){

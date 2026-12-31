@@ -1,7 +1,7 @@
 {
-  "liteHash": "4bea08009d9747fd58e4ee7173f96afdd829129496fe6bb500f82e1383357f05",
-  "standard": "0.4.45",
-  "notes": "Reduced shelf redraws during scrolling, pickup and return. Book previews now skip unnecessary background rendering.",
-  "lite": "0.4.45",
-  "standardHash": "682f1b9d2a8131962cd2a20eefbc11d96dce73aed04ee3926cbd1c60f976f65b"
+  "liteHash": "63f03c2074c91c2fb0c029c8adce7ea4712141f8ec5ce76a10c91e3abc6f8426",
+  "standard": "0.4.46",
+  "notes": "Books sit at eye level with clearer spines and softer shelf shadows. Improved pickup, return and 3D binding rendering.",
+  "lite": "0.4.46",
+  "standardHash": "94d4500022e75ad18a6b00d71718a22dd04c081a6f8e362804425e1d5136a92e"
 }

@@ -15,14 +15,45 @@ import kotlin.math.*
 internal class ShelfEdges { val offsets=mutableMapOf<String,Offset>() }
 internal val shelfEdges=staticCompositionLocalOf<ShelfEdges?>{null}
 
-internal fun pickupBlend(progress:Float):Float{
- return openingStep(progress,.065f,.14f)
+// Both renderers meet at the plane of the spines. Only the exposed length
+// of the cover belongs in front of the neighboring books.
+internal const val gripEnd=.024f
+internal const val clearShelf=.22f
+internal fun exposedLength(progress:Float)=openingStep(progress,gripEnd,clearShelf)
+internal fun shelfContactAlpha(progress:Float)=1f-exposedLength(progress)
+
+// Shared, feathered shadows. A narrow spine spreads more light than a wide cover.
+internal fun penumbraMask(wide:Boolean):Bitmap{
+ val n=64
+ val pixels=IntArray(n*n)
+ for(y in 0 until n){
+  val v=y/(n-1f)
+  val vertical=openingStep(v,0f,.28f)*(1f-openingStep(v,.74f,1f))
+  for(x in 0 until n){
+   val distance=abs(x/(n-1f)-.5f)*2f
+   val horizontal=1f-openingStep(distance,if(wide).47f else 0f,1f)
+   pixels[y*n+x]=Color.argb((255*vertical*horizontal).roundToInt(),22,10,3)
+  }
+ }
+ return Bitmap.createBitmap(pixels,n,n,Bitmap.Config.ARGB_8888)
 }
+private val narrowShade by lazy{penumbraMask(false)}
+private val wideShade by lazy{penumbraMask(true)}
+internal fun pickupBlend(progress:Float)=if(progress<gripEnd)0f else 1f
+internal fun freeTravel(progress:Float):Float{
+ val u=((progress-clearShelf)/(1f-clearShelf)).coerceIn(0f,1f)
+ return u*openingStep(u,0f,.18f)
+}
+
+// Project towards the shelf opening. Above eye level the spine hides the page block.
+internal fun visiblePageRise(top:Float,depth:Float):Float =
+ ((top-90f)*.085f).coerceIn(0f,7f)*depth
 
 private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,book:JSONObject?){
  val ink=runCatching{Color.parseColor(book?.str("color"))}.getOrDefault(0xff392819.toInt())
  val board=androidx.core.graphics.ColorUtils.blendARGB(ink,Color.BLACK,.42f)
  val depth=if(slot.face) .32f else .91f+(slot.key.hashCode() and 15)*.006f
+ var lastEdge=Offset.Unspecified
  var angle=Float.NaN
  var sine=0f
  var cosine=1f
@@ -35,15 +66,29 @@ private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,bo
  }
 }
 
-// The back edges share one vanishing point. Draw them before the actual
-// spines so adjacent books occlude the projections, regardless of draw order.
+// A side projecting left lies behind its left neighbor. Walk inward from
+// both ends, so the nearer page block always covers the receding board.
+internal class ShelfDepthOrder(count:Int){
+ private val indices=IntArray(count)
+ private var left=0
+ private var right=count
+ fun reset(){left=0;right=indices.size}
+ fun add(index:Int,dx:Float){
+  if(dx<0f)indices[--right]=index else indices[left++]=index
+ }
+ val size get()=left+indices.size-right
+ operator fun get(i:Int)=indices[if(i<left)i else right+(i-left)]
+}
+
 internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books:Map<String,JSONObject>,
  contacts:Map<String,ShelfContact>,rails:Map<String,BookendRail>,base:Float,
  light:State<Lamp>,missing:State<String?>,art:BookArt,jackets:Map<String,Bitmap>,edges:ShelfEdges,flight:ShelfFlight?)=drawWithCache{
- val entries=slots.map{DepthItem(it,places.getValue(it.key),contacts[it.key],books[it.ids.firstOrNull()])}
+ val entries=slots.map{DepthItem(it,places.getValue(it.key),contacts[it.key],books[it.ids.firstOrNull()])}.sortedBy{it.box.x}
+ val order=ShelfDepthOrder(entries.size)
  val rect=RectF()
  val shadow=Paint(Paint.FILTER_BITMAP_FLAG).apply{colorFilter=PorterDuffColorFilter(0xff1b0a02.toInt(),PorterDuff.Mode.SRC_IN)}
  val cover=Paint(Paint.FILTER_BITMAP_FLAG).apply{alpha=115}
+ val cast=Paint(Paint.FILTER_BITMAP_FLAG)
  val paint=Paint(Paint.ANTI_ALIAS_FLAG)
  val unit=density
  val mid=size.width/(2*unit)
@@ -59,16 +104,17 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
   val removed=missing.value
   val gap=removed?.let{places[it]}
   val progress=depthProgress.value
-  val blend=pickupBlend(progress)
+  val remaining=1f-exposedLength(progress)
   c.save()
   c.scale(unit,unit)
   c.clipRect(6f,5f,2*mid-6f,194f)
-  for(pass in 0..1)for(i in entries.indices){
-   val item=entries[i]
+  order.reset()
+  for(pass in 0..1)for(i in 0 until (if(pass==0)entries.size else order.size)){
+   val item=entries[if(pass==0)i else order[i]]
    val slot=item.slot
    val r=item.box
    val key=slot.key
-   if(key==removed && (slot.ids.isEmpty() || if(pass==0)progress>=.35f else blend>=1f))continue
+   if(key==removed && (slot.ids.isEmpty() || if(pass==0)progress>=.35f else remaining<=0f))continue
    if(slot.ids.isEmpty()){
     if(pass==0 && !slot.isStop){
      val bitmap=art.decor.cached(slot.decor)?:continue
@@ -92,29 +138,32 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val x=contact?.left?:r.x
    val y=r.y-base-w*.5f*abs(sin)
    val reach=((mid-x-w*.5f-h*sin)/mid*14f+eye*8f)*item.depth
+   val rise=visiblePageRise(y+h*(1-cos),item.depth)
+   val across=reach*cos-rise*sin
    c.save()
    c.translate(x,y)
    c.rotate(degrees,w*.5f,h)
    if(pass==0){
+    order.add(i,across)
     // Penumbra on the recessed wood, independent of the floor contact.
-    val shift=reach*.55f+19f-6f*light.value.tilt
-    c.translate(shift*cos+sin*9f,9f*cos-shift*sin)
-    for(k in 3 downTo 0){
-     val f=k*1.8f
-     paint.color=if(k==0)0x530f0600 else 0x200f0600
-     if(key==removed)paint.alpha=(paint.alpha*(1f-openingStep(progress,0f,.35f))).roundToInt()
-     c.drawRoundRect(-f,-f,w+f,h+f,2f+f,2f+f,paint)
-    }
+    val pull=if(key==removed)1f-remaining else 0f
+    val shift=reach*.58f+9f-5f*light.value.tilt+pull*5f
+    c.translate(shift*cos+sin*6f,6f*cos-shift*sin)
+    val blur=14f+pull*9f
+    cast.alpha=(106f*(if(key==removed)1f-openingStep(progress,0f,.35f) else 1f)).roundToInt()
+    rect.set(-blur,-blur,w+blur,h+blur)
+    c.drawBitmap(if(w>50f)wideShade else narrowShade,null,rect,cast)
    }else{
-    val rise=min(12f*item.depth,(y+h*(1-cos)-w*.5f*abs(sin)-9f).coerceAtLeast(0f))
-    val dx=reach*cos-rise*sin
-    val dy=-rise*cos-reach*sin
-    if(slot.ids.size==1){
+    val length=if(key==removed)remaining else 1f
+    val dx=across*length
+    val dy=(-rise*cos-reach*sin).coerceIn(-7f,0f)*length
+    if(slot.ids.size==1&&key!=removed){
      val offset=Offset(dx*unit,dy*unit)
-     if(edges.offsets[key]!=offset)edges.offsets[key]=offset
+     if(item.lastEdge!=offset || key !in edges.offsets){
+      edges.offsets[key]=offset
+      item.lastEdge=offset
+     }
     }
-    val fading=key==removed && blend>0f
-    if(fading)c.saveLayerAlpha(min(dx,0f)-1f,min(dy,0f)-1f,w+max(dx,0f)+1f,h+max(dy,0f)+1f,((1f-blend)*255).roundToInt())
     val a=if(dx>=0)w else 0f
     // Skew cached rectangles instead of tessellating a new path for each sensor sample.
     if(abs(dx)>.15f){
@@ -135,7 +184,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      paint.alpha=255;paint.shader=gloss;c.drawRect(rect,paint);paint.shader=null
      c.restore()
     }
-    if(dy<-.15f){
+    if(dy<-.45f){
      c.save()
      c.skew(dx/dy,0f)
      paint.color=item.board
@@ -144,7 +193,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
       val b=min(1.45f,w*.09f)
       paint.shader=paper;c.drawRect(b,dy+.35f,w-b,0f,paint);paint.shader=null
       paint.color=0x42593316;paint.strokeWidth=.27f
-      if(slot.ids.size==1)for(j in 1..6){
+      if(dy< -2f && slot.ids.size==1)for(j in 1..6){
        val u=b+(w-2*b)*j/7f
        c.drawLine(u,0f,u,dy+.35f,paint)
       }
@@ -154,7 +203,6 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      }
      c.restore()
     }
-    if(fading)c.restore()
    }
    c.restore()
   }

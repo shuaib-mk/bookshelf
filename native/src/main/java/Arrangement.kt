@@ -542,7 +542,10 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   if(group in window.value)displayLamp.value else Lamp()
  }}
  if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).then(
- if(growing)Modifier.unfoldShelf{drop.value} else Modifier),rowLamp)
+ if(growing)Modifier.unfoldShelf{drop.value} else Modifier),rowLamp){
+  if(expand || growing || timing==0 || intro!=null || group !in window.value)0f else
+   (2f*((group+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)-1f).coerceIn(-1f,1f)
+ }
  if(layered&&!growing){
  val members=rows[group].orEmpty()
  val missing=remember(members,flight,owner){derivedStateOf{
@@ -621,6 +624,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
+ // A direct flight-key read in the draw pass invalidates every cached row.
+ val inFlight=remember(flight,slot.key){derivedStateOf{flight!=null && flight.key.value==slot.key}}
  val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY)}.then(if(!growing)Modifier else Modifier.graphicsLayer{
  compositingStrategy=CompositingStrategy.ModulateAlpha
  val p=((drop.value-.45f-.045f*r.x/max)/.505f).coerceIn(0f,1f)
@@ -643,7 +648,15 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  cameraDistance=size.height*6
  }).then(
  if(rail==null)Modifier else Modifier.graphicsLayer{translationX=(rail.position(slot.key)-r.x)*density}
- ).size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawBehind{if(!held){drawOval(Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f),Offset(-size.width*.19f,size.height-3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx()))}}.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
+ ).size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawWithCache{
+ val pad=Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f)
+ val start=Offset(-size.width*.19f,size.height-3.dp.toPx())
+ val area=androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx())
+ onDrawBehind{
+  val opacity=if(flight!=null&&inFlight.value)shelfContactAlpha(flight.progress.value) else 1f
+  if(!held&&opacity>0f)drawOval(pad,start,area,alpha=opacity)
+ }
+ }.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.015f).coerceIn(-2f,2f) else kick.value
  scaleX=1f+.025f*lift
  scaleY=scaleX*pressure
@@ -697,27 +710,13 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val bitmap=cached?:key(art,b){produceState<androidx.compose.ui.graphics.ImageBitmap?>(cached){
   if(value==null)value=(loader?.obtain(b,"spine")?:withContext(Dispatchers.Default){art.face(b,"spine")}).asImageBitmap()
  }.value}
- Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value?.first==id&&movingCover.current.value?.second==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
+ val moving=movingCover.current
+ val origin=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
+ Box(Modifier.size(140.dp,22.dp).graphicsLayer{alpha=if(origin.value!=null && origin.value==stackBounds[id])0f else 1f}.onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
- }
- // Keep the moving lip outside the offscreen row so a scroll can reuse the books.
- if(layered && !expand && timing>0 && intro==null && finish.preset in 1..4 && finish.image.isEmpty()){
-  // Keep scroll observations in the layer, outside shelf composition.
-  for(index in groups)if(index!=building)key("lip",index){
-   Spacer(Modifier.offset(y=(213*index).dp).fillMaxWidth().height(60.dp).graphicsLayer{
-    transformOrigin=TransformOrigin(.5f,0f)
-    if(index in window.value){
-     val y=((index+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)
-     scaleY=1f-.32f*(2f*y-1f).coerceIn(-1f,1f)
-    }
-   }.drawWithCache{
-    val shade=Brush.verticalGradient(0f to Color.Transparent,.22f to Color(0x29150500),1f to Color.Transparent)
-    onDrawBehind{drawRect(shade)}
-   })
-  }
  }
  ShelfLife(lib,expand){activeShelf->
  val alive=remember(items){items.any{studioByCode[it.decor]?.plantDecor==true}}
@@ -925,12 +924,12 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
 
 // Match the oak recess, landing and rounded lip in the shelf and shared images.
 internal val oakShading=listOf(
- 0f to 0x6824110A, .13f to 0x42200E06, .42f to 0x08FFC580,
+ 0f to 0x2824110A, .13f to 0x16200E06, .42f to 0x08FFC580,
  .83f to 0x17180702, .908f to 0x43200900, .932f to 0x26FFE1AE,
  .96f to 0x14301005, 1f to 0x60200B04)
 internal const val oakEdge=0x50210F08
 
-@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null){
+@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null,sight:()->Float={0f}){
  val lamp=lampLocal.current
  val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
  val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
@@ -944,9 +943,13 @@ internal const val oakEdge=0x50210F08
     cabinet.render(drawContext.canvas.nativeCanvas,eye.parallax,eye.elevation*.65f)
    }
   })
-  Spacer(Modifier.fillMaxWidth().fillMaxHeight(.52f).drawWithCache{
-   val shade=Brush.verticalGradient(0f to Color.Transparent,.115f to Color(0x54150500),
-    .34f to Color(0x30150500),1f to Color.Transparent)
+  // The overhang shades the rear wood, behind every spine and page edge.
+  Spacer(Modifier.fillMaxWidth().fillMaxHeight(.39f).graphicsLayer{
+   transformOrigin=TransformOrigin(.5f,.36f)
+   scaleY=1f-.16f*sight()
+  }.drawWithCache{
+   val shade=Brush.verticalGradient(0f to Color.Transparent,.30f to Color.Transparent,
+    .39f to Color(0x22150500),1f to Color.Transparent)
    onDrawBehind{drawRect(shade)}
   })
  }else if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
@@ -955,7 +958,7 @@ internal const val oakEdge=0x50210F08
  val h=size.height
  val oak=finish.background=="preset:1"
  val vertical=if(oak)Brush.verticalGradient(*oakShading.map{it.first to Color(it.second)}.toTypedArray(),endY=h)
- else Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
+ else Brush.verticalGradient(listOf(if(finish.preset in 1..4 && finish.image.isEmpty())Color(0x29000000) else Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
  val edgeShade=if(oak)Color(oakEdge) else Color(0x66000000)
  val horizontal=Brush.horizontalGradient(listOf(edgeShade,Color.Transparent,Color.Transparent,edgeShade))
  val recess=Brush.horizontalGradient(0f to Color(0x7A180B02),.043f to Color(0x10000000),.069f to Color(0x70100000),.18f to Color.Transparent,.82f to Color.Transparent,.931f to Color(0x69100000),.957f to Color(0x10FFFFFF),1f to Color(0x62140000))
@@ -995,9 +998,9 @@ internal fun gapResponse(book:Place,gap:Place):Float{
  if(distance !in -0.1f..1.1f)return 0f
  return (if(before)1 else -1)*atan2(min(5f,gap.width*.18f),book.height)*57.29578f
 }
-internal const val leanSettled=.47f
+internal const val leanSettled=.55f
 internal fun flightLean(rest:Float,delta:Float,progress:Float):Float{
- val u=((progress-.08f)/(leanSettled-.08f)).coerceIn(0f,1f)
+ val u=((progress-clearShelf)/(leanSettled-clearShelf)).coerceIn(0f,1f)
  val shift=if(rest*delta<0f)delta.coerceIn(-abs(rest)*.45f,abs(rest)*.45f) else delta
  return rest+shift*u*u*(3f-2f*u)
 }

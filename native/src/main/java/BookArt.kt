@@ -47,6 +47,20 @@ class BookArt(val context: Context) {
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
  private val thumbs=android.util.LruCache<String,Bitmap>(if(constrained)40 else 96)
+ // Average adjacent columns before projecting fine cover print into a narrow strip.
+ internal fun grazingCover(source:Bitmap):Bitmap{
+  val key="grazing:"+source.generationId
+  cache.get(key)?.let{return it}
+  var sample=source
+  repeat(3){
+   val next=Bitmap.createScaledBitmap(sample,max(1,sample.width/2),min(360,sample.height),true)
+   if(sample!==source && sample!==next)sample.recycle()
+   sample=next
+  }
+  sample.prepareToDraw()
+  cache.put(key,sample)
+  return sample
+ }
  // Cache paper faces only. Lighting and transforms belong to each preview.
  internal fun paperEdges(key:String,make:()->Pair<Bitmap,Bitmap>):Pair<Bitmap,Bitmap>{
  val top=cache.get("top:"+key)
@@ -291,7 +305,7 @@ class BookArt(val context: Context) {
  }
 }
 
-class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
+class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val front:Bitmap=art.face(b,"image"),val back:Bitmap=art.face(b,"back")){
  val rtl=b.bindingFlow()<0
  private val full=if(preview)art.face(b.with("spineTexture" to 100),"spine") else null
@@ -335,6 +349,9 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  private val curve=FloatArray(13){(if(binding=="Paperback")3f else min(16f,depth*.12f))*sin(it/12.0*PI).toFloat()}
  private val foreCurve=FloatArray(9){if(binding=="Paperback")0f else -min(7f,depth*.052f)*sin(it/8.0*PI).toFloat()}
  private val cutOutline=Path()
+ private val paperCore=Path()
+ private val coreInk=Paint().apply{color=0xffc6b99f.toInt()}
+ private val corners=FloatArray(16)
  private val bevel=Paint().apply{
  shader=LinearGradient(0f,0f,1f,0f,intArrayOf(0x61000000,0x12ffffff,0x68ffffff,0x24000000),floatArrayOf(0f,.3f,.8f,1f),Shader.TileMode.CLAMP)
  }
@@ -412,7 +429,12 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  }
  private val jacketHighlight=Highlight(front,if(binding=="Paperback")"Paper" else binding)
  private val spineHighlight=Highlight(spine,material)
+ private var narrowFront:Bitmap?=null
+ private var narrowBack:Bitmap?=null
+ private val faceRect=RectF()
  fun preparePickup(){
+  narrowFront=art.grazingCover(front)
+  narrowBack=art.grazingCover(back)
   jacketHighlight.at(1f)
   spineHighlight.at(0f)
  }
@@ -445,7 +467,24 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  if(im==null){
  c.drawRect(0f,0f,1f,1f,edge)
  if(abs(u)<.01f&&abs(w)>0f)c.drawRect(0f,0f,1f,1f,bevel)
- }else if(strip)c.drawRect(src[0],0f,src[2],ih,stripPaint) else c.drawBitmap(im,0f,0f,paint)
+ }else if(strip)c.drawRect(src[0],0f,src[2],ih,stripPaint) else {
+  val narrow=when{
+   im===front->narrowFront
+   im===back->narrowBack
+   else->null
+  }
+  val span=abs(dest[2]-dest[0])+abs(dest[4]-dest[6])
+  val detail=if(narrow==null)1f else openingStep(span,128f,310f)
+  if(narrow!=null && detail<1f){
+   faceRect.set(0f,0f,iw,ih)
+   c.drawBitmap(narrow,null,faceRect,paint)
+  }
+  if(detail>0f){
+   paint.alpha=(255*detail).roundToInt()
+   c.drawBitmap(im,0f,0f,paint)
+   paint.alpha=255
+  }
+ }
  if(im===spine && full!=null && blend>0f){
  paint.alpha=(blend*255).roundToInt()
  c.drawBitmap(full,0f,0f,paint)
@@ -472,6 +511,29 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  val trim=if(binding=="Paperback")358f else 350f
  val cut=if(binding=="Paperback")238f else 230f
  val block=depth-2f*board
+ // Back the textured strips with one sealed page block. The inset stays
+ // inside the concave fore-edge, even in the exploded binding view.
+ val innerCut=cut+foreCurve[4]*amount
+ for(i in 0..7){
+  project(0,if(i and 1==0)-235f else innerCut,if(i and 2==0)-trim else trim,
+   if(i and 4==0)board-d else d-board)
+  corners[i*2]=dest[0]
+  corners[i*2+1]=dest[1]
+ }
+ paperCore.rewind()
+ fun coreFace(a:Int,b:Int,c:Int,d:Int){
+  val x=corners[a];val y=corners[a+1]
+  if((corners[b]-x)*(corners[d+1]-y)<=(corners[b+1]-y)*(corners[d]-x))return
+  paperCore.moveTo(x,y)
+  paperCore.lineTo(corners[b],corners[b+1])
+  paperCore.lineTo(corners[c],corners[c+1])
+  paperCore.lineTo(corners[d],corners[d+1])
+  paperCore.close()
+ }
+ coreFace(8,10,14,12);coreFace(2,0,4,6)
+ coreFace(0,8,12,4);coreFace(10,2,6,14)
+ coreFace(0,2,10,8);coreFace(12,14,6,4)
+ c.drawPath(paperCore,coreInk)
  if(gap>0){
  if(ca<0f&&gap>0f)panel(null,240f,-360f,d-board+gap,-480f,0f,0f,0f,720f,0f,.17f)
  panel(null,-240f,-360f,board-d-gap,480f,0f,0f,0f,720f,0f,.19f)
@@ -534,7 +596,10 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  panel(null,-240f,-360f,z-board,480f,0f,0f,0f,0f,board)
  panel(null,-240f,360f,z,480f,0f,0f,0f,0f,-board,.3f)
  }
- for(i in 0 until 12){
+ // During straight extraction all twelve strips share one plane.
+ if(amount==0f && gap==0f){
+  panel(spine,-240f,-360f,-d,0f,0f,depth,0f,720f,0f)
+ }else for(i in 0 until 12){
  val t=i/12f;val next=(i+1)/12f
  val x=-240f-gap*.65f-amount*curve[i]
  panel(spine,x,-360f,depth*t-d,-240f-gap*.65f-amount*curve[i+1]-x,0f,depth/12+.35f,0f,720f,0f,(.035f+.23f*abs(cos((t+.042f)*PI).toFloat()-.25f*sa))*amount,t,next)
