@@ -15,8 +15,11 @@ import kotlin.math.*
 internal class ShelfEdges { val offsets=mutableMapOf<String,Offset>() }
 internal val shelfEdges=staticCompositionLocalOf<ShelfEdges?>{null}
 
-private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,book:JSONObject?,art:BookArt){
- val thumb=book?.let{art.thumbKey(it)}
+internal fun pickupBlend(progress:Float):Float{
+ return openingStep(progress,.065f,.14f)
+}
+
+private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,book:JSONObject?){
  val ink=runCatching{Color.parseColor(book?.str("color"))}.getOrDefault(0xff392819.toInt())
  val board=androidx.core.graphics.ColorUtils.blendARGB(ink,Color.BLACK,.42f)
  val depth=if(slot.face) .32f else .91f+(slot.key.hashCode() and 15)*.006f
@@ -26,8 +29,8 @@ private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,bo
 // spines so adjacent books occlude the projections, regardless of draw order.
 internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books:Map<String,JSONObject>,
  contacts:Map<String,ShelfContact>,rails:Map<String,BookendRail>,base:Float,
- light:State<Lamp>,missing:State<String?>,art:BookArt,edges:ShelfEdges)=drawWithCache{
- val entries=slots.map{DepthItem(it,places.getValue(it.key),contacts[it.key],books[it.ids.firstOrNull()],art)}
+ light:State<Lamp>,missing:State<String?>,art:BookArt,jackets:Map<String,Bitmap>,edges:ShelfEdges,flight:ShelfFlight?)=drawWithCache{
+ val entries=slots.map{DepthItem(it,places.getValue(it.key),contacts[it.key],books[it.ids.firstOrNull()])}
  val rect=RectF()
  val shadow=Paint(Paint.FILTER_BITMAP_FLAG).apply{colorFilter=PorterDuffColorFilter(0xff1b0a02.toInt(),PorterDuff.Mode.SRC_IN)}
  val cover=Paint(Paint.FILTER_BITMAP_FLAG).apply{alpha=115}
@@ -40,6 +43,9 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
   val c=drawContext.canvas.nativeCanvas
   val eye=light.value.parallax
   val removed=missing.value
+  val gap=removed?.let{places[it]}
+  val progress=if(gap!=null&&flight!=null&&flight.key.value==removed)flight.progress.value else 1f
+  val blend=pickupBlend(progress)
   c.save()
   c.scale(unit,unit)
   c.clipRect(6f,5f,2*mid-6f,194f)
@@ -48,7 +54,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val slot=item.slot
    val r=item.box
    val key=slot.key
-   if(key==removed)continue
+   if(key==removed && (slot.ids.isEmpty() || if(pass==0)progress>=.35f else blend>=1f))continue
    if(slot.ids.isEmpty()){
     if(pass==0 && !slot.isStop){
      val bitmap=art.decor.cached(slot.decor)?:continue
@@ -63,7 +69,9 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
     continue
    }
    val contact=rails[key]?.contacts?.value?.get(key)?:item.contact
-   val degrees=contact?.degrees?:0f
+   val rest=contact?.degrees?:0f
+   val degrees=if(gap!=null&&key!=removed&&slot.ids.size==1&&!slot.face&&contact!=null&&rails[key]===rails[removed])
+    flightLean(rest,gapResponse(r,gap),progress) else rest
    val angle=degrees*(PI/180).toFloat()
    val sin=sin(angle);val cos=cos(angle)
    val w=r.width;val h=r.height
@@ -84,9 +92,12 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
     for(k in 3 downTo 0){
      val f=k*1.8f
      paint.color=if(k==0)0x530f0600 else 0x200f0600
+     if(key==removed)paint.alpha=(paint.alpha*(1f-openingStep(progress,0f,.35f))).roundToInt()
      c.drawRoundRect(-f,-f,w+f,h+f,2f+f,2f+f,paint)
     }
    }else{
+    val fading=key==removed && blend>0f
+    if(fading)c.saveLayerAlpha(min(dx,0f)-1f,min(dy,0f)-1f,w+max(dx,0f)+1f,h+max(dy,0f)+1f,((1f-blend)*255).roundToInt())
     val a=if(dx>=0)w else 0f
     // Skew cached rectangles instead of tessellating a new path for each sensor sample.
     if(abs(dx)>.15f){
@@ -97,7 +108,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      paint.color=item.board
      c.drawRect(rect,paint)
      if(abs(dx)>1.2f && !slot.face && slot.ids.size==1){
-      item.thumb?.let{art.peekThumb(it)}?.let{c.drawBitmap(it,null,rect,cover)}
+      jackets[key]?.let{c.drawBitmap(it,null,rect,cover)}
       paint.strokeWidth=.65f
       paint.color=0x70ffeecc
       c.drawLine(dx,0f,dx,h,paint)
@@ -126,6 +137,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      }
      c.restore()
     }
+    if(fading)c.restore()
    }
    c.restore()
   }

@@ -1,7 +1,7 @@
 {
-  "liteHash": "a2cca7df10925061ae78fb5b8658c6b80c40eebf749ca1eac57e7eed1c914def",
-  "standard": "0.4.43",
-  "notes": "Books now show page edges, textured covers and cast shadows on the shelf. Turn on Shelf parallax in Reading room to shift the view as you tilt. Book previews keep their depth during pickup and return.",
-  "lite": "0.4.43",
-  "standardHash": "fd0ed346bc43dc2efabf8f26d07232d8b57dc140bd143d0a09e05c01c8144b3c"
+  "liteHash": "10f01c1f8e9ab21e534958ae8044b04105b3548e6e90b5fdf6902e2284fae49b",
+  "standard": "0.4.44",
+  "notes": "Recessed shelf interiors, tilt-responsive woodwork and smoother transitions between the shelf and 3D book previews.",
+  "lite": "0.4.44",
+  "standardHash": "4c3b6fdf821c1d98e649ad8924f8db75ebe0166dbe53101af166bcb621046777"
 }

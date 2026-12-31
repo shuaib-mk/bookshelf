@@ -131,6 +131,7 @@ private class CoverPosition {
  val pose=poseLocal.current
  val slotKey=shelfSlot.current
  val edges=shelfEdges.current
+ val flight=shelfFlight.current
  val handling=handlingLocal.current
  val launchBook=rememberUpdatedState {
  val rect=position.bounds()
@@ -141,7 +142,7 @@ private class CoverPosition {
  val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false){launchBook.value()} else Modifier
  val id=b.id()
  val source=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
- Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).then(if(slotKey!=null)Modifier.bindingRelief(spine,b.material()!="Leather") else Modifier).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds()){if(slotKey!=null&&flight!=null)1f-pickupBlend(flight.progress.value) else 0f} else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).then(if(slotKey!=null)Modifier.bindingRelief(spine,b.material()!="Leather") else Modifier).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -287,7 +288,7 @@ private class CoverPosition {
  motion.updateBounds(0f,1f)
  try{motion.animateTo(target,spring(.88f,stiffness,.001f),initialVelocity=velocity)}
  finally{motion.updateBounds(null,null)}
- }else motion.animateTo(target,tween((duration*1.56f*weight.time*abs(target-motion.value)).toInt(),easing=FastOutSlowInEasing))
+ }else motion.animateTo(target,tween((duration*1.56f*weight.time*abs(target-motion.value)).toInt(),easing=if(startEdge!=Offset.Zero)androidx.compose.animation.core.CubicBezierEasing(.36f,0f,.64f,1f) else FastOutSlowInEasing))
  if(!opening){
  if(spine)handling.land(weight)
  active=false;directRead=false;prepared=null

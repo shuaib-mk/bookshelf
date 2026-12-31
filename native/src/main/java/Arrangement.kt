@@ -538,18 +538,26 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  else Modifier.matchParentSize()
  val growing=group==building&&layered
  Box(rowModifier){
- if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).then(
- if(growing)Modifier.unfoldShelf{drop.value} else Modifier))
- if(layered&&!growing){
- val members=rows[group].orEmpty()
  val rowLamp=remember(displayLamp,window,group){derivedStateOf{
   if(group in window.value)displayLamp.value else Lamp()
  }}
+ if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).then(
+ if(growing)Modifier.unfoldShelf{drop.value} else Modifier),rowLamp)
+ if(layered&&!growing){
+ val members=rows[group].orEmpty()
  val missing=remember(members,flight,owner){derivedStateOf{
   val pickup=flight?.key?.value?:lifted.value?.takeIf{it.owner===owner}?.slotKey
   pickup?.takeIf{key->members.any{it.key==key}}
  }}
- Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,edges))
+ // Snapshot the jacket art once per row. Opening a book warms the thumbnail
+ // cache and must not recolor its binding halfway through the return.
+ val jackets=remember(members,byId,art){
+  members.mapNotNull{slot->
+   val book=byId[slot.ids.singleOrNull()]?:return@mapNotNull null
+   art.peekThumb(art.thumbKey(book))?.let{slot.key to it}
+  }.toMap()
+ }
+ Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight))
  }
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
@@ -694,6 +702,19 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
+ }
+ // Keep the moving lip outside the offscreen row so a scroll can reuse the books.
+ if(layered && !expand && timing>0 && intro==null && finish.preset in 1..4 && finish.image.isEmpty()){
+  for(index in visible)if(index!=building)key("lip",index){
+   Spacer(Modifier.offset(y=(213*index).dp).fillMaxWidth().height(60.dp).graphicsLayer{
+    transformOrigin=TransformOrigin(.5f,0f)
+    val y=((index+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)
+    scaleY=1f-.32f*(2f*y-1f).coerceIn(-1f,1f)
+   }.drawWithCache{
+    val shade=Brush.verticalGradient(0f to Color.Transparent,.22f to Color(0x29150500),1f to Color.Transparent)
+    onDrawBehind{drawRect(shade)}
+   })
+  }
  }
  ShelfLife(lib,expand){activeShelf->
  val alive=remember(items){items.any{studioByCode[it.decor]?.plantDecor==true}}
@@ -906,13 +927,26 @@ internal val oakShading=listOf(
  .96f to 0x14301005, 1f to 0x60200B04)
 internal const val oakEdge=0x50210F08
 
-@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier){
+@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null){
  val lamp=lampLocal.current
  val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
  val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Box(modifier){
  val bitmap=if(finish.background.isEmpty())shelfAsset(R.drawable.walnut) else rememberShelfImage(finish.background)
- if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
+ if(bitmap!=null && finish.preset in 1..4 && finish.image.isEmpty()){
+  Spacer(Modifier.matchParentSize().graphicsLayer().drawWithCache{
+   val cabinet=CabinetPlanes(bitmap.asAndroidBitmap(),size.width,size.height,finish.preset,finish.color)
+   onDrawBehind{
+    val eye=(view?:lamp).value
+    cabinet.render(drawContext.canvas.nativeCanvas,eye.parallax,eye.elevation*.65f)
+   }
+  })
+  Spacer(Modifier.fillMaxWidth().fillMaxHeight(.52f).drawWithCache{
+   val shade=Brush.verticalGradient(0f to Color.Transparent,.115f to Color(0x54150500),
+    .34f to Color(0x30150500),1f to Color.Transparent)
+   onDrawBehind{drawRect(shade)}
+  })
+ }else if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
  else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
  Spacer(Modifier.matchParentSize().drawWithCache{
  val h=size.height
@@ -929,7 +963,7 @@ internal const val oakEdge=0x50210F08
  drawRect(tone)
  drawRect(vertical)
  drawRect(horizontal)
- if(finish.image.isEmpty()){
+ if(finish.background.isEmpty()){
   drawRect(recess,topLeft=Offset(0f,h*.042f),size=androidx.compose.ui.geometry.Size(size.width,h*.873f))
   drawRect(hood)
  }

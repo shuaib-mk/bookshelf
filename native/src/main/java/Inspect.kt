@@ -132,8 +132,11 @@ import kotlin.math.*
  progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
- Canvas(Modifier.fillMaxSize().graphicsLayer()){
- val t=progress.value
+ Canvas(Modifier.fillMaxSize().graphicsLayer{
+  if(shelfPreview)alpha=openingStep(progress.value,0f,.065f)
+ }){
+ val raw=progress.value
+ val t=if(shelfPreview)raw*openingStep(raw,0f,.24f) else raw
  val c=drawContext.canvas.nativeCanvas
  val w=size.width
  val push=bridge.push
