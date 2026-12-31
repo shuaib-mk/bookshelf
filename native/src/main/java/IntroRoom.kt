@@ -14,7 +14,7 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 internal val roomLocal=staticCompositionLocalOf<RoomMaterials?>{null}
-internal enum class Part { WOOD, BOOK, OBJECT, VINE }
+internal enum class Part { WOOD, DEPTH, BOOK, OBJECT, VINE }
 internal class SurfacePart(val part:Part,val layer:GraphicsLayer,val angle:()->Float){
  var node:LayoutCoordinates?=null
 }

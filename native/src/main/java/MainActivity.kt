@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import org.json.*
 import kotlinx.coroutines.*
 import androidx.lifecycle.lifecycleScope
@@ -40,7 +41,7 @@ val serif=FontFamily(Font(R.font.serif))
 val bg=Color(0xff151515)
 val card=Color(0xff232323)
 val muted=Color(0xffb3b3b3)
-class PickPose(var angle:Float=0f,var shelfKey:String?=null)
+class PickPose(var angle:Float=0f,var shelfKey:String?=null,var edge:Offset=Offset.Zero)
 val shelfSlot=compositionLocalOf<String?>{null}
 internal class ShelfFlight(val key:androidx.compose.runtime.State<String?>,val progress:androidx.compose.runtime.State<Float>)
 internal val shelfFlight=staticCompositionLocalOf<ShelfFlight?>{null}
@@ -129,17 +130,18 @@ private class CoverPosition {
  val angle=sourceLean.current
  val pose=poseLocal.current
  val slotKey=shelfSlot.current
+ val edges=shelfEdges.current
  val handling=handlingLocal.current
  val launchBook=rememberUpdatedState {
  val rect=position.bounds()
- if(rect!=null){pose.angle=angle.value;pose.shelfKey=slotKey
- try{open(rect)}finally{pose.angle=0f;pose.shelfKey=null}}
+ if(rect!=null){pose.angle=angle.value;pose.shelfKey=slotKey;pose.edge=slotKey?.let{edges?.offsets?.get(it)}?:Offset.Zero
+ try{open(rect)}finally{pose.angle=0f;pose.shelfKey=null;pose.edge=Offset.Zero}}
  rect!=null
  }
  val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false){launchBook.value()} else Modifier
  val id=b.id()
  val source=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
- Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).then(if(slotKey!=null)Modifier.bindingRelief(spine,b.material()!="Leather") else Modifier).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -188,6 +190,7 @@ private class CoverPosition {
  var origin by remember{mutableStateOf(Rect.Zero)}
  val picked=remember{PickPose()}
  var flightKey by remember{mutableStateOf<String?>(null)}
+ var startEdge by remember{mutableStateOf(Offset.Zero)}
  var startLean by remember{mutableFloatStateOf(0f)}
  var spine by remember{mutableStateOf(false)}
  var opening by remember{mutableStateOf(false)}
@@ -225,7 +228,7 @@ private class CoverPosition {
  fun show(b:JSONObject,rect:Rect,side:Boolean){
  if(active)return
  handling.dropped=false
- flightKey=picked.shelfKey;startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
+ flightKey=picked.shelfKey;startEdge=picked.edge;startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
  }
  val bridge=readingMotion.current
  val art=artLocal.current
@@ -310,14 +313,20 @@ private class CoverPosition {
  var barHeight by remember{mutableStateOf(86.dp)}
  val dynamic=lib.data.optBoolean("dynamicLight",false)
  val onShelf by remember(lib){derivedStateOf{lib.tab<=1}}
- val needsLamp=dynamic&&overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
+ val parallax=lib.data.optBoolean("shelfParallax",false)&&lib.data.optInt("motionMs",310)>0
+ val needsLamp=(dynamic||parallax)&&overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
  // Avoid sensor teardown and binder work during rapid navigation.
  var keepLamp by remember{mutableStateOf(needsLamp)}
  LaunchedEffect(needsLamp){
   if(!needsLamp)kotlinx.coroutines.delay(1200)
   keepLamp=needsLamp
  }
- val lamp=rememberLamp(dynamic&&(needsLamp||keepLamp),preserve=dynamic)
+ val sensor=rememberLamp((dynamic||parallax)&&(needsLamp||keepLamp),preserve=dynamic||parallax)
+ val lamp=remember(sensor,dynamic,parallax){derivedStateOf{
+  val sample=sensor.value
+  val source=if(dynamic)sample else Lamp()
+  if(parallax)source.copy(parallax=kotlin.math.round(sample.tilt*48f)/48f) else source
+ }}
  val glassDock=remember{GlassDock()}
  val lifted=remember{mutableStateOf<DecorLift?>(null)}
  // Keep the providers stable during pickup and landing. Only the draw layers
@@ -401,7 +410,7 @@ private class CoverPosition {
  if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge,if(directRead)null else motion.asState())
  val underReader=remember{derivedStateOf{bridge.open>=1f}}
  if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
- Inspect(lib,b,prepared!!,origin,spine,startLean,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
+ Inspect(lib,b,prepared!!,origin,spine,startLean,startEdge,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
  }
  }
  val free=overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide

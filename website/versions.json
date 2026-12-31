@@ -1,7 +1,7 @@
 {
-  "liteHash": "850ad130877dee76033618ce7170e24dd58745ba72e9fb785bd98235b01f3932",
-  "standard": "0.4.42",
-  "notes": "Shelf extras keep their place during downloads. Book controls use a simpler layout and shelf preparation waits for gestures to finish.",
-  "lite": "0.4.42",
-  "standardHash": "deb560b43dbc87e90185eb3c46525e2a0741b55cda19526e228199eef51daa79"
+  "liteHash": "a2cca7df10925061ae78fb5b8658c6b80c40eebf749ca1eac57e7eed1c914def",
+  "standard": "0.4.43",
+  "notes": "Books now show page edges, textured covers and cast shadows on the shelf. Turn on Shelf parallax in Reading room to shift the view as you tilt. Book previews keep their depth during pickup and return.",
+  "lite": "0.4.43",
+  "standardHash": "fd0ed346bc43dc2efabf8f26d07232d8b57dc140bd143d0a09e05c01c8144b3c"
 }

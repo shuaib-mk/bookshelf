@@ -25,7 +25,7 @@ import org.json.*
 import kotlinx.coroutines.*
 import kotlin.math.*
 
-@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,side:Boolean,startLean:Float,directRead:Boolean,progress:Animatable<Float,AnimationVector1D>,close:()->Unit,panel:(String)->Unit){
+@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,directRead:Boolean,progress:Animatable<Float,AnimationVector1D>,close:()->Unit,panel:(String)->Unit){
  val art=artLocal.current
  val bridge=readingMotion.current
  val lighting=lampLocal.current
@@ -51,19 +51,25 @@ import kotlin.math.*
  val scope=rememberCoroutineScope()
  var momentum by remember{mutableStateOf<Job?>(null)}
  var drag by remember{mutableFloatStateOf(0f)}
- var pitch by remember{mutableFloatStateOf(-2.4f)}
+ val shelfPreview=startEdge!=androidx.compose.ui.geometry.Offset.Zero
+ var pitch by remember{mutableFloatStateOf(if(shelfPreview)-16f else -2.4f)}
  var zoom by remember{mutableFloatStateOf(1f)}
  fun rotate(to:Float){
  momentum?.cancel()
  momentum=scope.launch{
  val now=turn.value+drag
  val oldPitch=pitch;val oldZoom=zoom
+ val restingPitch=when{
+  !shelfPreview||to==0f||to==180f->0f
+  to==90f->-13f
+  else->-16f
+ }
  val target=to+360*round((now-to)/360)
  drag=0f
  turn.snapTo(now)
  turn.animateTo(target,tween((430*weight.time).toInt())){
  val u=if(abs(target-now)<.01f)1f else ((value-now)/(target-now)).coerceIn(0f,1f)
- pitch=oldPitch*(1-u);zoom=1f+(oldZoom-1f)*(1-u)
+ pitch=oldPitch+(restingPitch-oldPitch)*u;zoom=1f+(oldZoom-1f)*(1-u)
  }
  }
  }
@@ -132,8 +138,10 @@ import kotlin.math.*
  val w=size.width
  val push=bridge.push
  val h=min(size.height*(if(landscape).73f-.352f*push else .378f),w*.83f)
- val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*t
- val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*t
+ val pickup=if(side&&!directRead&&!bridge.ending)sin(PI*t.coerceIn(0f,.4f)/.4f).toFloat().let{it*it} else 0f
+ val travel=t*(1f-.38f*pickup)
+ val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*travel
+ val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-h*.028f*pickup
  val flat=bridge.flatten
  val sideAngle=(turn.value+drag)*(1-flat)*PI/180.0
  val footprint=(abs(cos(sideAngle))+.30*abs(sin(sideAngle))).toFloat()
@@ -154,16 +162,17 @@ import kotlin.math.*
  if(stacked)c.rotate(90f*(1-t),w/2,h/2)
  val sx=(if(stacked)origin.height else origin.width)/(base*(if(side)vol.depth else initial.width.toFloat()))
  val sy=(if(stacked)origin.width else origin.height)/(base*720f)
- c.translate(w/2,h/2);c.scale(sx+(1-sx)*t,sy+(1-sy)*t);c.translate(-w/2,-h/2)
+ c.translate(w/2,h/2);c.scale((sx+(1-sx)*travel)*(1f+.06f*pickup),(sy+(1-sy)*travel)*(1f+.06f*pickup));c.translate(-w/2,-h/2)
  val start=if(side)90f else 0f
  val target=if(bridge.ending)180f else if(directRead)20f else turn.value+drag
  val nearest=start+360*round((target-start)/360)
- val yaw=nearest+(target-nearest)*t
+ val yaw=nearest+(target-nearest)*travel
  val face=if(bridge.ending)yaw else yaw+(360f*round(yaw/360f)-yaw)*flat
  val lens=1+(w/(480*base)-1)*bridge.push
  vol.lighting=lighting.value
  vol.separation=split.coerceIn(0f,1f)*t
- if(bridge.open==0f)vol.draw(c,w,h,face,pitch*t*(1-flat)+split*8,(1+(zoom-1)*t*(1-flat))*lens*(1-.29f*split),t*(1-flat))
+ if(bridge.open==0f)vol.drawPickup(c,w,h,face,pitch*t*(1-flat)+split*8,
+  (1+(zoom-1)*t*(1-flat))*lens*(1-.29f*split),t*(1-flat),travel,startEdge,origin,side)
  c.restore()
  }
  if(!directRead){
@@ -209,4 +218,16 @@ import kotlin.math.*
 }
 
 }
+}
+
+internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Float,pitch:Float,
+ zoom:Float,amount:Float,travel:Float,edge:androidx.compose.ui.geometry.Offset,origin:Rect,side:Boolean){
+ // Convert the shelf projection into model units before the pickup scale.
+ val blend=(travel/.58f).coerceIn(0f,1f)
+ val carry=1f-blend*blend*(3f-2f*blend)
+ val edgeX=edge.x*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
+ val edgeY=edge.y*carry*720f/origin.height.coerceAtLeast(1f)
+ // The page block is most exposed while the spine passes the camera.
+ val lift=if(edge==androidx.compose.ui.geometry.Offset.Zero)0f else 24f*travel*(1f-travel)
+ draw(c,w,h,face,pitch-lift,zoom,amount,edgeX,edgeY,side)
 }

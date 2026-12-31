@@ -62,6 +62,10 @@ fun Library.collections()=((data.optJSONArray("collections")?.strings()?:emptyLi
  Switch(lib.data.optBoolean("dynamicLight",false),{lib.save(lib.data.with("dynamicLight" to it))})
  }
  if(lib.data.optBoolean("dynamicLight",false))LightStatus()
+ Row(verticalAlignment=Alignment.CenterVertically){
+ Text("Shelf parallax",Modifier.weight(1f))
+ Switch(lib.data.optBoolean("shelfParallax",false),{lib.save(lib.data.with("shelfParallax" to it))},enabled=lib.data.optInt("motionMs",310)>0)
+ }
  Title("Background",20)
  Row(Modifier.horizontalScroll(rememberScrollState())){
  listOf("graphite","ink","slate","automatic").forEach{theme->TextButton({lib.save(lib.data.with("theme" to theme))}){Text(theme,color=if(lib.data.str("theme")==theme)Color.White else muted)}}

@@ -467,7 +467,7 @@ private class IntroGpu {
   // Draw them over the ledge, behind all the bindings and ornaments.
   var grounded=false
   for(part in cab.pieces){
-   if(!grounded && part.part!=Part.WOOD){
+   if(!grounded && part.part!=Part.WOOD && part.part!=Part.DEPTH){
     grounded=true
     glDepthMask(false)
     for(item in cab.pieces){
@@ -485,6 +485,7 @@ private class IntroGpu {
    val s=sin(part.angle*.017453293f)
    val depth=when(part.part){
     Part.WOOD->-.26f
+    Part.DEPTH->-.16f
     Part.BOOK->-.04f
     Part.OBJECT->.018f
     Part.VINE->.055f

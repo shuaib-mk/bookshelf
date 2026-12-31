@@ -31,7 +31,7 @@ import android.content.Context
 import androidx.lifecycle.*
 import androidx.activity.compose.LocalActivity
 
-internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevation:Float=0f,val lux:Float=-1f,val ready:Boolean=false)
+internal data class Lamp(val tilt:Float=0f,val brightness:Float=.5f,val elevation:Float=0f,val lux:Float=-1f,val ready:Boolean=false,val parallax:Float=0f)
 
 @Composable internal fun rememberLamp(active:Boolean,reportLux:Boolean=false,preserve:Boolean=false):State<Lamp>{
  val ctx=LocalContext.current
@@ -110,11 +110,11 @@ internal class ShelfTouch : NestedScrollConnection {
      recovery=scope.launch{
       delay(200)
       while(android.os.SystemClock.uptimeMillis()-lastScroll<160L)delay(80)
-      if(start.ready && start!=live.value){
+      if((start.ready || start.parallax!=0f) && start!=live.value){
        animate(0f,1f,animationSpec=tween(360)){t,_ ->
         val now=live.value
         fun blend(a:Float,b:Float)=a+(b-a)*t
-        locked=now.copy(tilt=blend(start.tilt,now.tilt),
+        locked=now.copy(parallax=blend(start.parallax,now.parallax),tilt=blend(start.tilt,now.tilt),
          brightness=blend(start.brightness,now.brightness),
          elevation=blend(start.elevation,now.elevation))
        }

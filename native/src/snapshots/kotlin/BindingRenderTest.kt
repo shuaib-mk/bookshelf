@@ -47,4 +47,52 @@ class BindingRenderTest {
   }
   File("build/binding-check.png").outputStream().use{output.compress(Bitmap.CompressFormat.PNG,100,it)}
  }
+
+ @Test fun shelfPickupFrames(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val catalog=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects()
+  val output=Bitmap.createBitmap(1200,1360,Bitmap.Config.ARGB_8888)
+  val frame=Bitmap.createBitmap(240,340,Bitmap.Config.ARGB_8888)
+  val sheet=Canvas(output)
+  sheet.drawColor(Color.rgb(44,40,37))
+  val c=Canvas(frame)
+  for(row in 0..3){
+   val side=row!=2
+   val book=catalog.first{it.optInt("archiveId")==158}.with("id" to "test$row","binding" to "Hardcover","language" to if(row==1)"ar" else "en")
+   val vol=Volume(art,book)
+   val edge=androidx.compose.ui.geometry.Offset(if(row==0)19f else if(side)-25f else 5f,if(side)-19f else -7f)
+   val origin=androidx.compose.ui.geometry.Rect(0f,0f,if(side)50f else 139f,215f)
+   val lean=if(row==1||row==3)24f else 0f
+   val start=if(side)90f else 0f
+   val samples=listOf(0f,.055f,.21f,.48f,1f)
+   val pixels=IntArray(240*340)
+   for(t in (samples+(0..40).map{it/40f}).distinct()){
+    val j=samples.indexOf(t)
+    frame.eraseColor(Color.TRANSPARENT)
+    val pickup=kotlin.math.sin(Math.PI*t.coerceAtMost(.4f)/.4f).toFloat().let{it*it}
+    val travel=t*(1f-.38f*pickup)
+    c.save()
+    c.rotate(lean*(1-t),120f,170f)
+    val base=minOf(240f/680f,340f/930f)
+    val sx=origin.width/(base*(if(side)vol.depth else 480f))
+    val sy=origin.height/(base*720f)
+    c.scale((sx+(1-sx)*travel)*(1+.06f*pickup),(sy+(1-sy)*travel)*(1+.06f*pickup),120f,170f)
+    vol.drawPickup(c,240f,340f,start+(42f-start)*travel,-16f*t,1f,t,travel,edge,origin,side)
+    c.restore()
+    check(Color.alpha(frame.getPixel(120,170))>240)
+    // This edition has a red jacket. Check for a continuous light paper edge
+    // above its title even when rotating through a nearly edge-on pose.
+    frame.getPixels(pixels,0,240,0,0,240,340)
+    var paper=0
+    for(i in 0 until 240*110){
+     val pixel=pixels[i]
+     if(Color.alpha(pixel)>220 && Color.green(pixel)>135 && Color.blue(pixel)>105 &&
+        kotlin.math.abs(Color.red(pixel)-Color.green(pixel))<45)paper++
+    }
+    check(paper>30){"Missing page block at progress $t, row $row ($paper pixels)"}
+    if(j>=0)sheet.drawBitmap(frame,j*240f,row*340f,null)
+   }
+  }
+  File("build/pickup-check.png").outputStream().use{output.compress(Bitmap.CompressFormat.PNG,100,it)}
+ }
 }

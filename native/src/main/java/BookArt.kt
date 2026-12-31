@@ -62,8 +62,10 @@ class BookArt(val context: Context) {
  cache.trimToSize(cache.maxSize()/3)
  thumbs.trimToSize(thumbs.maxSize()/3)
  }
+ internal fun thumbKey(b:JSONObject)=b.id()+":"+b.str("image").hashCode()+":"+b.str("title")+":"+b.str("color")+":"+b.str("bands")+":"+b.optInt("archiveId")
+ internal fun peekThumb(key:String)=thumbs.get(key)
  fun thumbnail(b:JSONObject):Bitmap{
- val id=b.id()+":"+b.str("image").hashCode()+":"+b.str("title")+":"+b.str("color")+":"+b.str("bands")+":"+b.optInt("archiveId")
+ val id=thumbKey(b)
  thumbs.get(id)?.let{return it}
  val small=facePhoto(b.str("image"),120,180)?:if(b.optInt("archiveId")>0 && b.str("image").isBlank())runCatching{
  val asset="books/"+b.optInt("archiveId")+".jpg"
@@ -124,7 +126,13 @@ class BookArt(val context: Context) {
         c.save();c.rotate(-90f,w/2,center)
         p.shader=LinearGradient(0f,center-w/2,0f,center+w/2,gilt,null,Shader.TileMode.CLAMP)
         val base=center-(p.ascent()+p.descent())/2
-        p.setShadowLayer(1.7f,1f,1.6f,0xbb000000.toInt())
+        val gold=p.shader
+        p.shader=null
+        p.color=0x9bfff1bf.toInt()
+        c.drawText(text,w/2,base+1.3f,p)
+        p.color=Color.WHITE
+        p.shader=gold
+        p.setShadowLayer(1.4f,-.7f,-1.25f,0xbb000000.toInt())
         c.drawText(text,w/2,base,p)
         p.clearShadowLayer();p.shader=foil;c.restore()
     }
@@ -408,7 +416,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
   jacketHighlight.at(1f)
   spineHighlight.at(0f)
  }
- fun draw(c:Canvas,width:Float,height:Float,yaw:Float,pitch:Float,zoom:Float,amount:Float){
+ fun draw(c:Canvas,width:Float,height:Float,yaw:Float,pitch:Float,zoom:Float,amount:Float,edgeX:Float=0f,edgeY:Float=0f,fromSpine:Boolean=false){
  if(rtl){c.save();c.scale(-1f,1f,width/2,height/2)}
  val a=Math.toRadians(yaw.toDouble());val e=Math.toRadians(pitch.toDouble())
  val ca=cos(a).toFloat();val sa=sin(a).toFloat();val ce=cos(e).toFloat();val se=sin(e).toFloat()
@@ -416,8 +424,10 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  fun project(i:Int,x:Float,y:Float,z:Float){
  val zz=z*ca-x*sa
  val f=s*2200/(2200-(zz*ce+y*se)*amount)
- dest[i]=width/2+(x*ca+z*sa)*f
- dest[i+1]=height/2+(y*ce-zz*se)*f
+ // Anchor the near surface, projecting only the distance behind it.
+ val recess=if(fromSpine)(x+240f)/480f else (d-z)/depth
+ dest[i]=width/2+(x*ca+z*sa+edgeX*recess)*f
+ dest[i+1]=height/2+(y*ce-zz*se+edgeY*recess)*f
  }
  val coverStock=if(binding=="Paperback")"Paper" else binding
  var jacketLight:LinearGradient?=null
@@ -481,8 +491,9 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  (.08f-.024f*inset+.024f*slope*(1f+lighting.tilt)).coerceIn(0f,.35f),f,f+.125f)
  }
  }
- if(abs(se)*2200f>360f*amount){
- val y=if(se<0f)-360f else 360f
+ val capTilt=se+edgeY/(if(fromSpine)480f else depth)
+ if(abs(capTilt)*2200f>360f*amount){
+ val y=if(capTilt<0f)-360f else 360f
  cap.rewind()
  val joint=-240f-gap*.65f
  for(i in 0..12){
@@ -499,8 +510,8 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  c.drawPath(cap,capLip)
  }
  // A rectangular cap would poke through the curved page block.
- if(abs(se)*2200f>trim*amount){
- val y=if(se<0f)-trim else trim
+ if(abs(capTilt)*2200f>trim*amount){
+ val y=if(capTilt<0f)-trim else trim
  cutOutline.rewind()
  project(0,-240f,y,d-board)
  cutOutline.moveTo(dest[0],dest[1])
@@ -513,7 +524,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  cutOutline.close()
  c.save()
  c.clipPath(cutOutline)
- if(se<0f)panel(page,-240f,y,board-d,(cut+240f),0f,0f,0f,0f,block,.07f)
+ if(capTilt<0f)panel(page,-240f,y,board-d,(cut+240f),0f,0f,0f,0f,block,.07f)
  else panel(page,-240f,y,d-board,(cut+240f),0f,0f,0f,0f,-block,.28f)
  c.restore()
  }

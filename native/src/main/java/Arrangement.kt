@@ -333,7 +333,12 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val saved=lib.data
  scope.launch{if(snack.showSnackbar("Removed from shelf","Undo",duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed&&saved===lib.data)lib.commitShelf(name,initial,hidden)}
  }
- CompositionLocalProvider(lampLocal provides displayLamp){
+ val surfaceLamp=remember(displayLamp){derivedStateOf{
+  val light=displayLamp.value
+  if(light.parallax==0f)light else light.copy(parallax=0f)
+ }}
+ val edges=remember(items,editing,historical){ShelfEdges()}
+ CompositionLocalProvider(lampLocal provides surfaceLamp,shelfEdges provides edges){
  Column{
  BoxWithConstraints(Modifier.fillMaxWidth().then(if(expand)Modifier else Modifier.weight(1f))){
  val unit=LocalDensity.current.density
@@ -535,6 +540,17 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  Box(rowModifier){
  if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).then(
  if(growing)Modifier.unfoldShelf{drop.value} else Modifier))
+ if(layered&&!growing){
+ val members=rows[group].orEmpty()
+ val rowLamp=remember(displayLamp,window,group){derivedStateOf{
+  if(group in window.value)displayLamp.value else Lamp()
+ }}
+ val missing=remember(members,flight,owner){derivedStateOf{
+  val pickup=flight?.key?.value?:lifted.value?.takeIf{it.owner===owner}?.slotKey
+  pickup?.takeIf{key->members.any{it.key==key}}
+ }}
+ Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,edges))
+ }
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
  if(!layered&&((r.y+r.height)/213f).toInt() !in visible && slot.key!=source)return@forEach
@@ -905,12 +921,18 @@ internal const val oakEdge=0x50210F08
  else Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
  val edgeShade=if(oak)Color(oakEdge) else Color(0x66000000)
  val horizontal=Brush.horizontalGradient(listOf(edgeShade,Color.Transparent,Color.Transparent,edgeShade))
+ val recess=Brush.horizontalGradient(0f to Color(0x7A180B02),.043f to Color(0x10000000),.069f to Color(0x70100000),.18f to Color.Transparent,.82f to Color.Transparent,.931f to Color(0x69100000),.957f to Color(0x10FFFFFF),1f to Color(0x62140000))
+ val hood=Brush.verticalGradient(0f to Color.Transparent,.035f to Color.Transparent,.05f to Color(0x53130000),.13f to Color(0x6C100600),.36f to Color.Transparent)
  val glow=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset(size.width*.5f,h*.12f),max(size.width,h)*.86f)
  val rim=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset.Zero,size.width*.64f)
  onDrawBehind{
  drawRect(tone)
  drawRect(vertical)
  drawRect(horizontal)
+ if(finish.image.isEmpty()){
+  drawRect(recess,topLeft=Offset(0f,h*.042f),size=androidx.compose.ui.geometry.Size(size.width,h*.873f))
+  drawRect(hood)
+ }
  val light=lamp.value
  val illumination=(finish.light-50)/50f+(light.brightness-.5f)*.42f
  if(abs(light.tilt)>.015f){

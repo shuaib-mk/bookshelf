@@ -194,6 +194,8 @@ internal class ObjectMesh(val item:Ornament){
  drawLine(Color.Black,pivot,tip(m*PI/360,r*.53f),r*.061f,StrokeCap.Round)
  drawLine(Color.Black,pivot,tip(m*PI/30,r*.79f),r*.037f,StrokeCap.Round)
  drawCircle(Color(0xff93682c),r*.07f,pivot)
+ val glint=pivot+Offset(r*(-.39f+light.tilt*.5f),r*(-.48f+light.elevation*.22f))
+ drawCircle(Brush.radialGradient(listOf(Color(0x40FFF9E6),Color.Transparent),glint,r*.48f),r,pivot)
  }
  }
 }
