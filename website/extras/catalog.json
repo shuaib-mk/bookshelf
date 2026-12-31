@@ -1,0 +1,14 @@
+[
+  {
+    "id": "brass-owl",
+    "type": "decor",
+    "name": "Brass owl",
+    "sha256": "733ea6983a5dff67896db0f7f5b364568c0ad326346b0763499c04dbb2192879"
+  },
+  {
+    "id": "walnut",
+    "type": "finish",
+    "name": "Smoked walnut",
+    "sha256": "747d27d519a17390523a6c368ee0066c5771880c3b01534162d71562f087cebc"
+  }
+]
