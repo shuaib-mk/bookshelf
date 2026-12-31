@@ -13,8 +13,8 @@ android {
    minSdk 26
    targetSdk 36
    buildConfigField 'boolean', 'PLAY_STORE', project.hasProperty('playStore').toString()
-   versionCode 84
-   versionName '0.4.47'
+   versionCode 85
+   versionName '0.4.48'
  }
  if (project.hasProperty('shelfQa')) {
    sourceSets.debug.manifest.srcFile 'src/qa/AndroidManifest.xml'

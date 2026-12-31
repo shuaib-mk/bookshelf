@@ -13,6 +13,34 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CabinetRenderTest {
+ @Test fun shelfCeilingStaysUnderTheLip(){
+  val out=Bitmap.createBitmap(720,1600,Bitmap.Config.ARGB_8888)
+  val canvas=Canvas(out)
+  val resources=org.robolectric.RuntimeEnvironment.getApplication().resources
+  val atlas=resources.openRawResource(R.drawable.shelf_collection).use{android.graphics.BitmapFactory.decodeStream(it)}!!
+  val w=atlas.width/2
+  val h=atlas.height/2
+  for(preset in 1..4){
+   val wood=Bitmap.createBitmap(atlas,(preset-1)%2*w+1,(preset-1)/2*h+1,w-2,h-2)
+   val cabinet=CabinetPlanes(wood,720f,400f,preset,100)
+   cabinet.render(canvas,0f,0f)
+   canvas.translate(0f,400f)
+  }
+  java.io.File("build/shelf-ceilings.png").outputStream().use{out.compress(Bitmap.CompressFormat.PNG,100,it)}
+  val grid=Bitmap.createBitmap(720,400,Bitmap.Config.ARGB_8888)
+  for(preset in 1..4){
+   grid.eraseColor(Color.BLACK)
+   Canvas(grid).drawRect(0f,if(preset==2)50f else 37.5f,720f,400f,android.graphics.Paint().apply{color=Color.WHITE})
+   val cabinet=CabinetPlanes(grid,720f,400f,preset,100)
+   for(pitch in listOf(-1f,0f,1f)){
+    cabinet.render(Canvas(out),0f,pitch)
+    for(x in 100..620 step 40){
+     val seam=(0..50).first{Color.red(out.getPixel(x,it))>100}
+     check(seam in 22..27){"Preset $preset, pitch $pitch, seam $seam"}
+    }
+   }
+  }
+ }
  @Test fun backMovesInsideFixedTrimWithoutGaps(){
   val wood=Bitmap.createBitmap(480,320,Bitmap.Config.ARGB_8888)
   for(x in 0 until wood.width)for(y in 0 until wood.height)

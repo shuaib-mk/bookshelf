@@ -17,7 +17,7 @@ internal val shelfEdges=staticCompositionLocalOf<ShelfEdges?>{null}
 
 // Both renderers meet at the plane of the spines. Only the exposed length
 // of the cover belongs in front of the neighboring books.
-internal const val gripEnd=.024f
+internal const val gripEnd=.05f
 internal const val clearShelf=.22f
 internal fun exposedLength(progress:Float)=openingStep(progress,gripEnd,clearShelf)
 internal fun shelfContactAlpha(progress:Float)=1f-exposedLength(progress)
@@ -39,15 +39,22 @@ internal fun penumbraMask(wide:Boolean):Bitmap{
 }
 private val narrowShade by lazy{penumbraMask(false)}
 private val wideShade by lazy{penumbraMask(true)}
-internal fun pickupBlend(progress:Float)=if(progress<gripEnd)0f else 1f
-internal fun freeTravel(progress:Float):Float{
- val u=((progress-clearShelf)/(1f-clearShelf)).coerceIn(0f,1f)
- return u*openingStep(u,0f,.18f)
-}
+// Fade the shelf spine only after the matching model is opaque.
+internal fun pickupBlend(progress:Float)=openingStep(progress,gripEnd*.5f,gripEnd)
 
-// Project towards the shelf opening. Above eye level the spine hides the page block.
+// Give the short slide its own clock. exposedLength eases both ends of the
+// slide, then the free book starts from rest. Reverse the same path on return.
+internal fun shelfTimeline(time:Float):Float{
+ val t=time.coerceIn(0f,1f)
+ val slide=.34f
+ return if(t<slide)clearShelf*t/slide
+ else clearShelf+(1f-clearShelf)*easeBook((t-slide)/(1f-slide))
+}
+internal fun freeTravel(progress:Float):Float =
+ ((progress-clearShelf)/(1f-clearShelf)).coerceIn(0f,1f)
+
 internal fun visiblePageRise(top:Float,depth:Float):Float =
- ((top-90f)*.085f).coerceIn(0f,7f)*depth
+ min(12f*depth,(top-9f).coerceAtLeast(0f))
 
 private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,book:JSONObject?){
  val ink=runCatching{Color.parseColor(book?.str("color"))}.getOrDefault(0xff392819.toInt())
@@ -138,7 +145,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val x=contact?.left?:r.x
    val y=r.y-base-w*.5f*abs(sin)
    val reach=((mid-x-w*.5f-h*sin)/mid*14f+eye*8f)*item.depth
-   val rise=visiblePageRise(y+h*(1-cos),item.depth)
+   val rise=visiblePageRise(y+h*(1-cos)-w*.5f*abs(sin),item.depth)
    val across=reach*cos-rise*sin
    c.save()
    c.translate(x,y)
@@ -156,7 +163,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    }else{
     val length=if(key==removed)remaining else 1f
     val dx=across*length
-    val dy=(-rise*cos-reach*sin).coerceIn(-7f,0f)*length
+    val dy=(-rise*cos-reach*sin)*length
     if(slot.ids.size==1&&key!=removed){
      val offset=Offset(dx*unit,dy*unit)
      if(item.lastEdge!=offset || key !in edges.offsets){

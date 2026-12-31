@@ -134,7 +134,7 @@ import kotlin.math.*
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
  Canvas(Modifier.fillMaxSize().graphicsLayer{
-  if(shelfPreview)alpha=openingStep(progress.value,0f,gripEnd)
+  if(shelfPreview)alpha=openingStep(progress.value,0f,gripEnd*.5f)
  }){
  val raw=progress.value
  if(shelfPreview && raw<=0f)return@Canvas

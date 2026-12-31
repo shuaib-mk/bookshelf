@@ -116,7 +116,8 @@ class BindingRenderTest {
    val start=if(side)90f else 0f
    val samples=listOf(.055f,.135f,clearShelf,.48f,1f)
    val pixels=IntArray(240*340)
-   for(raw in (samples+(0..40).map{it/40f}).distinct()){
+   val timed=(0..35).map{shelfTimeline(it/35f)}
+   for(raw in (samples+timed+(0..40).map{it/40f}).distinct()){
     val j=samples.indexOf(raw)
     val t=freeTravel(raw)
     frame.eraseColor(Color.TRANSPARENT)

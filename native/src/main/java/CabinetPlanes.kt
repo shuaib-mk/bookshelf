@@ -49,7 +49,8 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
   val sight=level.coerceIn(-1f,1f)
   if(shift!=lastX||sight!=lastY){
    lastX=shift;lastY=sight
-   val rearTop=h*(.12f-.024f*sight)
+   // Keep the underside nearly edge-on. The trim ends at row 1 of 32.
+   val rearTop=h*(.061f-.004f*sight)
    val rearBase=h*(.818f-.051f*sight)
    for(y in 0..rows){
     val v=(y-top).toFloat().div(bottom-top).coerceIn(0f,1f)

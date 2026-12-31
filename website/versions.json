@@ -1,7 +1,7 @@
 {
-  "liteHash": "a8006b51edc1ba4977b234217401e3739ccd7826450f89c27a1ff5607395e345",
-  "standard": "0.4.47",
-  "notes": "Restored the deeper shadow under each shelf lip with a shorter fade that keeps book titles clear.",
-  "lite": "0.4.47",
-  "standardHash": "62dfa58224b99438e14f16737878df0456e54db224e395690cb9d5dc4c853ef2"
+  "liteHash": "57fd8637e9228234c072f4fe35c575253fa1e9d94d9d06f1c7768765cba27cf8",
+  "standard": "0.4.48",
+  "notes": "Restored visible page tops, flattened the shelf overhang and kept its shadow close to the lip. Books now ease into and out of their slots with a smoother 3D transition.",
+  "lite": "0.4.48",
+  "standardHash": "02c5ce2c1c30fecc8ad15baa66af6e12b5cd3d0ef0d197ea30422c12450bcd50"
 }

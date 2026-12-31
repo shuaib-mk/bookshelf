@@ -289,7 +289,18 @@ private class CoverPosition {
  motion.updateBounds(0f,1f)
  try{motion.animateTo(target,spring(.88f,stiffness,.001f),initialVelocity=velocity)}
  finally{motion.updateBounds(null,null)}
- }else motion.animateTo(target,tween((duration*1.56f*weight.time*abs(target-motion.value)).toInt(),easing=if(flightKey!=null)androidx.compose.animation.core.CubicBezierEasing(.36f,0f,.64f,1f) else FastOutSlowInEasing))
+ }else{
+ val distance=abs(target-motion.value)
+ val shelf=flightKey!=null
+ val easing=when{
+  !shelf->FastOutSlowInEasing
+  distance<.999f->androidx.compose.animation.core.CubicBezierEasing(.36f,0f,.64f,1f)
+  opening->androidx.compose.animation.core.Easing{t->shelfTimeline(t)}
+  else->androidx.compose.animation.core.Easing{t->1f-shelfTimeline(1f-t)}
+ }
+ val scale=if(shelf)1.85f else 1.56f
+ motion.animateTo(target,tween((duration*scale*weight.time*distance).toInt(),easing=easing))
+ }
  if(!opening){
  if(spine)handling.land(weight)
  active=false;directRead=false;prepared=null

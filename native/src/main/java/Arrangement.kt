@@ -945,12 +945,12 @@ internal const val oakEdge=0x50210F08
   })
   // The overhang shades the rear wood, behind every spine and page edge.
   Spacer(Modifier.fillMaxWidth().fillMaxHeight(.24f).graphicsLayer{
-   transformOrigin=TransformOrigin(.5f,.5f)
+   transformOrigin=TransformOrigin(.5f,.25f)
    scaleY=1f-.16f*sight()
   }.drawWithCache{
    val shade=Brush.verticalGradient(0f to Color.Transparent,.10f to Color.Transparent,
-    .22f to Color(0x48150500),.49f to Color(0x70150500),
-    .68f to Color(0x30150500),1f to Color.Transparent)
+    .19f to Color(0x48150500),.255f to Color(0x70150500),
+    .55f to Color(0x30150500),1f to Color.Transparent)
    onDrawBehind{drawRect(shade)}
   })
  }else if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)

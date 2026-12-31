@@ -5,12 +5,28 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
- @Test fun shelfHidesTopsAboveEyeLevel(){
+ @Test fun pageTopsRespectTheShelfLip(){
   for(d in listOf(.32f,.91f,1f)){
-   for(top in 0..90)assertEquals(0f,visiblePageRise(top.toFloat(),d),0f)
-   assertTrue(visiblePageRise(110f,d) in .1f..2f)
-   assertTrue(visiblePageRise(190f,d)<=7f)
+   assertEquals(12f*d,visiblePageRise(44f,d),.001f)
+   for(top in 0..90)assertTrue(visiblePageRise(top.toFloat(),d) in 0f..maxOf(0f,top-9f))
   }
+ }
+ @Test fun handoffFinishesBeforeTheBookLeavesTheRow(){
+  assertEquals(0f,pickupBlend(gripEnd*.5f),0f)
+  assertEquals(.5f,pickupBlend(gripEnd*.75f),.001f)
+  assertEquals(1f,pickupBlend(gripEnd),0f)
+  assertEquals(0f,shelfTimeline(0f),0f)
+  assertEquals(1f,shelfTimeline(1f),.0001f)
+  var last=0f
+  for(i in 0..1000){
+   val t=shelfTimeline(i/1000f)
+   assertTrue(t>=last)
+   if(exposedLength(t)>0f)assertEquals(1f,pickupBlend(t),.0001f)
+   if(freeTravel(t)>0f)assertEquals(1f,exposedLength(t),.0001f)
+   last=t
+  }
+  assertTrue(freeTravel(shelfTimeline(.35f))<.001f)
+  assertTrue(exposedLength(shelfTimeline(.33f))>.99f)
  }
  @Test fun projectionsRespectNeighborsOnBothSides(){
   for(count in 1..32){
