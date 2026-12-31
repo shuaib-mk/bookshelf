@@ -197,26 +197,20 @@ import androidx.core.content.FileProvider
  HorizontalDivider(color=lineColor)
  }
  }
- }else Column(Modifier.verticalScroll(panelScroll).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+ }else Column(Modifier.verticalScroll(panelScroll).padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(if(name=="Settings")4.dp else 14.dp)){
  if(busy)LinearProgressIndicator()
  when(name){
  "Settings"->{
  if(!BuildConfig.PLAY_STORE)SupportDeveloper(lib)
- PrivacyPanel(lib)
- Disclosure("Licenses & credits"){
-  val notices by produceState<List<String>>(emptyList(),ctx){
-   value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-    ctx.assets.open("credits.txt").bufferedReader().use{it.readText()}.replace("\r\n","\n").split("\n====\n")
-   }
-  }
-  for(notice in notices)Disclosure(notice.substringBefore('\n')){
-   androidx.compose.foundation.text.selection.SelectionContainer{
-    Text(notice.substringAfter('\n'),fontSize=14.sp,lineHeight=21.sp)
-   }
-  }
- }
+ Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+  TextButton({
+   runCatching{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://readvyn.vercel.app/#extras")))}
+    .onFailure{lib.error="Could not open the Readvyn website."}
+  },Modifier.weight(1f)){Text("Website & extras ↗")}
  val updatesContext=LocalContext.current
  if(!BuildConfig.PLAY_STORE)TextButton({updatesContext.startActivity(android.content.Intent(updatesContext,UpdateActivity::class.java))}){Text("App updates")}
+ }
+ Disclosure("Opening & walkthrough"){
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f).padding(end=12.dp)){
    Text("Play opening on every cold start")
@@ -224,7 +218,6 @@ import androidx.core.content.FileProvider
   }
   Switch(lib.everyOpening,lib::chooseOpening,Modifier.semantics{contentDescription="Play opening on every cold start"})
  }
- Disclosure("Opening & walkthrough"){
   TextButton({lib.tab=1;lib.introduction=true;route("")}){Text("Replay opening")}
   TextButton({lib.showGuide=true}){Text("Replay walkthrough")}
  }
@@ -249,6 +242,21 @@ import androidx.core.content.FileProvider
  TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
  Hint("Choose a Readvyn JSON or compressed backup. Restoring replaces this library.")
  }}
+ Disclosure("Privacy, storage & licenses"){
+ PrivacyPanel(lib)
+ Disclosure("Licenses & credits"){
+  val notices by produceState<List<String>>(emptyList(),ctx){
+   value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+    ctx.assets.open("credits.txt").bufferedReader().use{it.readText()}.replace("\r\n","\n").split("\n====\n")
+   }
+  }
+  for(notice in notices)Disclosure(notice.substringBefore('\n')){
+   androidx.compose.foundation.text.selection.SelectionContainer{
+    Text(notice.substringAfter('\n'),fontSize=14.sp,lineHeight=21.sp)
+   }
+  }
+ }
+ }
  if(lib.showGuide)Spacer(Modifier.height(84.dp))
  }
  "Cloud sync"->SyncPanel(lib)

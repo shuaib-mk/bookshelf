@@ -42,7 +42,8 @@ val card=Color(0xff232323)
 val muted=Color(0xffb3b3b3)
 class PickPose(var angle:Float=0f,var shelfKey:String?=null)
 val shelfSlot=compositionLocalOf<String?>{null}
-val shelfFlight=compositionLocalOf<Pair<String?,androidx.compose.runtime.State<Float>>?>{null}
+internal class ShelfFlight(val key:androidx.compose.runtime.State<String?>,val progress:androidx.compose.runtime.State<Float>)
+internal val shelfFlight=staticCompositionLocalOf<ShelfFlight?>{null}
 val poseLocal=staticCompositionLocalOf{PickPose()}
 val tabClearance=compositionLocalOf{0.dp}
 
@@ -57,7 +58,7 @@ class ReadingMotion{
 }
 val readingMotion=staticCompositionLocalOf{ReadingMotion()}
 val sourceLean=compositionLocalOf<androidx.compose.runtime.State<Float>>{mutableFloatStateOf(0f)}
-val movingCover=compositionLocalOf<androidx.compose.runtime.State<Rect?>>{mutableStateOf(null)}
+val movingCover=compositionLocalOf<androidx.compose.runtime.State<Pair<String,Rect>?>>{mutableStateOf(null)}
 val artLocal=staticCompositionLocalOf<BookArt>{error("Missing artwork")}
 class MainActivity:ComponentActivity(){
  private val lib by viewModels<Library>()
@@ -136,7 +137,9 @@ private class CoverPosition {
  rect!=null
  }
  val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false){launchBook.value()} else Modifier
- Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(moving.value!=null&&moving.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ val id=b.id()
+ val source=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
+ Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds())0f else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -233,16 +236,20 @@ private class CoverPosition {
  if(opening && b!=null && prepared==null){
  bridge.ending=false
  // Keep the source visible while decoding and uploading the three faces.
- prepared=withContext(Dispatchers.Default){
- val volume=Volume(art,b)
- volume.front.prepareToDraw()
+ val model=withContext(coverWorkers){
+ // Start uploading the jacket while the page block and other faces are built.
+ val front=if(art.constrained)null else async{art.face(b,"image").also{it.prepareToDraw()}}
+ val back=art.face(b,"back").also{it.prepareToDraw()}
+ ensureActive()
+ val jacket=front?.await()?:art.face(b,"image").also{it.prepareToDraw()}
+ val volume=Volume(art,b,front=jacket,back=back)
  volume.spine.prepareToDraw()
- volume.back.prepareToDraw()
  volume.fore.prepareToDraw()
  volume.page.prepareToDraw()
  b to volume
  }
- withFrameNanos{}
+ if(opening&&lib.book?.id()==b.id())prepared=model
+ else {opening=false;active=false;directRead=false;handling.dropped=false}
  }
 
  }
@@ -319,8 +326,8 @@ private class CoverPosition {
  androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation{shelfTouch.light(lamp)}
  })
  val shelfLight=remember(lamp){derivedStateOf{if(active)frozenLight.value else shelfTouch.light(lamp)}}
- val flight=remember(flightKey){flightKey to motion.asState()}
- val movingOrigin=remember{derivedStateOf{if(active&&prepared!=null)origin else null}}
+ val movingOrigin=remember{derivedStateOf{if(active)prepared?.let{it.first.id() to origin} else null}}
+ val flight=remember{ShelfFlight(derivedStateOf{if(movingOrigin.value!=null)flightKey else null},motion.asState())}
  // Keep the shelf mounted for the return flight, but cull the entire layer when covered.
  val covered=remember{derivedStateOf{(active&&prepared!=null&&motion.value>=1f/1.8f)||bridge.open>=1f}}
  Box(Modifier.fillMaxSize().graphicsLayer{
@@ -539,10 +546,12 @@ internal class TabMotion(initial:Int){
  // Prepare the heavy, retained lists one at a time after navigation settles.
  // Never start the clock or GL renderer while their tab is transparent.
  var ready by remember{mutableStateOf(false)}
+ val host=LocalView.current.context as? MainActivity
  if(keepWarm && tab!=1 && !visited[0] && !on && !ready &&
-    !lib.introduction && !lib.showGuide && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
+    !lib.introduction && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
   LaunchedEffect(lib.tab){
-   delay(when(tab){0->550L;2->1250L;3->2050L;else->2850L})
+   delay(when(tab){0->340L;2->800L;3->1300L;else->1850L})
+   while(host!=null && android.os.SystemClock.uptimeMillis()-host.lastTouch<400L)delay(200)
    val queue=android.os.Looper.myQueue()
    suspendCancellableCoroutine<Unit>{continuation->
     val idle=android.os.MessageQueue.IdleHandler{
@@ -569,7 +578,7 @@ internal class TabMotion(initial:Int){
  // Fading both layers independently exposes the dark surface in between.
  alpha=if(base)1f else opacity.floatValue
  // Reuse the departing shelf while its spines and shadows slide away.
- compositingStrategy=if(base&&!on&&keepWarm&&tab<2)CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ compositingStrategy=if(base&&!on&&keepWarm)CompositingStrategy.Offscreen else CompositingStrategy.Auto
  translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
  }
  }

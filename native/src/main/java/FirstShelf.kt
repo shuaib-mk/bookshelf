@@ -186,7 +186,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
 }
 
 internal fun Slot.widthOf(book:JSONObject?)=when{
- book==null->studioByCode[decor]?.width(size)?:size.toFloat()
+ book==null->ornamentFor(decor)?.width(size)?:size.toFloat()
  ids.size>1->140f
  face->94f
  else->book.shelfWidth()

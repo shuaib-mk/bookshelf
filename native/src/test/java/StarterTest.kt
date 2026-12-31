@@ -7,13 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StarterTest {
- @Test fun missingFinishUsesOakButExplicitMonochromeSurvives(){
+ @Test fun missingAndRetiredFinishUseOak(){
   val db=demo()
   assertEquals("preset:1",db.shelfFinish("").background)
   assertEquals(100,db.shelfFinish("Classics").color)
   val mono=ShelfFinish("",0,50)
   db.put("shelfFinishes",JSONObject().put("",mono.json()))
-  assertEquals(mono,db.shelfFinish("Classics"))
+  assertEquals(defaultShelfFinish,db.shelfFinish("Classics"))
   assertEquals("#123456",demo().put("wood","#123456").shelfFinish("").wood)
  }
 
@@ -28,12 +28,17 @@ class StarterTest {
  val books=result.getJSONArray("books").objects()
  val byId=books.associateBy{it.id()}
  val order=slots.map{Slot(it.str("key"),it.getJSONArray("ids").strings(),it.str("d"),it.optInt("size"),it.optBoolean("face"))}
- for(width in listOf(360f,411f,600f,760f,800f,1100f)){
+ for(width in (320..760 step 5).map{it.toFloat()}+listOf(411f,800f,1100f)){
   val edge=width-57f
   val balanced=balanceStarter(order,byId,edge)
   assertEquals(order.map{it.key},balanced.map{it.key})
   val (places,last)=shelfLayout(balanced,byId,edge)
-  assertTrue(places.values.groupBy{((it.y+it.height)/213f).toInt()}.values.all{it.size>=3})
+  val rows=places.values.groupBy{((it.y+it.height)/213f).toInt()}
+  assertTrue("Sparse row at $width",rows.values.all{it.size>=3})
+  for(row in rows.values){
+   assertTrue("Overlapping slots at $width",row.sortedBy{it.x}.zipWithNext().all{(a,b)->a.x+a.width<=b.x+.01f})
+  }
+  assertEquals(balanced,balanceStarter(balanced,byId,edge))
   assertEquals(order.size,places.size)
   for(place in places.values){
    assertTrue(place.x>=0f && place.x+place.width<=edge+.1f)

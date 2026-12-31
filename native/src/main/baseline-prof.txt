@@ -1,0 +1,12 @@
+HSPLapp/q04ti/shelf/compose/MainActivityKt;->**(**)**
+HSPLapp/q04ti/shelf/compose/TabMotion;->**(**)**
+HSPLapp/q04ti/shelf/compose/ArrangementKt;->**(**)**
+HPLapp/q04ti/shelf/compose/InspectKt;->**(**)**
+HPLapp/q04ti/shelf/compose/InspectKt$**;->**(**)**
+HPLapp/q04ti/shelf/compose/Volume;->**(**)**
+HPLapp/q04ti/shelf/compose/BookArt;->**(**)**
+HPLapp/q04ti/shelf/compose/ReaderKt;->**(**)**
+HPLapp/q04ti/shelf/compose/Pages;->**(**)**
+HPLapp/q04ti/shelf/compose/PageShader;->**(**)**
+HPLapp/q04ti/shelf/compose/SpreadMesh;->**(**)**
+HPLapp/q04ti/shelf/compose/SpreadBinding;->**(**)**

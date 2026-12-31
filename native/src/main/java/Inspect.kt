@@ -67,7 +67,10 @@ import kotlin.math.*
  }
  }
  }
- BoxWithConstraints(Modifier.fillMaxSize().drawWithCache{
+ val window=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+ val screenDensity=androidx.compose.ui.platform.LocalDensity.current
+ val landscape=window.width>=with(screenDensity){560.dp.toPx()} && window.width>window.height*1.1f
+ Box(Modifier.fillMaxSize().drawWithCache{
  val light=Brush.radialGradient(listOf(Color(0xff444444),Color(0xff282828),Color(0xff111111)),center=androidx.compose.ui.geometry.Offset(size.width*.5f,size.height*.31f),radius=size.height*.59f)
  val fade=Brush.verticalGradient(listOf(Color(0x99000000),Color.Transparent),endY=size.height*.062f)
  onDrawBehind{
@@ -122,7 +125,6 @@ import kotlin.math.*
  }}.then(if(side&&!directRead&&draft==null)Modifier.bookGrip(handling,b,true){point->
  progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
  } else Modifier)){
- val landscape=maxWidth>=560.dp && maxWidth>maxHeight*1.1f
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
  Canvas(Modifier.fillMaxSize().graphicsLayer()){
  val t=progress.value

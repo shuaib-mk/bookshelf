@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs'
+import {cpSync,existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const config=JSON.parse(readFileSync('versions.json','utf8'))
@@ -10,7 +10,7 @@ async function publish(version,light){
  if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid version')
  const filename='Readvyn-'+(light?'Lite-':'')+version+'.apk'
  const source='packages/'+filename
- const path=light?'shelf-lite-v'+version+'/q04ti-Shelf-Lite-release.apk':'readvyn-v'+version+'/'+filename
+ const path=light&&version==='1.0.0'?'shelf-lite-v'+version+'/q04ti-Shelf-Lite-release.apk':'readvyn-v'+version+'/'+filename
  let file
  if(existsSync(source))file=readFileSync(source)
  else{
@@ -33,3 +33,10 @@ const safe=notes.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','
 const page=readFileSync('index.html','utf8').replaceAll('@standard',standard).replaceAll('@liteSize',small.size).replaceAll('@lite',lite).replaceAll('@size',main.size).replaceAll('@notes',()=>safe)
 writeFileSync('public/index.html',page)
 for(const file of ['icon.svg','style.css','library.webp','binding.webp','reading.webp','privacy.txt'])copyFileSync(file,'public/'+file)
+
+const extras=JSON.parse(readFileSync('extras/catalog.json','utf8'))
+for(const item of extras){
+ if(!/^[a-z0-9-]{1,48}$/.test(item.id)||!['decor','finish'].includes(item.type)||!existsSync('extras/'+item.id+'-preview.webp'))throw Error('Invalid extra '+item.id)
+ if(createHash('sha256').update(readFileSync('extras/'+item.id+'.webp')).digest('hex')!==item.sha256)throw Error('Hash mismatch '+item.id)
+}
+cpSync('extras','public/extras',{recursive:true})

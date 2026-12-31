@@ -18,13 +18,16 @@ import javax.net.ssl.HttpsURLConnection
 private const val siteHost="readvyn.vercel.app"
 private const val repository="shuaib-mk/bookshelf"
 private const val updateChannel="readify-releases"
+private val liteFeed=BuildConfig.APPLICATION_ID.endsWith(".lite")
+private val apkPrefix=if(liteFeed)"Readvyn-Lite-" else "Readvyn-"
+private val feed=if(liteFeed)"lite" else "standard"
 private const val jobId=45609
 private const val interval=12*60*60*1000L
 private val versionPattern=Regex("""[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}""")
 // Keep the original tag and a second APK filename for the first rebrand update.
 private fun releaseTag(version:String)=if(version=="0.4.28")"readify-v$version" else "readvyn-v$version"
 internal data class ReleaseApk(val version:String,val bytes:Long,val digest:String,val website:Boolean=false){
- val url get()=if(website)"https://$siteHost/releases/Readvyn-$version.apk" else "https://github.com/$repository/releases/download/${releaseTag(version)}/Readvyn-$version.apk"
+ val url get()=if(website)"https://$siteHost/releases/${apkPrefix}$version.apk" else "https://github.com/$repository/releases/download/${releaseTag(version)}/${apkPrefix}$version.apk"
 }
 internal fun newerVersion(a:String,b:String):Boolean{
  if(!versionPattern.matches(a)||!versionPattern.matches(b))return false
@@ -43,7 +46,7 @@ internal fun releaseFor(list:JSONArray,current:String):ReleaseApk?{
   val files=r.optJSONArray("assets")?:continue
   for(j in 0 until files.length()){
    val f=files.optJSONObject(j)?:continue
-   if(f.optString("name")!="Readvyn-$v.apk"||f.optString("state")!="uploaded")continue
+   if(f.optString("name")!="${apkPrefix}$v.apk"||f.optString("state")!="uploaded")continue
    val size=f.optLong("size")
    val hash=f.optString("digest")
    if(size !in 1L..300_000_000L||!hash.matches(Regex("sha256:[a-f0-9]{64}")))continue
@@ -58,13 +61,14 @@ internal fun siteRelease(raw:String):ReleaseApk{
  val version=manifest.getString("version")
  val hash=manifest.getString("sha256")
  val size=manifest.getLong("bytes")
- require(manifest.getString("package")=="app.q04ti.shelf.compose" && versionPattern.matches(version))
+ require(manifest.getString("package")==(if(liteFeed)"app.q04ti.shelf.compose.lite" else "app.q04ti.shelf.compose") && versionPattern.matches(version))
+ require(!liteFeed || hash!="6f20d287fa529c67e130cd74fcdb1b95cef8c6c45ff24860dc9c5ff36f9f6f80") // Retired Lite build, version code 1
  require(size in 1L..300_000_000L && hash.matches(Regex("[a-f0-9]{64}")))
  return ReleaseApk(version,size,hash,true)
 }
 
 private fun readSite():ReleaseApk{
- val c=connection("https://$siteHost/releases/standard.json")
+ val c=connection("https://$siteHost/releases/$feed.json")
  return try{siteRelease(c.inputStream.use{it.readBytesBounded()}.toString(Charsets.UTF_8))}
  finally{c.disconnect()}
 }
@@ -103,7 +107,8 @@ private fun connection(url:String,head:Boolean=false):HttpsURLConnection{
  throw IOException()
 }
 internal fun releaseChecksum(line:String):Pair<String,String>{
- val match=Regex("""([a-f0-9]{64})[ \t]+(?:Readvyn|Readify)-([0-9.]+)\.apk""").matchEntire(line.trim())
+ val label=if(liteFeed)"Readvyn-Lite" else "(?:Readvyn|Readify)"
+ val match=Regex("""([a-f0-9]{64})[ \t]+$label-([0-9.]+)\.apk""").matchEntire(line.trim())
   ?:throw IOException("Invalid release checksum")
  val version=match.groupValues[2]
  if(!versionPattern.matches(version))throw IOException("Invalid release version")
@@ -112,7 +117,8 @@ internal fun releaseChecksum(line:String):Pair<String,String>{
 
 // The release asset endpoint remains available when the API quota is exhausted.
 private fun latestAsset(current:String):ReleaseApk?{
- val c=connection("https://github.com/$repository/releases/latest/download/SHA256SUMS.txt")
+ val checksum=if(liteFeed)"SHA256SUMS-Lite.txt" else "SHA256SUMS.txt"
+ val c=connection("https://github.com/$repository/releases/latest/download/$checksum")
  val pair=try{
   val bytes=c.inputStream.use{it.readBytesBounded()}
   releaseChecksum(bytes.toString(Charsets.UTF_8))

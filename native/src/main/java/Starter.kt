@@ -22,8 +22,8 @@ internal fun starterLibrary(data:JSONObject):JSONObject{
  }
  val display=books.sortedBy{order.indexOf(it.optInt("archiveId")).let{i->if(i<0)Int.MAX_VALUE else i}}
  val items=JSONArray()
- val accents=mapOf(3 to ("pothos" to 89),11 to ("globe" to 90),19 to ("clock" to 83),
- 27 to ("bust" to 97),36 to ("camera" to 73),44 to ("cat" to 83))
+ val accents=mapOf(4 to ("pothos" to 95),9 to ("globe" to 84),20 to ("clock" to 88),
+ 25 to ("bust" to 93),38 to ("camera" to 82),45 to ("cat" to 88))
  display.forEachIndexed{i,b->
  accents[i]?.let{(kind,size)->items.put(Slot("studio-$kind",decor="studio:$kind",size=size).json())}
  items.put(Slot(b.id(),listOf(b.id()),face=b.optInt("archiveId") in setOf(11,1342,1661,1400,2600)).json())
@@ -45,14 +45,23 @@ internal fun balanceStarter(items:List<Slot>,books:Map<String,JSONObject>,edge:F
   var end=22f
   var covers=0
   var decor=0
+  var run=0
+  var singles=0
   for(j in i..items.lastIndex){
    end+=widths[j]
    if(end>edge && j>i)break
    if(items[j].face)covers++
    if(items[j].decor.isNotBlank())decor++
+   if(items[j].face||items[j].decor.isNotBlank()){
+    if(run==1)singles++
+    run=0
+   }else run++
    val gap=(edge-end)/edge.coerceAtLeast(1f)
-   val score=cost[j+1]+1f+gap*gap*12f+
-    (if(decor>1).45f else 0f)+(if(covers>1).25f else 0f)+(if(i==j)4f else 0f)
+   // Prefer grouped spines and one focal object per row, especially at the edges.
+   val score=cost[j+1]+1f+gap*gap*15f+
+    .46f*(singles+if(run==1)1 else 0)+
+    (if(decor>1)1.4f else 0f)+(if(covers>1).8f else 0f)+
+    (if(decor+covers==0).28f else 0f)+(if(j-i<2)4f else 0f)
    if(score<cost[i]){cost[i]=score;next[i]=j+1}
    end+=if(items[j].ids.isEmpty())5f else .8f
   }

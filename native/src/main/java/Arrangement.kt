@@ -182,7 +182,7 @@ internal fun shelfLayout(items:List<Slot>,byId:Map<String,JSONObject>,max:Float,
  val rawPlaces=items.mapIndexed{index,slot->
  val book=byId[slot.ids.firstOrNull()]
  val w=slot.widthOf(book)
- val h=when{book==null->studioByCode[slot.decor]?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*22f;slot.face->141f;else->book.shelfHeight()}
+ val h=when{book==null->ornamentFor(slot.decor)?.height(slot.size)?:w;slot.ids.size>1->slot.ids.size*22f;slot.face->141f;else->book.shelfHeight()}
  // Keep the final binding with its stop even at a row break.
  val next=items.getOrNull(index+1)?.takeUnless{it.rowStart&&(!sorted||expand)}
  val leads=slot.isStop&&slot.leftSide&&next?.isBinding==true
@@ -471,7 +471,17 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  if(grabbed.isNotEmpty()){velocity.addPosition(e.uptimeMillis,e.position);e.consume();cursor=e.position;move()}else{scroller.dispatchRawDelta(cursor.y-e.position.y);cursor=e.position}
  }
  }.then(if(expand)Modifier else Modifier.verticalScroll(scroller,enabled=!editing||resizing).padding(bottom=if(editing)0.dp else tabClearance.current))){
- Box(Modifier.fillMaxWidth().height(((row+1)*213).dp)){
+ val wildlifeTouch=remember{WildlifeTouch()}
+ Box(Modifier.fillMaxWidth().height(((row+1)*213).dp).pointerInput(wildlifeTouch){
+  awaitPointerEventScope{
+   while(true){
+    val event=awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+    val animal=wildlifeTouch.active?:continue
+    for(change in event.changes)if(change.pressed)
+     animal.near(change.position.x/density,change.position.y/density)
+   }
+  }
+ }){
  val finish=remember(scene,name){scene.shelfFinish(name)}
  // Keep adjacent rows and the held item mounted, even during autoscroll.
  val viewport=remember(scroller,unit,height,expand){
@@ -494,7 +504,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  if(!layered)for(n in visible)key(n){ShelfPanel(finish,Modifier.offset(y=(213*n).dp).fillMaxWidth().height(213.dp))}
  val lit by animateFloatAsState(if(scene.optBoolean("deskLamp"))1f else 0f,tween(460),label="Lamp")
  val flight=shelfFlight.current
- val source=if(grabbed.isNotBlank())grabbed else if(movingCover.current.value!=null)flight?.first else null
+ val source=if(grabbed.isNotBlank())grabbed else if(!layered)flight?.key?.value else null
  val gap=places[source]
  if(editing&&grabbed.isNotBlank()&&gap!=null&&pileTarget.isEmpty()){
  Box(Modifier.offset(gap.x.dp,gap.y.dp).size(gap.width.dp,gap.height.dp)
@@ -534,14 +544,14 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val contact=contacts[slot.key]
  val left by animateFloatAsState(contact?.left?:r.x,spring(1f,270f),label="Shelf column")
  val top by animateFloatAsState(r.y,spring(1f,245f),label="Shelf row")
-  val sameLevel=gap!=null&&rail===supports[source]&&abs(gap.y+gap.height-r.y-r.height)<3f
+
 
  val binding=byId[slot.ids.singleOrNull()]
  val weight=remember(binding,r.width,slot.decor,slot.ids.size){
  when{
  binding!=null->binding.weightProfile().mass
  slot.ids.size>1->1.9f
- else->studioByCode[slot.decor]?.inertia?:1f
+ else->ornamentFor(slot.decor)?.inertia?:1f
  }
  }
  val normalTilt=contact?.degrees?:0f
@@ -549,10 +559,15 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val resting=animateFloatAsState(if(upright)0f else normalTilt,spring(.94f,210f/weight),label="Shelf contact")
  val rest=if(rail==null||upright)resting else remember(rail){derivedStateOf{rail.contacts.value.getValue(slot.key).degrees}}
  // Read progress in the two neighbouring graphics layers, never in the row layout.
- val lean=if(!upright&&sameLevel&&source!=slot.key&&flight!=null&&grabbed.isBlank()){
- val delta=gapResponse(r,gap)
- if(delta==0f)rest else remember(rest,delta,flight){derivedStateOf{
-  flightLean(rest.value,delta,flight.second.value)
+ val lean=if(!upright&&flight!=null&&grabbed.isBlank()){
+ val delta=remember(flight,slot.key,r,places,rail,supports){derivedStateOf{
+  val key=flight.key.value
+  val space=places[key]
+  if(space!=null&&key!=slot.key&&rail===supports[key]&&abs(space.y+space.height-r.y-r.height)<3f)
+   gapResponse(r,space) else 0f
+ }}
+ remember(rest,delta,flight){derivedStateOf{
+  if(delta.value==0f)rest.value else flightLean(rest.value,delta.value,flight.progress.value)
  }}
  }else rest
  val bounce=remember{Animatable(0f)}
@@ -612,7 +627,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }.then(if(slot.ids.size==1)Modifier else Modifier.roomPart(if(slot.ids.isEmpty())Part.OBJECT else Part.BOOK)).then(if(slot.key in selected||slot.key==pileTarget)Modifier.border(2.dp,Color.White,RoundedCornerShape(4.dp)) else Modifier)
  fun choose(){if(resizing)return
  if(editing)selected=if(slot.key in selected)selected-slot.key else if(slot.ids.isEmpty()||items.any{it.key in selected&&it.ids.isEmpty()})setOf(slot.key) else selected+slot.key else if(slot.ids.size>1)stack=slot.key}
- val ornament=studioByCode[slot.decor]
+ val ornament=ornamentFor(slot.decor)
  if(ornament!=null){
  val picture=rememberDecor(decor,ornament.code)
  if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else {
@@ -658,7 +673,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val bitmap=cached?:key(art,b){produceState<androidx.compose.ui.graphics.ImageBitmap?>(cached){
   if(value==null)value=(loader?.obtain(b,"spine")?:withContext(Dispatchers.Default){art.face(b,"spine")}).asImageBitmap()
  }.value}
- Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value!=null&&movingCover.current.value==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
+ Box(Modifier.size(140.dp,22.dp).alpha(if(movingCover.current.value?.first==id&&movingCover.current.value?.second==stackBounds[id])0f else 1f).onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
  }}
  else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
@@ -669,7 +684,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val target=if(alive&&layered&&!still&&timing>0&&intro==null&&building<0&&activeShelf)
   wildlifeTarget(items,places,viewport,scroller,expand,height,unit) else null
  if(target!=null)items.firstOrNull{it.key==target&&it.decor!="studio:pothos"}?.let{
-  ShelfVisitors(it,places,contacts,max,viewport)
+  ShelfVisitors(it,places,contacts,max,viewport,physics,wildlifeTouch)
  }
  for(slot in items)if(slot.decor=="studio:pothos")key("vine",slot.key){
  val pot=places.getValue(slot.key)
@@ -708,11 +723,11 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  .minByOrNull{abs(it.x-pot.x)}
  Habitat(pot,null,rowIndex<row,0f,decorEdge,max)
  }
- else null,pile=pile,flightArea=Modifier.fillMaxWidth().offset(y=(pot.y-pot.height*1.65f).dp).height((pot.height*3.1f+if(rowIndex<row)213f else 0f).dp).zIndex(7f),visiting=if(visiting)habitatVisible else null){runner->
+ else null,touch=wildlifeTouch,pile=pile,flightArea=Modifier.fillMaxWidth().offset(y=(pot.y-pot.height*1.65f).dp).height((pot.height*3.1f+if(rowIndex<row)213f else 0f).dp).zIndex(7f),visiting=if(visiting)habitatVisible else null){runner->
  when{
  held->VineLoad(anchor=drag.x/(unit*pot.height))
  grabbed.isNotBlank()->vineContact(pot,base[grabbed]?.let{it.copy(x=it.x+drag.x/unit,y=it.y+drag.y/unit)},runner.nodes(plant.length),runner=runner)
- else->vineContact(pot,gap,runner.nodes(plant.length),((flight?.second?.value?:0f)*4f).coerceIn(0f,1f),runner)
+ else->vineContact(pot,places[flight?.key?.value],runner.nodes(plant.length),((flight?.progress?.value?:0f)*4f).coerceIn(0f,1f),runner)
  }
  }
  }
@@ -833,6 +848,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
  Hint("Tap Done, then drag the top to tilt or the base to slide.")
  Spacer(Modifier.height(12.dp))
+ Row{ExtrasButton("decor"){insertDecor(it,88)};ImportDecoration(lib){insertDecor(it,88)}}
  StudioGrid(decor){insertDecor(it.code,it.size)}
  }
  }
@@ -861,6 +877,7 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  val all=optJSONObject("shelfFinishes")
  val selected=all?.optJSONObject(name)?:all?.optJSONObject("")
  if(selected==null && str("wood").isBlank())return defaultShelfFinish
+ if(selected!=null && selected.optInt("preset")==0 && selected.str("image").isEmpty() && selected.str("wood").isEmpty() && selected.optInt("color")==0)return defaultShelfFinish.copy(light=selected.optInt("light",50).coerceIn(0,100))
  return ShelfFinish(selected?.optString("wood")?:str("wood"),
      selected?.optInt("color",0)?.coerceIn(0,100)?:0,
      selected?.optInt("light",50)?.coerceIn(0,100)?:50,selected?.str("image").orEmpty(),selected?.optInt("preset")?:0)

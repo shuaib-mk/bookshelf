@@ -1,7 +1,7 @@
 {
-  "liteHash": "6f20d287fa529c67e130cd74fcdb1b95cef8c6c45ff24860dc9c5ff36f9f6f80",
-  "standard": "0.4.37",
-  "notes": "Heavy books open faster. The reader prepares nearby pages while you read, and new libraries start on balanced Fluted oak shelves. Tablet layouts give two-page reading more room. Standard checks this site for updates with GitHub as a fallback.",
-  "lite": "1.0.0",
-  "standardHash": "1c2427c58f11e6b5844c3408c06720c250b8d2c183ffc889e18a2eeff27f8cfe"
+  "liteHash": "43b8f3f1f75390bf2990a256bb02cb0341c95e0235b292177813142bfa48b9b4",
+  "standard": "0.4.38",
+  "notes": "Standard and Lite now share the same features. New libraries get balanced oak shelves. Butterflies rest on books and react to touch. Find optional decor and finishes in Studio and Shelf appearance.",
+  "lite": "0.4.38",
+  "standardHash": "708b7ad307af6ddd5f48dc0e86011e1ab842ede7dd403b7f466876ea5ea5a921"
 }

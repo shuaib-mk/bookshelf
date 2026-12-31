@@ -26,10 +26,20 @@ class GrowthTest{
   assertTrue(old.plant("a").growing)
   assertFalse(old.plant("a").json().has("wildlife"))
  }
+ @Test fun butterflyPerchFollowsSpine(){
+  val book=Place(30f,20f,20f,160f)
+  assertEquals(40f to 20f,bookPerch(book,0f))
+  val a=bookPerch(book,30f)
+  val b=bookPerch(book,-30f)
+  assertEquals(120f,a.first,.001f)
+  assertEquals(80f,a.first+b.first,.001f)
+  assertEquals(36.436f,a.second,.001f)
+  assertEquals(a.second,b.second,.001f)
+ }
  @Test fun visitsRotate(){
   val rng=kotlin.random.Random(42)
   val waits=List(100){nextVisit(5000L,rng)-5000L}
-  assertTrue(waits.all{it in 100000L..310000L})
+  assertTrue(waits.all{it in 46000L..148000L})
   assertTrue(waits.distinct().size>90)
   val recent=listOf("a","b","c")
   assertEquals("d",pickHost(recent+"d",recent))

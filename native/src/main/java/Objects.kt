@@ -18,8 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.*
 import kotlin.math.*
 
-internal data class Ornament(val key:String,val label:String,val width:Int,val height:Int,val size:Int){
- val code="studio:$key"
+internal data class Ornament(val key:String,val label:String,val width:Int,val height:Int,val size:Int,val code:String="studio:$key"){
  fun width(edge:Int)=edge*width.toFloat()/max(width,height)
  fun height(edge:Int)=edge*height.toFloat()/max(width,height)
 }

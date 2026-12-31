@@ -150,7 +150,7 @@ internal class Tendril{
 // Only one animal or falling leaf can be moving, even across adjacent pots.
 
 
-@Composable internal fun Pothos(mod:Modifier,plant:Plant,left:Float=1.45f,right:Float=1.3f,drop:Float=10f,seed:Int=0,habitat:Habitat?=null,visiting:State<Boolean>?=null,pile:FallenLeaves?=null,flightArea:Modifier?=null,lift:()->Float={0f},contact:(Runner)->VineLoad){
+@Composable internal fun Pothos(mod:Modifier,plant:Plant,left:Float=1.45f,right:Float=1.3f,drop:Float=10f,seed:Int=0,habitat:Habitat?=null,visiting:State<Boolean>?=null,touch:WildlifeTouch?=null,pile:FallenLeaves?=null,flightArea:Modifier?=null,lift:()->Float={0f},contact:(Runner)->VineLoad){
  val texture=artLocal.current.leafTexture
  val leaf by produceState<Bitmap?>(if(texture.isInitialized())texture.value else null,texture){
  if(value==null)value=withContext(Dispatchers.IO){texture.value}
@@ -162,15 +162,15 @@ internal class Tendril{
  }
  val length=animateFloatAsState(plant.length,tween(if(motionDuration.current==0)0 else 420),label="New growth")
  for(runner in runners)key(runner.side){
- if(runner.side==0||runner.nodes(length.value)>0f)Shoot(mod,plant,runner,length,lift,contact,image,if(runner.side==0)habitat else null,visiting,pile,flightArea)
+ if(runner.side==0||runner.nodes(length.value)>0f)Shoot(mod,plant,runner,length,lift,contact,image,if(runner.side==0)habitat else null,visiting,pile,flightArea,touch)
  }
 }
-@Composable private fun Shoot(mod:Modifier,plant:Plant,runner:Runner,length:State<Float>,lift:()->Float,contact:(Runner)->VineLoad,image:Bitmap,habitat:Habitat?,visiting:State<Boolean>?,pile:FallenLeaves?,flightArea:Modifier?){
+@Composable private fun Shoot(mod:Modifier,plant:Plant,runner:Runner,length:State<Float>,lift:()->Float,contact:(Runner)->VineLoad,image:Bitmap,habitat:Habitat?,visiting:State<Boolean>?,pile:FallenLeaves?,flightArea:Modifier?,touch:WildlifeTouch?){
  val focused=visiting!=null&&habitat!=null
  val visitor=remember(habitat,runner,focused){habitat?.let{Visitor(it,runner.seed).apply{
   if(focused)next(pile?.available()==true,pile?.count?:0)
  }}}
- val clock=if(visitor!=null&&visiting!=null)visitClock(visitor,visiting){
+ val clock=if(visitor!=null&&visiting!=null)visitClock(visitor,visiting,touch=touch){
   if(visitor.falling)pile?.change(false)
  }else remember{mutableFloatStateOf(0f)}
  val stem=remember{Tendril()}

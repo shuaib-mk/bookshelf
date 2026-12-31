@@ -42,7 +42,7 @@ class BookArt(val context: Context) {
  val decor by lazy{Decor(this)}
  val font=context.resources.getFont(R.font.serif)
  val classics by lazy{BitmapFactory.decodeResource(context.resources,R.drawable.classics)}
- internal val constrained=context.getSystemService(android.app.ActivityManager::class.java).let{it.isLowRamDevice||it.memoryClass<=192}
+ internal val constrained=BuildConfig.APPLICATION_ID.endsWith(".lite")||context.getSystemService(android.app.ActivityManager::class.java).let{it.isLowRamDevice||it.memoryClass<=192}
  private val cache=object:android.util.LruCache<String,Bitmap>(if(constrained)12000 else 24000){
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
@@ -283,7 +283,8 @@ class BookArt(val context: Context) {
  }
 }
 
-class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
+class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
+ val front:Bitmap=art.face(b,"image"),val back:Bitmap=art.face(b,"back")){
  val rtl=b.bindingFlow()<0
  private val full=if(preview)art.face(b.with("spineTexture" to 100),"spine") else null
  internal var lighting=Lamp()
@@ -305,7 +306,7 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false){
  sheet
  }
  var blend=0f
- val front=art.face(b,"image");val back=art.face(b,"back");val spine=art.face(b,"spine")
+ val spine=art.face(b,"spine")
  val binding=b.str("binding")
  val depth=spine.width*when(binding){"Paperback"->.79f;"Leather"->1.12f;else->1f}
  val readFraction=max(b.optDouble("progressText",0.0),b.optInt("page").toDouble()/max(1,b.optInt("total"))).coerceIn(0.0,1.0)

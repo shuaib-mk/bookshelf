@@ -19,7 +19,18 @@ import kotlin.math.*
 
 // One visit at a time, even across navigation and process restarts.
 internal fun nextVisit(now:Long, random:kotlin.random.Random=kotlin.random.Random.Default):Long =
- now+random.nextLong(100_000L,310_001L)
+ now+random.nextLong(46_000L,148_001L)
+
+internal class WildlifeTouch{
+ var active:Visitor?=null
+}
+
+internal fun bookPerch(book:Place,degrees:Float):Pair<Float,Float>{
+ val angle=degrees*.017453293f
+ val x=book.x+book.width*.5f+book.height*sin(angle)
+ val y=book.y+book.height*(1f-cos(angle))-book.width*.5f*abs(sin(angle))
+ return x to y
+}
 
 internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
  if(candidates.isEmpty())return null
@@ -42,7 +53,7 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
   while(isActive){
    val now=System.currentTimeMillis()
    val due=prefs.getLong("due",0)
-   if(due<=0||due-now>310_000L){
+   if(due<=0||due-now>148_000L){
     prefs.edit().putLong("due",nextVisit(now)).apply()
     continue
    }
@@ -57,7 +68,7 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
    }
    val books=visible.filter{it.ids.size==1}
    val pots=visible.filter{it.decor.isNotBlank()}
-   val pool=if(books.isEmpty()||pots.isNotEmpty()&&rng.nextFloat()<.44f)pots else books
+   val pool=if(books.isEmpty()||pots.isNotEmpty()&&rng.nextFloat()<.36f)pots else books
    val recent=(0..3).mapNotNull{prefs.getString("host$it",null)}
    val selected=pickHost(pool.map{it.key},recent)
    val edit=prefs.edit().putLong("due",nextVisit(now))
@@ -73,20 +84,27 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
 }
 
 // Keep elapsed time independent of visibility. No frame callbacks for distant rows.
-@Composable internal fun visitClock(animal:Visitor,visible:State<Boolean>,onEnd:()->Unit={}):State<Float>{
+@Composable internal fun visitClock(animal:Visitor,visible:State<Boolean>,disturbed:State<Boolean>?=null,touch:WildlifeTouch?=null,onEnd:()->Unit={}):State<Float>{
  val progress=remember(animal){mutableFloatStateOf(0f)}
  val end by rememberUpdatedState(onEnd)
  val shown by rememberUpdatedState(visible)
+ DisposableEffect(animal,touch){
+  touch?.active=animal
+  onDispose{if(touch?.active===animal)touch.active=null}
+ }
  LaunchedEffect(animal){
   val start=android.os.SystemClock.elapsedRealtime()
   val duration=animal.duration.toLong()
+  var skip=0L
   while(isActive){
-   val remaining=duration-(android.os.SystemClock.elapsedRealtime()-start)
+   val remaining=duration-skip-(android.os.SystemClock.elapsedRealtime()-start)
    if(remaining<=0)break
    if(!shown.value){
     withTimeoutOrNull(remaining){snapshotFlow{shown.value}.first{it}}
    }else withFrameNanos{
-    progress.floatValue=((android.os.SystemClock.elapsedRealtime()-start).toFloat()/duration).coerceIn(0f,1f)
+    val elapsed=android.os.SystemClock.elapsedRealtime()-start
+    if((animal.alert || disturbed?.value==true) && skip==0L)skip=animal.startle(elapsed)
+    progress.floatValue=((elapsed+skip).toFloat()/duration).coerceIn(0f,1f)
    }
   }
   progress.floatValue=1f
@@ -96,29 +114,33 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
 }
 
 @Composable internal fun ShelfVisitors(slot:Slot,places:Map<String,Place>,contacts:Map<String,ShelfContact>,
- edge:Float,viewport:State<IntRange>){
+ edge:Float,viewport:State<IntRange>,physics:Boolean,touch:WildlifeTouch){
  val art=artLocal.current
  val p=places.getValue(slot.key)
  val index=((p.y+p.height)/213).toInt()
- val pose=contacts[slot.key]
+ val pose=if(physics&&!slot.face)contacts[slot.key] else null
  val book=slot.ids.size==1
  val perch=if(book)Place(edge*.5f-42,index*213+110f,84f,84f) else p
+ val landing=remember(p,pose){bookPerch(p.copy(x=pose?.left?:p.x),pose?.degrees?:0f)}
+ val flight=shelfFlight.current
+ val disturbed=remember(flight,slot.key){derivedStateOf{flight?.key?.value==slot.key}}
  val insect=remember(slot,perch,pose,p){
   Visitor(Habitat(perch,if(book)p.copy(x=pose?.left?:p.x) else null,false,pose?.degrees?:0f,null,edge),slot.key.hashCode()).apply{
-   if(book)visitBook() else next(false,0)
+   if(book && kotlin.random.Random.nextFloat()<.31f)visitBook() else next(false,0)
   }
  }
  val image by produceState<Bitmap?>(null,art){value=withContext(Dispatchers.IO){art.leafTexture.value}}
  val bitmap=image?:return
- val clock=visitClock(insect,remember(viewport,index){derivedStateOf{index in viewport.value}})
+ val clock=visitClock(insect,remember(viewport,index){derivedStateOf{index in viewport.value}},disturbed,touch)
  val top=perch.y+perch.height-213f
- Canvas(Modifier.fillMaxWidth().offset(y=(top-80f).dp).height(320.dp).zIndex(47f)){
+ Canvas(Modifier.fillMaxWidth().offset(y=(top-134f).dp).height(374.dp).zIndex(47f)){
   val t=clock.value
   if(t>0f&&t<1f){
    val c=drawContext.canvas.nativeCanvas
    val h=perch.height*this.density
-   c.save();c.translate(perch.x*this.density,(perch.y-top+80f)*this.density)
-   insect.draw(c,perch.width*.5f*this.density,h*.21f,0f,h*.12f,t,h,bitmap)
+   c.save();c.translate(perch.x*this.density,(perch.y-top+134f)*this.density)
+   if(book)insect.draw(c,(landing.first-perch.x)*density,(landing.second-perch.y)*density,0f,0f,t,h,bitmap)
+   else insect.draw(c,perch.width*.5f*this.density,h*.21f,0f,h*.12f,t,h,bitmap)
    c.restore()
   }
  }

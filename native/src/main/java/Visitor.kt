@@ -79,6 +79,29 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
   kind=if(drop&&kotlin.random.Random.nextFloat()<.25f)2 else 0
   if(kind==0)path=ButterflyFlight(kotlin.random.Random.nextInt(),home.edge/home.pot.height)
  }
+ var alert=false
+  private set
+ private var lastX=Float.NaN
+ private var lastY=0f
+ private var lastTurn=0f
+ private var escape=false
+ private var fromX=0f
+ private var fromY=0f
+ private var fromTurn=0f
+ private var beatOffset=0f
+ fun near(x:Float,y:Float){
+  if(kind==0 && hypot(x-lastX,y-lastY)<32f)alert=true
+ }
+ fun startle(elapsed:Long):Long{
+  if(kind!=0 || !lastX.isFinite() || elapsed>=path.departure*duration)return 0L
+  escape=true
+  fromX=lastX
+  fromY=lastY
+  fromTurn=lastTurn
+  val skip=(path.departure*duration).toLong()-elapsed
+  beatOffset=skip*.001f
+  return skip
+ }
  fun visitBook(){
   route=kotlin.random.Random.nextFloat()*6.283185f
   kind=1
@@ -105,15 +128,29 @@ internal class Visitor(private val home:Habitat,private val seed:Int){
     val left=-(home.pot.x+18)*k-.4f-u/h
     val right=(home.edge-home.pot.x+38)*k+.4f-u/h
     val d=path.distance(t)
-    val air=openingStep(d,0f,.097f)
-    val seconds=t*path.duration*.001f
+    val seconds=t*path.duration*.001f-beatOffset
+    val since=(t-path.departure)*path.duration*.001f
+    val air=if(escape)openingStep(since,0f,.11f) else openingStep(d,0f,.097f)
     val beat=seconds*39f+2.2f*sin(seconds*4+path.rhythm)+.6f*sin(seconds*9)
     val dx=path.x(t+.008f,left,right)-path.x(t-.008f,left,right)
     val dy=path.y(t+.008f)-path.y(t-.008f)
     val bank=(dx*9f).coerceIn(-1f,1f)
-    val flightX=u+h*path.x(t,left,right)
-    val flightY=v+h*(path.y(t)+.012f*air*sin(beat)-.046f*(1-air))
-    val turn=path.restAngle*(1-air)+air*atan2(dx,.052f-dy*.42f)*49f
+    var flightX=u+h*path.x(t,left,right)
+    var flightY=v+h*(path.y(t)+.012f*air*sin(beat)-.046f*(1-air))
+    var turn=(if(home.neighbor!=null && length==0f)home.tilt else path.restAngle)*(1-air)+air*atan2(dx,.052f-dy*.42f)*49f
+    if(escape){
+     // Take off from the last rendered point, even mid-approach.
+     val release=openingStep(since,0f,.23f)
+     val out=openingStep(d,0f,1f)
+     val sx=(fromX-home.pot.x)*k*h
+     val sy=(fromY-home.pot.y)*k*h
+     flightX+=(sx-u)*(1-out)
+     flightY+=(sy-v+.046f*h)*(1-out)-h*.20f*release*(1-out)
+     turn+= (fromTurn-turn)*(1-release)
+    }
+    lastX=home.pot.x+flightX/h/k
+    lastY=home.pot.y+flightY/h/k
+    lastTurn=turn
     c.translate(flightX,flightY)
     c.rotate(turn)
     val scale=h*(.0108f+.0012f*air)

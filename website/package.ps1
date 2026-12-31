@@ -1,6 +1,6 @@
 param(
  [string]$Standard="$PSScriptRoot/../Readvyn-release.apk",
- [string]$Lite="$PSScriptRoot/../q04ti-Shelf-Lite-release.apk",
+ [string]$Lite="$PSScriptRoot/../Readvyn-Lite-release.apk",
  [string]$Notes
 )
 $ErrorActionPreference='Stop'

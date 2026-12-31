@@ -232,7 +232,7 @@ internal fun JSONObject.homeAccents():List<Slot> {
  val codes=optJSONArray("homeDecor")?:return emptyList()
  return (0 until codes.length()).mapNotNull{i->
  val record=codes.optJSONObject(i)
- val obj=studioByCode[record?.str("d")?:codes.optString(i)]?:return@mapNotNull null
+ val obj=ornamentFor(record?.str("d")?:codes.optString(i))?:return@mapNotNull null
  val key=record?.str("key")?.takeIf{it.startsWith("home-")}?:"home-$i"
  val pose=optJSONObject("homeStops")?.optJSONObject(key)
  Slot(key,decor=obj.code,size=record?.optInt("size",0)?.takeIf{it in 1..160}?:if(obj in bookends)obj.size else minOf(obj.size,72),support=record?.optBoolean("support")==true,leftSide=record?.optBoolean("leftSide")?:(i==0),

@@ -89,7 +89,7 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  }
 
  for(slot in layout?.optJSONArray("items")?.objects().orEmpty()){
- if(slot.str("d").isNotEmpty()){val size=slot.optInt("size",54);val item=studioByCode[slot.str("d")];place(listOf(decor.image(slot.str("d"))),item?.width(size)?.toInt()?:size,item?.height(size)?.toInt()?:size,mirror=slot.optBoolean("leftSide"))}
+ if(slot.str("d").isNotEmpty()){val size=slot.optInt("size",54);val item=ornamentFor(slot.str("d"));place(listOf(decor.image(slot.str("d"))),item?.width(size)?.toInt()?:size,item?.height(size)?.toInt()?:size,mirror=slot.optBoolean("leftSide"))}
  else draw(slot.optJSONArray("ids")?.strings()?.mapNotNull{books.remove(it)}.orEmpty(),slot.optBoolean("face"))
  }
  books.values.take(45).forEach{draw(listOf(it),it.optBoolean("face"))}
