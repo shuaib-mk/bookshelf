@@ -1,7 +1,7 @@
 {
-  "liteHash": "63f03c2074c91c2fb0c029c8adce7ea4712141f8ec5ce76a10c91e3abc6f8426",
-  "standard": "0.4.46",
-  "notes": "Books sit at eye level with clearer spines and softer shelf shadows. Improved pickup, return and 3D binding rendering.",
-  "lite": "0.4.46",
-  "standardHash": "94d4500022e75ad18a6b00d71718a22dd04c081a6f8e362804425e1d5136a92e"
+  "liteHash": "a8006b51edc1ba4977b234217401e3739ccd7826450f89c27a1ff5607395e345",
+  "standard": "0.4.47",
+  "notes": "Restored the deeper shadow under each shelf lip with a shorter fade that keeps book titles clear.",
+  "lite": "0.4.47",
+  "standardHash": "62dfa58224b99438e14f16737878df0456e54db224e395690cb9d5dc4c853ef2"
 }
