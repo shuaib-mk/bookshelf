@@ -705,11 +705,14 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
  // Keep the moving lip outside the offscreen row so a scroll can reuse the books.
  if(layered && !expand && timing>0 && intro==null && finish.preset in 1..4 && finish.image.isEmpty()){
-  for(index in visible)if(index!=building)key("lip",index){
+  // Keep scroll observations in the layer, outside shelf composition.
+  for(index in groups)if(index!=building)key("lip",index){
    Spacer(Modifier.offset(y=(213*index).dp).fillMaxWidth().height(60.dp).graphicsLayer{
     transformOrigin=TransformOrigin(.5f,0f)
-    val y=((index+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)
-    scaleY=1f-.32f*(2f*y-1f).coerceIn(-1f,1f)
+    if(index in window.value){
+     val y=((index+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)
+     scaleY=1f-.32f*(2f*y-1f).coerceIn(-1f,1f)
+    }
    }.drawWithCache{
     val shade=Brush.verticalGradient(0f to Color.Transparent,.22f to Color(0x29150500),1f to Color.Transparent)
     onDrawBehind{drawRect(shade)}
@@ -960,7 +963,7 @@ internal const val oakEdge=0x50210F08
  val glow=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset(size.width*.5f,h*.12f),max(size.width,h)*.86f)
  val rim=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset.Zero,size.width*.64f)
  onDrawBehind{
- drawRect(tone)
+ if(tone.alpha>0f)drawRect(tone)
  drawRect(vertical)
  drawRect(horizontal)
  if(finish.background.isEmpty()){
@@ -992,8 +995,9 @@ internal fun gapResponse(book:Place,gap:Place):Float{
  if(distance !in -0.1f..1.1f)return 0f
  return (if(before)1 else -1)*atan2(min(5f,gap.width*.18f),book.height)*57.29578f
 }
+internal const val leanSettled=.47f
 internal fun flightLean(rest:Float,delta:Float,progress:Float):Float{
- val u=((progress-.08f)/.39f).coerceIn(0f,1f)
+ val u=((progress-.08f)/(leanSettled-.08f)).coerceIn(0f,1f)
  val shift=if(rest*delta<0f)delta.coerceIn(-abs(rest)*.45f,abs(rest)*.45f) else delta
  return rest+shift*u*u*(3f-2f*u)
 }

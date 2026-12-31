@@ -76,13 +76,15 @@ import kotlin.math.*
  val window=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
  val screenDensity=androidx.compose.ui.platform.LocalDensity.current
  val landscape=window.width>=with(screenDensity){560.dp.toPx()} && window.width>window.height*1.1f
+ val backgroundOpacity=remember(progress){derivedStateOf{(progress.value*1.8f).coerceIn(0f,1f)}}
  Box(Modifier.fillMaxSize().drawWithCache{
  val light=Brush.radialGradient(listOf(Color(0xff444444),Color(0xff282828),Color(0xff111111)),center=androidx.compose.ui.geometry.Offset(size.width*.5f,size.height*.31f),radius=size.height*.59f)
  val fade=Brush.verticalGradient(listOf(Color(0x99000000),Color.Transparent),endY=size.height*.062f)
  onDrawBehind{
- val opacity=(progress.value*1.8f).coerceIn(0f,1f)
+ val opacity=backgroundOpacity.value
+ if(opacity<=0f)return@onDrawBehind
  drawRect(light,alpha=opacity)
- drawRect(fade,alpha=opacity)
+ drawRect(fade,size=androidx.compose.ui.geometry.Size(size.width,size.height*.062f),alpha=opacity)
  }
  }.pointerInput(Unit){detectTapGestures(onDoubleTap={rotate(if(cos((turn.value+drag)*PI/180)>0)180f else 0f)})}.pointerInput(vol){
  val tracker=androidx.compose.ui.input.pointer.util.VelocityTracker()

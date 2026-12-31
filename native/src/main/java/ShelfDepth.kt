@@ -23,6 +23,16 @@ private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,bo
  val ink=runCatching{Color.parseColor(book?.str("color"))}.getOrDefault(0xff392819.toInt())
  val board=androidx.core.graphics.ColorUtils.blendARGB(ink,Color.BLACK,.42f)
  val depth=if(slot.face) .32f else .91f+(slot.key.hashCode() and 15)*.006f
+ var angle=Float.NaN
+ var sine=0f
+ var cosine=1f
+ fun rotateTo(degrees:Float){
+  if(angle==degrees)return
+  angle=degrees
+  val radians=degrees*(PI/180).toFloat()
+  sine=sin(radians)
+  cosine=cos(radians)
+ }
 }
 
 // The back edges share one vanishing point. Draw them before the actual
@@ -39,12 +49,16 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
  val mid=size.width/(2*unit)
  val paper=LinearGradient(0f,-12f,0f,0f,intArrayOf(0xff8a6848.toInt(),0xffdfc39c.toInt(),0xfff6e6c4.toInt()),null,Shader.TileMode.CLAMP)
  val gloss=LinearGradient(0f,0f,0f,150f,0x440c0500,0x9a0e0600.toInt(),Shader.TileMode.CLAMP)
+ val depthProgress=androidx.compose.runtime.derivedStateOf{
+  if(flight!=null && missing.value!=null && flight.key.value==missing.value)
+   flight.progress.value.coerceAtMost(leanSettled) else 1f
+ }
  onDrawBehind{
   val c=drawContext.canvas.nativeCanvas
   val eye=light.value.parallax
   val removed=missing.value
   val gap=removed?.let{places[it]}
-  val progress=if(gap!=null&&flight!=null&&flight.key.value==removed)flight.progress.value else 1f
+  val progress=depthProgress.value
   val blend=pickupBlend(progress)
   c.save()
   c.scale(unit,unit)
@@ -72,16 +86,12 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val rest=contact?.degrees?:0f
    val degrees=if(gap!=null&&key!=removed&&slot.ids.size==1&&!slot.face&&contact!=null&&rails[key]===rails[removed])
     flightLean(rest,gapResponse(r,gap),progress) else rest
-   val angle=degrees*(PI/180).toFloat()
-   val sin=sin(angle);val cos=cos(angle)
+   item.rotateTo(degrees)
+   val sin=item.sine;val cos=item.cosine
    val w=r.width;val h=r.height
    val x=contact?.left?:r.x
    val y=r.y-base-w*.5f*abs(sin)
    val reach=((mid-x-w*.5f-h*sin)/mid*14f+eye*8f)*item.depth
-   val rise=min(12f*item.depth,(y+h*(1-cos)-w*.5f*abs(sin)-9f).coerceAtLeast(0f))
-   val dx=reach*cos-rise*sin
-   val dy=-rise*cos-reach*sin
-   if(pass==1 && slot.ids.size==1)edges.offsets[key]=Offset(dx*unit,dy*unit)
    c.save()
    c.translate(x,y)
    c.rotate(degrees,w*.5f,h)
@@ -96,6 +106,13 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      c.drawRoundRect(-f,-f,w+f,h+f,2f+f,2f+f,paint)
     }
    }else{
+    val rise=min(12f*item.depth,(y+h*(1-cos)-w*.5f*abs(sin)-9f).coerceAtLeast(0f))
+    val dx=reach*cos-rise*sin
+    val dy=-rise*cos-reach*sin
+    if(slot.ids.size==1){
+     val offset=Offset(dx*unit,dy*unit)
+     if(edges.offsets[key]!=offset)edges.offsets[key]=offset
+    }
     val fading=key==removed && blend>0f
     if(fading)c.saveLayerAlpha(min(dx,0f)-1f,min(dy,0f)-1f,w+max(dx,0f)+1f,h+max(dy,0f)+1f,((1f-blend)*255).roundToInt())
     val a=if(dx>=0)w else 0f

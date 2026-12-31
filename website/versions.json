@@ -1,7 +1,7 @@
 {
-  "liteHash": "10f01c1f8e9ab21e534958ae8044b04105b3548e6e90b5fdf6902e2284fae49b",
-  "standard": "0.4.44",
-  "notes": "Recessed shelf interiors, tilt-responsive woodwork and smoother transitions between the shelf and 3D book previews.",
-  "lite": "0.4.44",
-  "standardHash": "4c3b6fdf821c1d98e649ad8924f8db75ebe0166dbe53101af166bcb621046777"
+  "liteHash": "4bea08009d9747fd58e4ee7173f96afdd829129496fe6bb500f82e1383357f05",
+  "standard": "0.4.45",
+  "notes": "Reduced shelf redraws during scrolling, pickup and return. Book previews now skip unnecessary background rendering.",
+  "lite": "0.4.45",
+  "standardHash": "682f1b9d2a8131962cd2a20eefbc11d96dce73aed04ee3926cbd1c60f976f65b"
 }
