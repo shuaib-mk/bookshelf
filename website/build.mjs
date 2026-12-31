@@ -35,10 +35,11 @@ writeFileSync('public/index.html',page)
 for(const file of ['icon.svg','style.css','library.webp','binding.webp','reading.webp','privacy.txt'])copyFileSync(file,'public/'+file)
 
 const extras=JSON.parse(readFileSync('extras/catalog.json','utf8'))
+if(!Array.isArray(extras)||readFileSync('extras/catalog.json').length>2000000)throw Error('Invalid or oversized shelf catalog')
 const ids=new Set()
 mkdirSync('public/extras',{recursive:true})
 for(const item of extras){
- if(!/^[a-z0-9-]{1,48}$/.test(item.id)||ids.has(item.id)||!['decor','finish'].includes(item.type))throw Error('Invalid extra '+item.id)
+ if(typeof item.id!=='string'||item.id.endsWith('-preview')||typeof item.name!=='string'||!item.name.trim()||item.name.length>42||!/^[a-z0-9-]{1,48}$/.test(item.id)||ids.has(item.id)||!['decor','finish'].includes(item.type))throw Error('Invalid extra '+item.id)
  ids.add(item.id)
  for(const suffix of ['.webp','-preview.webp']){
   const path='extras/'+item.id+suffix

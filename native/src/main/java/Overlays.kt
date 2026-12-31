@@ -44,6 +44,7 @@ private val closeDialog=compositionLocalOf<(() -> Unit) -> Unit>{{action->action
     dismissButton:(@Composable ()->Unit)?=null,
     title:(@Composable ()->Unit)?=null,
     dismissible:Boolean=true,
+    scrollContent:Boolean=true,
     text:@Composable ()->Unit
 ){
     val ms=motionDuration.current
@@ -86,7 +87,8 @@ private val closeDialog=compositionLocalOf<(() -> Unit) -> Unit>{{action->action
                         Box(Modifier.weight(1f)){title?.invoke()}
                         CloseButton{finish(onDismissRequest)}
                     }
-                    Box(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())){text()}
+                    val body=Modifier.weight(1f,fill=false)
+                    Box(if(scrollContent)body.verticalScroll(rememberScrollState()) else body){text()}
                     CompositionLocalProvider(closeDialog provides ::finish){
                         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                             dismissButton?.invoke()

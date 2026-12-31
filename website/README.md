@@ -8,4 +8,12 @@ Standard 0.4.37+ checks `https://readvyn.vercel.app/releases/standard.json`. Kee
 
 ## Shelf extras
 
-Add a WebP named after its ID (lowercase letters, digits and hyphens) and a matching ID-preview.webp to extras/. Keep the full image under 2 MB and 2048 pixels per side, the preview under 64 KB and 320 pixels per side. Use a transparent cutout for decor or a single empty row for a finish. Add the ID, name, type (decor or finish) and lowercase SHA-256 of the full file to extras/catalog.json. Run node website/build.mjs and deploy public/. Existing apps can then fetch the new artwork. New behaviors require an app update.
+From the repo root, install Pillow and run either command with your own image path.
+
+```sh
+python website/add-extra.py decor bronze-fox "Bronze fox" fox.png
+python website/add-extra.py finish maple "Maple" maple.jpg
+node website/build.mjs
+```
+
+Use a transparent cutout for decor or a single empty row for a finish. The script prepares both WebP sizes and updates the catalog hash. Pass `--replace` to update an existing ID. Commit website/extras and deploy website/public. Reopen Shelf extras in the app to refresh the list. New behaviors require an app update.

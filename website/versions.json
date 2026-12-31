@@ -1,7 +1,7 @@
 {
-  "liteHash": "7630357cf8e33bdab621e547b8da25fc186a85534a1fb28214d75f4f1fd05406",
-  "standard": "0.4.40",
-  "notes": "Find updates, the website and optional shelf downloads together in Settings. Download and manage decor and shelf finishes without changing your current shelf.",
-  "lite": "0.4.40",
-  "standardHash": "f32276e17c4e841744997e850b9eca6658e6e85b3dfc6a8f7dfd07bb85f1ef0a"
+  "liteHash": "733bbfc00bc06f08b1849463adf8e5b04b68bc1cb785294c4cc732bb0707470a",
+  "standard": "0.4.41",
+  "notes": "Fixed the Shelf extras dialog crash. Larger catalogs now load previews as you scroll. Book previews and tab preparation share less work during navigation.",
+  "lite": "0.4.41",
+  "standardHash": "a6a46b8c8d2c255a165bd7df898ffaa39279c3de1b83f4d87970544982371a29"
 }

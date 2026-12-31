@@ -552,7 +552,8 @@ internal class TabMotion(initial:Int){
     !lib.introduction && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
   LaunchedEffect(lib.tab){
    delay(when(tab){0->340L;2->800L;3->1300L;else->1850L})
-   while(host!=null && android.os.SystemClock.uptimeMillis()-host.lastTouch<400L)delay(200)
+   // Stagger idle work even when multiple tabs were waiting for the same gesture.
+   while(host!=null && android.os.SystemClock.uptimeMillis()-host.lastTouch<400L+tab*140L)delay(180L+tab*37L)
    val queue=android.os.Looper.myQueue()
    suspendCancellableCoroutine<Unit>{continuation->
     val idle=android.os.MessageQueue.IdleHandler{

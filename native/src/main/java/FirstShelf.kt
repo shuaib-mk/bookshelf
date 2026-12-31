@@ -99,6 +99,7 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  warm.getOrPut(b to side){scope.async(workers){load(b,side)}}
  }
  if(home)(books.firstOrNull{it.str("status")==states[1]}?:lib.book)?.let{preload(it,"image")}
+ val previewBooks=ArrayList<JSONObject>(2)
  var x=22f
  var row=0
  for(slot in slots){
@@ -106,9 +107,28 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  val w=slot.widthOf(b)
  if((x+w>width||slot.rowStart)&&x>22){row++;x=22f}
  if(row>=rows)break
+ if(!art.constrained && previewBooks.size<2 && slot.ids.size==1 && b!=null)previewBooks.add(b)
  x+=w+if(b==null)5f else .8f
  if(slot.decor.isNotBlank())scope.launch(workers){art.decor.image(slot.decor)}
  for(id in slot.ids)byId[id]?.let{preload(it,if(slot.face&&slot.ids.size==1)"image" else "spine")}
+ }
+ if(previewBooks.isNotEmpty())scope.launch{
+  shown.await()
+  snapshotFlow{ready}.first{it}
+  val host=root.context as? MainActivity
+  for(book in previewBooks){
+   delay(650)
+   if(lib.tab!=(if(home)0 else 1) || !root.isAttachedToWindow || !root.hasWindowFocus() ||
+      (host!=null && SystemClock.uptimeMillis()-host.lastTouch<550L))break
+   // Populate the existing bounded face and paper caches without retaining a second model.
+   try{withContext(workers){
+    val model=Volume(art,book)
+    model.front.prepareToDraw()
+    model.back.prepareToDraw()
+    model.fore.prepareToDraw()
+    model.page.prepareToDraw()
+   }}catch(e:Exception){ensureActive();break}
+  }
  }
  root.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
  override fun onPreDraw():Boolean{
