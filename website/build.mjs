@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {cpSync,existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs'
+import {existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const config=JSON.parse(readFileSync('versions.json','utf8'))
@@ -35,8 +35,19 @@ writeFileSync('public/index.html',page)
 for(const file of ['icon.svg','style.css','library.webp','binding.webp','reading.webp','privacy.txt'])copyFileSync(file,'public/'+file)
 
 const extras=JSON.parse(readFileSync('extras/catalog.json','utf8'))
+const ids=new Set()
+mkdirSync('public/extras',{recursive:true})
 for(const item of extras){
- if(!/^[a-z0-9-]{1,48}$/.test(item.id)||!['decor','finish'].includes(item.type)||!existsSync('extras/'+item.id+'-preview.webp'))throw Error('Invalid extra '+item.id)
- if(createHash('sha256').update(readFileSync('extras/'+item.id+'.webp')).digest('hex')!==item.sha256)throw Error('Hash mismatch '+item.id)
+ if(!/^[a-z0-9-]{1,48}$/.test(item.id)||ids.has(item.id)||!['decor','finish'].includes(item.type))throw Error('Invalid extra '+item.id)
+ ids.add(item.id)
+ for(const suffix of ['.webp','-preview.webp']){
+  const path='extras/'+item.id+suffix
+  const data=readFileSync(path)
+  if(!data.length||data.length>(suffix==='.webp'?2000000:65536)||data.toString('ascii',8,12)!=='WEBP')throw Error('Invalid WebP '+path)
+  if(suffix==='.webp'&&createHash('sha256').update(data).digest('hex')!==item.sha256)throw Error('Hash mismatch '+path)
+  writeFileSync('public/'+path,data)
+  if(!readFileSync('public/'+path).equals(data))throw Error('Failed to publish '+path)
+ }
 }
-cpSync('extras','public/extras',{recursive:true})
+copyFileSync('extras/catalog.json','public/extras/catalog.json')
+console.log('Published '+ids.size+' extras with previews in public/extras')

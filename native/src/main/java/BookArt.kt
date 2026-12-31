@@ -384,6 +384,30 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  fore=edges.second
  paint.color=Color.WHITE
  }
+ // Each face keeps its own shader. Only the highlight position changes during rotation.
+ private inner class Highlight(val face:Bitmap,stock:String){
+  private val reach=face.width*when(stock){"Leather"->.19f;"Paper"->.37f;else->.29f}
+  private val shift=Matrix()
+  private var slope=Float.NaN
+  private lateinit var gradient:LinearGradient
+  fun at(axis:Float):LinearGradient{
+   val next=(lighting.elevation-.4f)*.28f*face.width/face.height
+   if(next!=slope){
+    slope=next
+    val mid=face.height*.5f
+    gradient=LinearGradient(-reach,mid-reach*slope,reach,mid+reach*slope,reflectionColors,null,Shader.TileMode.CLAMP)
+   }
+   shift.setTranslate(face.width*(.42f+.36f*lighting.tilt-.54f*axis),0f)
+   gradient.setLocalMatrix(shift)
+   return gradient
+  }
+ }
+ private val jacketHighlight=Highlight(front,if(binding=="Paperback")"Paper" else binding)
+ private val spineHighlight=Highlight(spine,material)
+ fun preparePickup(){
+  jacketHighlight.at(1f)
+  spineHighlight.at(0f)
+ }
  fun draw(c:Canvas,width:Float,height:Float,yaw:Float,pitch:Float,zoom:Float,amount:Float){
  if(rtl){c.save();c.scale(-1f,1f,width/2,height/2)}
  val a=Math.toRadians(yaw.toDouble());val e=Math.toRadians(pitch.toDouble())
@@ -394,14 +418,6 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  val f=s*2200/(2200-(zz*ce+y*se)*amount)
  dest[i]=width/2+(x*ca+z*sa)*f
  dest[i+1]=height/2+(y*ce-zz*se)*f
- }
- fun reflection(face:Bitmap,stock:String):LinearGradient? {
- if(amount<=0f)return null
- val center=face.width*(.42f+.36f*lighting.tilt-.54f*(if(face===spine)ca else sa))
- val reach=face.width*when(stock){"Leather"->.19f;"Paper"->.37f;else->.29f}
- val slope=(lighting.elevation-.4f)*.28f*face.width/face.height
- val mid=face.height*.5f
- return LinearGradient(center-reach,mid-reach*slope,center+reach,mid+reach*slope,reflectionColors,null,Shader.TileMode.CLAMP)
  }
  val coverStock=if(binding=="Paperback")"Paper" else binding
  var jacketLight:LinearGradient?=null
@@ -426,9 +442,9 @@ class Volume(art:BookArt,b:JSONObject,preview:Boolean=false,
  paint.alpha=255
  }
  if(print)c.restore()
- val highlight=when(im){
- spine->spineLight?:reflection(spine,material).also{spineLight=it}
- front,back->jacketLight?:reflection(front,coverStock).also{jacketLight=it}
+ val highlight=if(amount<=0f)null else when(im){
+ spine->spineLight?:spineHighlight.at(ca).also{spineLight=it}
+ front,back->jacketLight?:jacketHighlight.at(sa).also{jacketLight=it}
  else->null
  }
  if(highlight!=null){

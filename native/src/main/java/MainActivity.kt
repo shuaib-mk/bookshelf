@@ -246,6 +246,7 @@ private class CoverPosition {
  volume.spine.prepareToDraw()
  volume.fore.prepareToDraw()
  volume.page.prepareToDraw()
+ volume.preparePickup()
  b to volume
  }
  if(opening&&lib.book?.id()==b.id())prepared=model
@@ -570,18 +571,13 @@ internal class TabMotion(initial:Int){
  // ticking and the GL view parks after the exit animation.
  if(on||(keepWarm&&ready)||(tab<2||tab==4||keepWarm)&&visited[0]||base){
  if(tab==2)SideEffect{dock.opacity=opacity}
- Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.layout{measurable,constraints->
- val child=measurable.measure(constraints)
- layout(child.width,child.height){
- child.placeWithLayer(0,0){
+ Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.graphicsLayer{
  // Composite one opaque incoming scene over the previous scene.
  // Fading both layers independently exposes the dark surface in between.
  alpha=if(base)1f else opacity.floatValue
  // Reuse the departing shelf while its spines and shadows slide away.
  compositingStrategy=if(base&&!on&&keepWarm)CompositingStrategy.Offscreen else CompositingStrategy.Auto
  translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
- }
- }
  }.background(wall)){
  // Park sensor subscriptions after the outgoing frame has finished.
  val light=lampLocal.current
@@ -618,6 +614,12 @@ internal class TabMotion(initial:Int){
  .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
  .shadow(9.dp,capsule,clip=false).clip(capsule)
  .background(wall).border(1.dp,Color(0x38ffffff),capsule).padding(5.dp)){
+ Spacer(Modifier.matchParentSize().graphicsLayer().drawBehind{
+ val cell=size.width/tabs.size
+ val x=if(layoutDirection==LayoutDirection.Rtl)tabs.lastIndex-tabPosition.floatValue else tabPosition.floatValue
+ drawRoundRect(Color(0x38ffffff),androidx.compose.ui.geometry.Offset(cell*x,0f),
+ androidx.compose.ui.geometry.Size(cell,size.height),androidx.compose.ui.geometry.CornerRadius(size.height/2))
+ })
  Row(Modifier.fillMaxWidth().graphicsLayer().selectableGroup().pointerInput(rtl,tabs.size){
      fun follow(x:Float){
          tabPosition.floatValue=tabAtFinger(x,size.width,tabs.size,rtl)
@@ -631,12 +633,7 @@ internal class TabMotion(initial:Int){
          },
          onDragCancel={scrubbing=false}
      )
- }.drawBehind{
- val cell=size.width/tabs.size
- val x=if(layoutDirection==LayoutDirection.Rtl)tabs.lastIndex-tabPosition.floatValue else tabPosition.floatValue
- drawRoundRect(Color(0x38ffffff),androidx.compose.ui.geometry.Offset(cell*x,0f),
- androidx.compose.ui.geometry.Size(cell,size.height),androidx.compose.ui.geometry.CornerRadius(size.height/2))
- }){
+  }){
  tabs.forEachIndexed{i,label->
  TabButton(lib,i,label,icons[i],preview,duration,capsule)
  }

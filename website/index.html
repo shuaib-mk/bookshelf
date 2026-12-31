@@ -11,13 +11,14 @@
 </head>
 <body>
 <header><a class="brand" href="./"><img src="icon.svg" width="56" height="56" alt="">Readvyn</a>
-<nav><a href="#editions">Editions</a><a href="#updates">Updates</a><a href="#extras">Extras</a><a href="privacy.txt">Privacy</a></nav></header>
+<button class="menu" aria-controls="sections" aria-expanded="false">Menu <span aria-hidden="true">☰</span></button>
+<nav id="sections"><a href="#editions">Editions</a><a href="#updates">Updates</a><a href="#extras">Extras</a><a href="privacy.txt">Privacy</a></nav></header>
 <main>
 <section class="hero">
 <div class="intro">
 <small>Readvyn for Android</small>
 <h1>A shelf of<br><em>your own.</em></h1>
-<p>Set your favourites spine by spine. Let a pothos trail over the edge. Open a book and turn the page with your thumb.</p>
+<p>Arrange your books, grow a trailing pothos and turn the pages with your thumb.</p>
 <a class="button" href="releases/Readvyn-@standard.apk" download>Download for Android <span>↓</span></a>
 <div class="meta">Standard &nbsp;·&nbsp; @standard &nbsp;·&nbsp; @size MB &nbsp;·&nbsp; Android 8+</div>
 </div>
@@ -38,7 +39,7 @@
 <details><summary>How do I update without losing my library?</summary><p>Keep your existing installation. Download the same edition and open the APK. Android should offer Update. If it asks you to uninstall, stop and check the edition. Keep a backup before changing phones.</p></details>
 <details><summary>Where do updates come from?</summary><p>Starting with Standard 0.4.37, Readvyn checks this site first and can use public GitHub releases as a backup. Older Standard builds can use the download above. Android asks before installation.</p><a class="link" href="releases/SHA256SUMS.txt">Check file hashes</a></details></section>
 <section id="extras"><small>03 &nbsp; / &nbsp; Shelf extras</small><h2>Make it yours.</h2>
-<p>In Readvyn Standard 0.4.38, open Studio and choose More decor, or find More shelves in Shelf appearance. Download only the pieces you want.</p>
+<p>In either edition, open Studio and choose More decor, or find More shelves in Shelf appearance. Download only the pieces you want.</p>
 <div id="collection"></div></section>
 </main><footer>Readvyn &nbsp; / &nbsp; q04ti <a href="https://www.buymeacoffee.com/q04ti">Support the developer ↗</a></footer>
 <script>
@@ -55,9 +56,16 @@ fetch("extras/catalog.json").then(r=>r.json()).then(items=>{
   document.querySelector("#collection").append(a)
  }
 }).catch(()=>document.querySelector("#collection").textContent="Downloads are temporarily unavailable.")
+const menu=document.querySelector('.menu')
+function setMenu(open){menu.setAttribute('aria-expanded',String(open))}
+menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true')
+document.addEventListener('click',event=>{if(!menu.contains(event.target))setMenu(false)})
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&menu.getAttribute('aria-expanded')==='true'){setMenu(false);menu.focus()}
+})
 const screenImage=document.querySelector('#screen')
-for(const button of document.querySelectorAll('button'))button.onclick=()=>{
- for(const item of document.querySelectorAll('button'))item.setAttribute('aria-pressed',item===button)
+for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>{
+ for(const item of document.querySelectorAll('[data-view]'))item.setAttribute('aria-pressed',item===button)
  screenImage.alt=button.dataset.alt
  screenImage.src=button.dataset.view+'.webp'
 }

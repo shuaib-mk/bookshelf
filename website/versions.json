@@ -1,7 +1,7 @@
 {
-  "liteHash": "43b8f3f1f75390bf2990a256bb02cb0341c95e0235b292177813142bfa48b9b4",
-  "standard": "0.4.38",
-  "notes": "Standard and Lite now share the same features. New libraries get balanced oak shelves. Butterflies rest on books and react to touch. Find optional decor and finishes in Studio and Shelf appearance.",
-  "lite": "0.4.38",
-  "standardHash": "708b7ad307af6ddd5f48dc0e86011e1ab842ede7dd403b7f466876ea5ea5a921"
+  "liteHash": "ed57894a8f5055f69ca6d28b1f1f1cb2b50baa0bdd54bf951a93815d499ceb7a",
+  "standard": "0.4.39",
+  "notes": "Book previews reuse lighting effects during rotation. Tab animations draw the moving selection separately. The website package verifies downloadable shelf extras.",
+  "lite": "0.4.39",
+  "standardHash": "5172c2e6dda22c3d3a46839307e45049e44243c4e2145a2d2de569c85b36182b"
 }
