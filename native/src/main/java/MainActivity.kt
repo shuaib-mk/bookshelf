@@ -88,7 +88,7 @@ class MainActivity:ComponentActivity(){
   navigate(intent)
  }
  art=BookArt(this)
- val firstShelf=FirstShelf(window.decorView,lifecycleScope,art)
+ val firstShelf=FirstShelf(window.decorView,lifecycleScope,art){android.os.SystemClock.uptimeMillis()-lastTouch>=550L}
  firstShelf.begin(lib)
  if(!BuildConfig.PLAY_STORE)ReadvynUpdates.schedule(this)
  setContent{
@@ -548,10 +548,10 @@ internal class TabMotion(initial:Int){
  // Never start the clock or GL renderer while their tab is transparent.
  var ready by remember{mutableStateOf(false)}
  val host=LocalView.current.context as? MainActivity
- if(keepWarm && tab!=1 && !visited[0] && !on && !ready &&
+ if(keepWarm && !visited[0] && !on && !ready &&
     !lib.introduction && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused){
   LaunchedEffect(lib.tab){
-   delay(when(tab){0->340L;2->800L;3->1300L;else->1850L})
+   delay(when(tab){0->340L;1->590L;2->800L;3->1300L;else->1850L})
    // Stagger idle work even when multiple tabs were waiting for the same gesture.
    while(host!=null && android.os.SystemClock.uptimeMillis()-host.lastTouch<400L+tab*140L)delay(180L+tab*37L)
    val queue=android.os.Looper.myQueue()
@@ -570,7 +570,7 @@ internal class TabMotion(initial:Int){
  val offset=motion.offset[tab]
  // Reuse the two lazy lists when memory permits. Hidden clocks stop
  // ticking and the GL view parks after the exit animation.
- if(on||(keepWarm&&ready)||(tab<2||tab==4||keepWarm)&&visited[0]||base){
+ if(on||(keepWarm&&ready)||(tab<2||tab==3||tab==4||keepWarm)&&visited[0]||base){
  if(tab==2)SideEffect{dock.opacity=opacity}
  Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.graphicsLayer{
  // Composite one opaque incoming scene over the previous scene.

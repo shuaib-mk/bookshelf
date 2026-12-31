@@ -10,3 +10,11 @@ HPLapp/q04ti/shelf/compose/Pages;->**(**)**
 HPLapp/q04ti/shelf/compose/PageShader;->**(**)**
 HPLapp/q04ti/shelf/compose/SpreadMesh;->**(**)**
 HPLapp/q04ti/shelf/compose/SpreadBinding;->**(**)**
+HPLapp/q04ti/shelf/compose/MainActivityKt$**;->**(**)**
+HPLapp/q04ti/shelf/compose/ArrangementKt$**;->**(**)**
+HPLapp/q04ti/shelf/compose/Volume$**;->**(**)**
+HPLapp/q04ti/shelf/compose/ReadingDeskKt;->**(**)**
+HPLapp/q04ti/shelf/compose/PageStatsKt;->**(**)**
+HPLapp/q04ti/shelf/compose/FirstShelf;->**(**)**
+HPLapp/q04ti/shelf/compose/InsightsKt;->**(**)**
+HPLapp/q04ti/shelf/compose/InterfaceKt;->**(**)**

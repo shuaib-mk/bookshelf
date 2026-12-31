@@ -48,9 +48,12 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  c.drawBitmap(wood,null,Rect(0,0,680,172),paint)
  paint.colorFilter=null
  if(tone!=null)c.drawColor((tone and 0xffffff) or 0x4d000000)
- paint.shader=LinearGradient(0f,0f,0f,158f,intArrayOf(0x77000000,0,0x48000000),null,Shader.TileMode.CLAMP)
+ val oak=finish.background=="preset:1"
+ val edgeShade=if(oak)oakEdge else 0x66000000
+ paint.shader=if(oak)LinearGradient(0f,0f,0f,172f,oakShading.map{it.second}.toIntArray(),oakShading.map{it.first}.toFloatArray(),Shader.TileMode.CLAMP)
+ else LinearGradient(0f,0f,0f,158f,intArrayOf(0x77000000,0,0x48000000),null,Shader.TileMode.CLAMP)
  c.drawPaint(paint)
- paint.shader=LinearGradient(0f,0f,680f,0f,intArrayOf(0x66000000,0,0,0x66000000),null,Shader.TileMode.CLAMP)
+ paint.shader=LinearGradient(0f,0f,680f,0f,intArrayOf(edgeShade,0,0,edgeShade),null,Shader.TileMode.CLAMP)
  c.drawPaint(paint)
  paint.shader=null
  val light=(finish.light-50)/50f

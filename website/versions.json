@@ -1,7 +1,7 @@
 {
-  "liteHash": "733bbfc00bc06f08b1849463adf8e5b04b68bc1cb785294c4cc732bb0707470a",
-  "standard": "0.4.41",
-  "notes": "Fixed the Shelf extras dialog crash. Larger catalogs now load previews as you scroll. Book previews and tab preparation share less work during navigation.",
-  "lite": "0.4.41",
-  "standardHash": "a6a46b8c8d2c255a165bd7df898ffaa39279c3de1b83f4d87970544982371a29"
+  "liteHash": "850ad130877dee76033618ce7170e24dd58745ba72e9fb785bd98235b01f3932",
+  "standard": "0.4.42",
+  "notes": "Shelf extras keep their place during downloads. Book controls use a simpler layout and shelf preparation waits for gestures to finish.",
+  "lite": "0.4.42",
+  "standardHash": "deb560b43dbc87e90185eb3c46525e2a0741b55cda19526e228199eef51daa79"
 }

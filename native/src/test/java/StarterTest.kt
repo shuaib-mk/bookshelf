@@ -46,6 +46,9 @@ class StarterTest {
   }
  }
  assertEquals(books.map{it.id()}.sorted(),slots.flatMap{it.getJSONArray("ids").strings()}.sorted())
+ assertEquals(listOf(158,105,161,1342,141,121),order.take(6).map{byId.getValue(it.ids.single()).optInt("archiveId")})
+ assertEquals(listOf(174,84,345,43),order.single{it.ids.size>1}.ids.map{byId.getValue(it).optInt("archiveId")})
+ assertEquals(listOf(0,3,5,0),order.single{it.ids.size>1}.ids.map{byId.getValue(it).getInt("jacketStyle")})
  assertEquals(5,slots.count{it.optBoolean("face")})
  val decor=slots.filter{it.str("d").isNotEmpty()}
  assertEquals(6,decor.size)

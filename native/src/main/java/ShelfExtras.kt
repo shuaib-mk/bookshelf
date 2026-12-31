@@ -73,7 +73,9 @@ private fun ByteArray.picture(max:Int):Boolean{
  val dir=File(LocalContext.current.filesDir,"shelf-extras")
  val scope=rememberCoroutineScope()
  val apply by rememberUpdatedState(use)
- var busy by remember{mutableStateOf(false)}
+ var pending by remember{mutableStateOf<String?>(null)}
+ val busy=pending!=null
+ val downloads=remember{mutableStateMapOf<String,Boolean>()}
  var message by remember{mutableStateOf("")}
  var entries by remember{mutableStateOf<List<ShelfExtra>?>(null)}
  LaunchedEffect(type){
@@ -98,13 +100,13 @@ private fun ByteArray.picture(max:Int):Boolean{
  },text={
   Column(Modifier.fillMaxWidth()){
    if(message.isNotEmpty())Hint(message)
-   if(busy || entries==null && message.isEmpty())LinearProgressIndicator()
+   if(entries==null && message.isEmpty())LinearProgressIndicator()
    if(entries!=null && rows.isEmpty())Hint("No matching extras yet.")
    // The dialog supplies a finite viewport. Only this list scrolls.
    LazyColumn(Modifier.weight(1f,fill=false)){
     items(rows,key={it.id}){entry->
     val file=File(dir,entry.hash+".webp")
-    var saved by remember(entry.hash){mutableStateOf(file.exists())}
+    val saved=downloads[entry.hash] ?: remember(entry.hash){file.isFile}
     val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,entry,saved){
      value=withContext(previews){
       runCatching{
@@ -114,13 +116,17 @@ private fun ByteArray.picture(max:Int):Boolean{
      }
     }
     Row(verticalAlignment=Alignment.CenterVertically){
-     Box(Modifier.size(72.dp)){preview?.let{Image(it,null,Modifier.fillMaxSize())}}
+     Box(Modifier.size(72.dp)){
+      preview?.let{Image(it,null,Modifier.fillMaxSize())}
+      if(pending==entry.hash)LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+     }
      Column(Modifier.weight(1f).padding(start=10.dp)){
       Text(entry.name)
-      if(manage)Hint(if(entry.type=="decor")"Studio · More decor" else "Shelf appearance · More shelves")
+      if(manage)Hint(if(saved)"Downloaded" else if(entry.type=="decor")"Studio · More decor" else "Shelf appearance · More shelves")
       if(!manage || !saved)
       TextButton({
-       busy=true
+       if(busy)return@TextButton
+       pending=entry.hash
        message=""
        scope.launch{
         try{
@@ -138,14 +144,13 @@ private fun ByteArray.picture(max:Int):Boolean{
           }
           result
          }
-         saved=true
+         downloads[entry.hash]=true
          if(data!=null){show=false;apply?.invoke(data)}
         }catch(e:Exception){ensureActive();message="Could not load this item. Try again."}
-        finally{busy=false}
+        finally{pending=null}
        }
       },enabled=!busy){Text(if(manage)"Download" else if(saved)"Use" else "Download & use")}
-      if(saved && manage)Hint("Downloaded")
-      if(saved)TextButton({if(file.delete())saved=false},enabled=!busy){Text("Remove download")}
+      if(saved)TextButton({if(file.delete() || !file.exists())downloads[entry.hash]=false else message="Could not remove download. Try again."},enabled=!busy){Text("Remove download")}
      }
     }
    }}

@@ -28,7 +28,7 @@ internal val shelfLaunch=staticCompositionLocalOf<FirstShelf?>{null}
 
 // Show the app immediately. Reveal the shelves together once visible faces are ready.
 // No delay on a cache hit. A stalled decoder must never trap the activity at startup.
-internal class FirstShelf(private val root:View,private val scope:CoroutineScope,private val art:BookArt){
+internal class FirstShelf(private val root:View,private val scope:CoroutineScope,private val art:BookArt,private val idle:()->Boolean){
  var ready by mutableStateOf(true)
  private set
  private val waiting=mutableSetOf<Any>()
@@ -115,14 +115,21 @@ internal class FirstShelf(private val root:View,private val scope:CoroutineScope
  if(previewBooks.isNotEmpty())scope.launch{
   shown.await()
   snapshotFlow{ready}.first{it}
-  val host=root.context as? MainActivity
   for(book in previewBooks){
    delay(650)
+   while(!idle() && root.isAttachedToWindow && root.hasWindowFocus() && lib.tab==(if(home)0 else 1))delay(300)
    if(lib.tab!=(if(home)0 else 1) || !root.isAttachedToWindow || !root.hasWindowFocus() ||
-      (host!=null && SystemClock.uptimeMillis()-host.lastTouch<550L))break
+      !idle())break
    // Populate the existing bounded face and paper caches without retaining a second model.
    try{withContext(workers){
     val model=Volume(art,book)
+    // Exercise the projection and shader paths once off the UI thread.
+    if(book===previewBooks.first()){
+     model.preparePickup()
+     val picture=android.graphics.Picture()
+     val canvas=picture.beginRecording(240,320)
+     try{model.draw(canvas,240f,320f,36f,5f,1f,1f)}finally{picture.endRecording()}
+    }
     model.front.prepareToDraw()
     model.back.prepareToDraw()
     model.fore.prepareToDraw()

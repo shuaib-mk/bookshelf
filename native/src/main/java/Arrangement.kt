@@ -883,6 +883,13 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
      selected?.optInt("light",50)?.coerceIn(0,100)?:50,selected?.str("image").orEmpty(),selected?.optInt("preset")?:0)
 }
 
+// Match the oak recess, landing and rounded lip in the shelf and shared images.
+internal val oakShading=listOf(
+ 0f to 0x6824110A, .13f to 0x42200E06, .42f to 0x08FFC580,
+ .83f to 0x17180702, .908f to 0x43200900, .932f to 0x26FFE1AE,
+ .96f to 0x14301005, 1f to 0x60200B04)
+internal const val oakEdge=0x50210F08
+
 @Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier){
  val lamp=lampLocal.current
  val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
@@ -893,8 +900,11 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
  else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
  Spacer(Modifier.matchParentSize().drawWithCache{
  val h=size.height
- val vertical=Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
- val horizontal=Brush.horizontalGradient(listOf(Color(0x66000000),Color.Transparent,Color.Transparent,Color(0x66000000)))
+ val oak=finish.background=="preset:1"
+ val vertical=if(oak)Brush.verticalGradient(*oakShading.map{it.first to Color(it.second)}.toTypedArray(),endY=h)
+ else Brush.verticalGradient(listOf(Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
+ val edgeShade=if(oak)Color(oakEdge) else Color(0x66000000)
+ val horizontal=Brush.horizontalGradient(listOf(edgeShade,Color.Transparent,Color.Transparent,edgeShade))
  val glow=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset(size.width*.5f,h*.12f),max(size.width,h)*.86f)
  val rim=Brush.radialGradient(listOf(Color.White,Color.Transparent),Offset.Zero,size.width*.64f)
  onDrawBehind{

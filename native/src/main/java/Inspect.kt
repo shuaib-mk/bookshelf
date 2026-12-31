@@ -183,9 +183,9 @@ import kotlin.math.*
  IconButton({if(draft!=null)draft=null else close()},Modifier.semantics{contentDescription="Close book"}.statusBarsPadding().align(Alignment.TopStart).padding(start=16.dp).graphicsLayer{alpha=if(directRead)0f else ((progress.value-.55f)/.45f).coerceIn(0f,1f)*(1-bridge.flatten)}){
  Canvas(Modifier.size(12.dp)){drawLine(Color.White,androidx.compose.ui.geometry.Offset.Zero,androidx.compose.ui.geometry.Offset(size.width,size.height),1.25.dp.toPx());drawLine(Color.White,androidx.compose.ui.geometry.Offset(size.width,0f),androidx.compose.ui.geometry.Offset(0f,size.height),1.25.dp.toPx())}
  }
- BoxWithConstraints(Modifier.align(if(landscape)Alignment.CenterEnd else Alignment.BottomCenter)
+ Box(Modifier.align(if(landscape)Alignment.CenterEnd else Alignment.BottomCenter)
  .then(if(landscape)Modifier.fillMaxWidth(.5f).statusBarsPadding().padding(top=44.dp) else Modifier.widthIn(max=560.dp).fillMaxWidth()).navigationBarsPadding()){
- val lower=if(landscape)0.dp else (maxHeight*.065f).coerceIn(6.dp,60.dp)
+ val lower=if(landscape)0.dp else with(screenDensity){((window.height-WindowInsets.navigationBars.getBottom(this))*.065f).toDp().coerceIn(6.dp,60.dp)}
  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=19.dp,end=19.dp,bottom=lower).graphicsLayer{alpha=if(directRead)0f else ((progress.value-.55f)/.45f).coerceIn(0f,1f)*(1-bridge.flatten)},horizontalAlignment=Alignment.CenterHorizontally){
  if(draft!=null){
  BindingBench(draft!!,{draft=it},{lib.update(draft!!);draft=null;rotate(42f)})
