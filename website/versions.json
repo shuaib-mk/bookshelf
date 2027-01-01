@@ -1,7 +1,7 @@
 {
-  "liteHash": "57fd8637e9228234c072f4fe35c575253fa1e9d94d9d06f1c7768765cba27cf8",
-  "standard": "0.4.48",
-  "notes": "Restored visible page tops, flattened the shelf overhang and kept its shadow close to the lip. Books now ease into and out of their slots with a smoother 3D transition.",
-  "lite": "0.4.48",
-  "standardHash": "02c5ce2c1c30fecc8ad15baa66af6e12b5cd3d0ef0d197ea30422c12450bcd50"
+  "liteHash": "f95d9f56177c23ce7c9a42965f51eb2e775b9d934c1b244cbf2a79badd518393",
+  "standard": "0.4.49",
+  "notes": "More detailed leather, cloth, paper and foil bindings. Books lift clear of their slots before turning. Nearby spines settle according to weight, with optional wear from reading.",
+  "lite": "0.4.49",
+  "standardHash": "264dda1ecd2720dc8e8cbe35f7f370a49f6469174344d290c48d6f88dc701117"
 }

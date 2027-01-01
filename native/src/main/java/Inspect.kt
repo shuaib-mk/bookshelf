@@ -46,6 +46,7 @@ import kotlin.math.*
  }
  }
  val weight=remember(b){b.weightProfile()}
+ val path=remember{PickupPath()}
  val handling=handlingLocal.current
  val turn=remember{Animatable(42f)}
  val scope=rememberCoroutineScope()
@@ -133,9 +134,9 @@ import kotlin.math.*
  progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
- Canvas(Modifier.fillMaxSize().graphicsLayer{
-  if(shelfPreview)alpha=openingStep(progress.value,0f,gripEnd*.5f)
- }){
+ val gripInk=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
+ val gripRect=remember{android.graphics.RectF()}
+ Canvas(Modifier.fillMaxSize().graphicsLayer()){
  val raw=progress.value
  if(shelfPreview && raw<=0f)return@Canvas
  val t=if(shelfPreview)freeTravel(raw) else raw
@@ -143,10 +144,27 @@ import kotlin.math.*
  val w=size.width
  val push=bridge.push
  val h=min(size.height*(if(landscape).73f-.352f*push else .378f),w*.83f)
+ // The book is still flush with the shelf. Blend just the visible face,
+ // avoiding an offscreen buffer the size of the entire display.
+ if(shelfPreview && raw<=gripEnd){
+  c.save()
+  c.translate(origin.center.x,origin.center.y)
+  if(startLean!=0f)c.rotate(startLean,0f,origin.height*.5f)
+  val sideways=side&&origin.width>origin.height
+  if(sideways)c.rotate(90f)
+  val hw=(if(sideways)origin.height else origin.width)*.5f
+  val hh=(if(sideways)origin.width else origin.height)*.5f
+  gripRect.set(-hw,-hh,hw,hh)
+  gripInk.alpha=(255f*openingStep(raw,0f,gripEnd*.5f)).roundToInt()
+  c.drawBitmap(if(side)vol.spine else vol.front,null,gripRect,gripInk)
+  c.restore()
+  return@Canvas
+ }
  val pickup=if(side&&!directRead&&!bridge.ending)sin(PI*t.coerceIn(0f,.4f)/.4f).toFloat().let{it*it} else 0f
+ path.update(raw,t,startEdge,startLean,origin.height,h,weight.resistance)
  val travel=if(shelfPreview)t else t*(1f-.38f*pickup)
  val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*travel
- val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-h*.028f*pickup
+ val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-(if(shelfPreview)path.lift else h*.028f*pickup)
  val flat=bridge.flatten
  val sideAngle=(turn.value+drag)*(1-flat)*PI/180.0
  val footprint=(abs(cos(sideAngle))+.30*abs(sin(sideAngle))).toFloat()
@@ -168,11 +186,14 @@ import kotlin.math.*
  if(stacked)c.rotate(90f*(1-t),w/2,h/2)
  val sx=(if(stacked)origin.height else origin.width)/(base*(if(side)vol.depth else initial.width.toFloat()))
  val sy=(if(stacked)origin.width else origin.height)/(base*720f)
- c.translate(w/2,h/2);c.scale((sx+(1-sx)*travel)*(1f+.06f*pickup),(sy+(1-sy)*travel)*(1f+.06f*pickup));c.translate(-w/2,-h/2)
+ val magnification=if(shelfPreview)path.scale else 1f+.06f*pickup
+ c.translate(w/2,h/2);c.scale((sx+(1-sx)*travel)*magnification,(sy+(1-sy)*travel)*magnification);c.translate(-w/2,-h/2)
  val start=if(side)90f else 0f
  val target=if(bridge.ending)180f else if(directRead)20f else turn.value+drag
  val nearest=start+360*round((target-start)/360)
- val yaw=nearest+(target-nearest)*travel
+ // The hand carries the weight before it turns the wrist, in either direction.
+ val wrist=if(shelfPreview)path.wrist else travel
+ val yaw=nearest+(target-nearest)*wrist
  val face=if(bridge.ending)yaw else yaw+(360f*round(yaw/360f)-yaw)*flat
  val lens=1+(w/(480*base)-1)*bridge.push
  vol.lighting=lighting.value
@@ -224,6 +245,23 @@ import kotlin.math.*
 }
 
 }
+}
+
+internal class PickupPath {
+ var lift=0f
+ var wrist=0f
+ var scale=1f
+ fun update(raw:Float,t:Float,edge:androidx.compose.ui.geometry.Offset,lean:Float,height:Float,h:Float,resistance:Float){
+  val angle=lean*(1f-t)*.017453293f
+  val slide=exposedLength(raw)*(1f-openingStep(t,0f,.52f))
+  val rise=-(edge.y*cos(angle)+edge.x*sin(angle))*slide
+  val arc=16f*t*t*(1f-t)*(1f-t)*resistance.coerceIn(.8f,1.13f)
+  // Cancel the screen-space drop caused by pulling along a receding edge.
+  // The base clears the wood before gravity takes the weight of the book.
+  lift=rise+height*.014f*slide+h*.041f*arc
+  wrist=t-.36f*t*(1f-t)
+  scale=1f+.016f*slide+.018f*arc
+ }
 }
 
 internal fun android.graphics.Canvas.extractFromRow(cx:Float,cy:Float,origin:Rect,

@@ -53,11 +53,52 @@ class MemoryTest {
  for(rest in listOf(-22f,-.4f,0f,.4f,22f))for(delta in listOf(a,b)){
   for(i in 100 downTo 0){
    val t=i/100f
-   val lean=flightLean(rest,delta,t)
+   val lean=Pressure(delta,0f,1f).angle(rest,t)
    if(rest!=0f)assertTrue(rest*lean>0f)
    if(i<=8)assertEquals(rest,lean,0f)
   }
  }
+ }
+ @Test fun slideNeverDropsBelowTheShelfOrRotatesInTheSlot(){
+  val path=PickupPath()
+  for(lean in listOf(-26f,0f,26f))for(dx in listOf(-20f,0f,20f)){
+   val edge=androidx.compose.ui.geometry.Offset(dx,-18f)
+   val angle=Math.toRadians(lean.toDouble())
+   val projected=-(edge.y*kotlin.math.cos(angle)+edge.x*kotlin.math.sin(angle))
+   var last=0.0
+   for(i in 0..100){
+    val raw=clearShelf*i/100
+    path.update(raw,0f,edge,lean,400f,940f,.9f)
+    val base=path.lift-projected*exposedLength(raw)-(path.scale-1)*200
+    assertTrue(base>=last-.0001)
+    assertEquals(0f,path.wrist,0f)
+    last=base
+   }
+   path.update(1f,1f,edge,lean,400f,940f,.9f)
+   assertEquals(1f,path.wrist,0f)
+   assertEquals(0f,path.lift,0f)
+   assertEquals(1f,path.scale,0f)
+  }
+ }
+ @Test fun pressureStopsAtGapsAndDecors(){
+  val line=(0..8).map{Slot("$it",listOf("$it"))}
+  val places=line.indices.associate{"$it" to Place(it*24f,44f,24f,150f)}
+  fun release(items:List<Slot>,layout:Map<String,Place> = places,total:Int=400)=
+   shelfPressure(items,layout,"4",emptyMap(),mapOf("4" to JSONObject().put("total",total)))
+  val wave=release(line)
+  assertTrue(wave.getValue("3").degrees>0 && wave.getValue("5").degrees<0)
+  assertTrue(wave.getValue("2").delay>wave.getValue("3").delay)
+  assertTrue(wave.getValue("3").degrees>wave.getValue("2").degrees)
+  assertTrue(release(line,total=24).getValue("3").degrees<release(line,total=1600).getValue("3").degrees)
+  for(r in wave.values){
+   assertEquals(0f,r.angle(0f,clearShelf),0f)
+   assertEquals(r.degrees,r.angle(0f,leanSettled),.001f)
+  }
+  val blocked=line.toMutableList()
+  blocked[2]=Slot("2",decor="clock")
+  assertFalse("1" in release(blocked))
+  assertFalse("6" in release(line,places+("6" to Place(149f,44f,24f,150f))))
+  assertFalse("3" in release(line,places+("3" to Place(72f,257f,24f,150f))))
  }
  @Test fun loneBookSlidesToItsSupport(){
  for(row in 0..1){

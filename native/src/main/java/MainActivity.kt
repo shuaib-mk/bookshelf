@@ -50,6 +50,7 @@ val tabClearance=compositionLocalOf{0.dp}
 
 class ReadingMotion{
  internal var preload:ReaderLoad?=null
+ internal var volume:Volume?=null
  var ending by mutableStateOf(false)
  val phase=Animatable(0f)
  // Start the camera push before the front board faces the reader.
@@ -144,6 +145,8 @@ private class CoverPosition {
  val source=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
  val lifted=remember(flight,slotKey){derivedStateOf{if(slotKey!=null&&flight!=null)pickupBlend(flight.progress.value) else 1f}}
  Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds()){1f-lifted.value} else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).then(if(slotKey!=null)Modifier.bindingRelief(spine,b.material()!="Leather") else Modifier).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ val foil=if(spine)Foil.mask(bitmap.asAndroidBitmap()) else null
+ val maskBounds=android.graphics.RectF(0f,0f,size.width,size.height)
  val span=size.width*(if(spine).36f else .22f)
  val highlight=android.graphics.LinearGradient(-span,0f,span,0f,intArrayOf(0x00ffffff,-1,0x00ffffff),null,android.graphics.Shader.TileMode.CLAMP)
  val shade=android.graphics.LinearGradient(0f,0f,0f,size.height,0,android.graphics.Color.BLACK,android.graphics.Shader.TileMode.CLAMP)
@@ -162,6 +165,10 @@ private class CoverPosition {
  paint.shader=highlight
  paint.alpha=(255*(.085f+.21f*light.brightness)*(if(spine)1f else .66f)).toInt()
  c.drawRect(0f,0f,size.width,size.height,paint)
+ if(foil!=null){
+  paint.alpha=(70+light.brightness*95).toInt().coerceIn(0,255)
+  c.drawBitmap(foil,null,maskBounds,paint)
+ }
  paint.shader=shade
  paint.alpha=(255*(.11f*(1-light.brightness)+.09f*abs(light.elevation))).toInt()
  c.drawRect(0f,0f,size.width,size.height,paint)
@@ -259,6 +266,10 @@ private class CoverPosition {
  }
 
  }
+ }
+ DisposableEffect(bridge,prepared){
+  bridge.volume=prepared?.second
+  onDispose{bridge.volume=null}
  }
  LaunchedEffect(opening,active,prepared,handling.held){
  if(!active){

@@ -15,17 +15,20 @@ internal class SpreadBinding(width:Int,height:Int) {
  private val stack=FloatArray(4*(n+2))
  private val tones=IntArray(2*(n+2))
  // Reuse one edge texture instead of stroking each page every frame.
- private val edges by lazy {
+ private var bound:JSONObject?=null
+ private lateinit var binding:BindingBody
+ private lateinit var edges:Bitmap
+ private fun edgeStock(body:BindingBody):Bitmap {
   val pixels=IntArray(256*24)
-  val rng=java.util.Random(615)
+  val rng=java.util.Random(body.seed.toLong())
   for(y in 0 until 24){
-   val line=when(y%6){0->-59;1->15;2->-24;3->14;4->-32;else->0}+rng.nextInt(15)-7
+   val line=Color.red(body.leaves[y*body.width/24])-230
    for(x in 0 until 256){
     val v=(234+line+rng.nextInt(12)-6).coerceIn(0,255)
     pixels[y*256+x]=Color.rgb(v,v,v)
    }
   }
-  Bitmap.createBitmap(pixels,256,24,Bitmap.Config.ARGB_8888)
+  return Bitmap.createBitmap(pixels,256,24,Bitmap.Config.ARGB_8888)
  }
  val pen=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  private val outline=Path()
@@ -89,7 +92,17 @@ internal class SpreadBinding(width:Int,height:Int) {
  }
 
  fun frame(c:Canvas,b:JSONObject,paper:Int,t:Float,progress:Float,night:Boolean,lamp:Lamp){
-  val material=b.material()
+  if(bound!==b){
+   val next=b.bindingBody()
+   if(bound==null||next.id!=binding.id||next.width!=binding.width||next.patina!=binding.patina||next.stock!=binding.stock){
+    edges=edgeStock(next)
+    stock=""
+   }
+   bound=b
+   binding=next
+  }
+  val body=binding
+  val material=body.material
   val key=b.str("color")
   if(lastCover!=key||cover==0){
    cover=runCatching{Color.parseColor(key)}.getOrDefault(0xff593e31.toInt())
@@ -98,10 +111,10 @@ internal class SpreadBinding(width:Int,height:Int) {
   if(material!=stock){
    stock=material
    val kind=when(stock){"Leather"->"Hide";"Linen"->"Linen";"Paper"->"Fine";else->"Canvas"}
-   weave=PaperStock.brush(b.id().hashCode(),2f,false,kind,85)
+   weave=PaperStock.brush(b.id().hashCode(),2f,false,kind,body.stock)
   }
   val soft=b.str("binding")=="Paperback"
-  val board=w*(if(soft).005f else .010f)
+  val board=w*(body.board/480f).coerceIn(.004f,.012f)
   profile.set(progress,b.shelfWidth(),soft)
   val thickness=w*profile.stock
   // Counter the gutter shift so the cover stays put.

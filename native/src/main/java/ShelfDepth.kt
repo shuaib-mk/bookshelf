@@ -57,6 +57,13 @@ internal fun visiblePageRise(top:Float,depth:Float):Float =
  min(12f*depth,(top-9f).coerceAtLeast(0f))
 
 private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,book:JSONObject?){
+ val body=if(slot.ids.size==1)book?.bindingBody() else null
+ val paper=body?.takeUnless{slot.face}?.let{model->
+  val strip=Bitmap.createBitmap(model.leaves,model.width,1,Bitmap.Config.ARGB_8888)
+  BitmapShader(strip,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP).apply{
+   setLocalMatrix(Matrix().apply{setScale(box.width/model.width,1f)})
+  }
+ }
  val ink=runCatching{Color.parseColor(book?.str("color"))}.getOrDefault(0xff392819.toInt())
  val board=androidx.core.graphics.ColorUtils.blendARGB(ink,Color.BLACK,.42f)
  val depth=if(slot.face) .32f else .91f+(slot.key.hashCode() and 15)*.006f
@@ -89,7 +96,7 @@ internal class ShelfDepthOrder(count:Int){
 
 internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books:Map<String,JSONObject>,
  contacts:Map<String,ShelfContact>,rails:Map<String,BookendRail>,base:Float,
- light:State<Lamp>,missing:State<String?>,art:BookArt,jackets:Map<String,Bitmap>,edges:ShelfEdges,flight:ShelfFlight?)=drawWithCache{
+ light:State<Lamp>,missing:State<String?>,art:BookArt,jackets:Map<String,Bitmap>,edges:ShelfEdges,flight:ShelfFlight?,release:State<Map<String,Pressure>>)=drawWithCache{
  val entries=slots.map{DepthItem(it,places.getValue(it.key),contacts[it.key],books[it.ids.firstOrNull()])}.sortedBy{it.box.x}
  val order=ShelfDepthOrder(entries.size)
  val rect=RectF()
@@ -103,13 +110,13 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
  val gloss=LinearGradient(0f,0f,0f,150f,0x440c0500,0x9a0e0600.toInt(),Shader.TileMode.CLAMP)
  val depthProgress=androidx.compose.runtime.derivedStateOf{
   if(flight!=null && missing.value!=null && flight.key.value==missing.value)
-   flight.progress.value.coerceAtMost(leanSettled) else 1f
+   flight.progress.value.coerceAtMost(if(release.value.isEmpty()).35f else leanSettled) else 1f
  }
  onDrawBehind{
   val c=drawContext.canvas.nativeCanvas
   val eye=light.value.parallax
   val removed=missing.value
-  val gap=removed?.let{places[it]}
+  val pressure=release.value
   val progress=depthProgress.value
   val remaining=1f-exposedLength(progress)
   c.save()
@@ -137,8 +144,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    }
    val contact=rails[key]?.contacts?.value?.get(key)?:item.contact
    val rest=contact?.degrees?:0f
-   val degrees=if(gap!=null&&key!=removed&&slot.ids.size==1&&!slot.face&&contact!=null&&rails[key]===rails[removed])
-    flightLean(rest,gapResponse(r,gap),progress) else rest
+   val degrees=pressure[key]?.angle(rest,progress)?:rest
    item.rotateTo(degrees)
    val sin=item.sine;val cos=item.cosine
    val w=r.width;val h=r.height
@@ -154,7 +160,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
     order.add(i,across)
     // Penumbra on the recessed wood, independent of the floor contact.
     val pull=if(key==removed)1f-remaining else 0f
-    val shift=reach*.58f+9f-5f*light.value.tilt+pull*5f
+    val shift=reach*(.58f-.3f*pull)+9f-5f*light.value.tilt+pull*5f
     c.translate(shift*cos+sin*6f,6f*cos-shift*sin)
     val blur=14f+pull*9f
     cast.alpha=(106f*(if(key==removed)1f-openingStep(progress,0f,.35f) else 1f)).roundToInt()
@@ -197,12 +203,13 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      paint.color=item.board
      c.drawRect(0f,dy,w,.25f,paint)
      if(!slot.face){
-      val b=min(1.45f,w*.09f)
-      paint.shader=paper;c.drawRect(b,dy+.35f,w-b,0f,paint);paint.shader=null
-      paint.color=0x42593316;paint.strokeWidth=.27f
-      if(dy< -2f && slot.ids.size==1)for(j in 1..6){
-       val u=b+(w-2*b)*j/7f
-       c.drawLine(u,0f,u,dy+.35f,paint)
+      val b=item.body?.let{(it.board*w/it.depth).coerceIn(.32f,w*.1f)}?:min(1.45f,w*.09f)
+      paint.shader=item.paper?:paper;c.drawRect(b,dy+.35f,w-b,0f,paint);paint.shader=null
+      if(item.paper!=null){
+       paint.shader=paper;paint.alpha=84
+       c.drawRect(b,dy+.35f,w-b,0f,paint);paint.shader=null
+       paint.color=0x600f0904;paint.strokeWidth=.47f
+       c.drawLine(b,dy+.35f,b,0f,paint);c.drawLine(w-b,dy+.35f,w-b,0f,paint)
       }
      }else{
       paint.color=0xffdbc49d.toInt();paint.strokeWidth=1.15f

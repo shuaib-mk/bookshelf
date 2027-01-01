@@ -156,14 +156,19 @@ class BookArt(val context: Context) {
     label(author,574f,93f,min(32f,w*.41f),initials)
     emblem(656f,min(42f,w*.52f))
  }
- internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v2",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
- internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){cache.put(faceKey(b,side),bitmap)}
+ internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v3",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){
+  if(side=="spine"&&b.str("spine").isBlank()&&b.material()!="Paper")
+   Foil.impress(bitmap,b.bindingBody().wear,restored=true)
+  cache.put(faceKey(b,side),bitmap)
+ }
  fun cachedFace(b:JSONObject,side:String)=cache.get(faceKey(b,side))
  fun face(b:JSONObject,side:String):Bitmap{
  val key=faceKey(b,side)
  cache.get(key)?.let{return it}
  val spine=side=="spine"
- val w=if(spine&&b.id()==anthologyId)(38+sqrt(b.optInt("total").toFloat())*10).toInt().coerceIn(42,150) else if(spine)(b.shelfWidth()*720/b.shelfHeight()).roundToInt().coerceIn(50,182) else 480
+ val body=b.bindingBody()
+ val w=if(spine)body.width else 480
  val out=Bitmap.createBitmap(w,720,Bitmap.Config.ARGB_8888)
  val canvas=Canvas(out)
  val p=TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{typeface=font;color=Color.WHITE}
@@ -258,7 +263,7 @@ class BookArt(val context: Context) {
  p.shader=null
  canvas.restore()
  }
- val age=(wearOf(b)*25).toInt()/25f
+ val age=body.wear
  if(age>0f){
  val soft=b.str("binding")=="Paperback"
  val leather=b.str("binding")=="Leather"
@@ -289,10 +294,8 @@ class BookArt(val context: Context) {
  p.shader=null
  }
  }
- if(!spine&&b.str("binding")=="Leather"&&custom==null){
- val grain=java.util.Random(8)
- repeat(w*33){p.color=if(grain.nextBoolean())0x17000000 else 0x10ffffff;canvas.drawCircle(grain.nextFloat()*w,grain.nextFloat()*720,1.3f,p)}
- }
+ BindingFinish.apply(canvas,body,spine,custom!=null)
+ if(spine&&custom==null&&body.material!="Paper")Foil.impress(out,age)
  if(b.id()==anthologyId && custom==null){
  val bands=b.optJSONArray("bands")?.strings().orEmpty()
  bands.forEachIndexed{i,tone->
@@ -307,6 +310,7 @@ class BookArt(val context: Context) {
 
 class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val front:Bitmap=art.face(b,"image"),val back:Bitmap=art.face(b,"back")){
+ internal val body=b.bindingBody()
  val rtl=b.bindingFlow()<0
  private val full=if(preview)art.face(b.with("spineTexture" to 100),"spine") else null
  internal var lighting=Lamp()
@@ -330,7 +334,8 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  var blend=0f
  val spine=art.face(b,"spine")
  val binding=b.str("binding")
- val depth=spine.width*when(binding){"Paperback"->.79f;"Leather"->1.12f;else->1f}
+ val depth=body.depth
+ private val foil=Foil.mask(spine)
  val readFraction=max(b.optDouble("progressText",0.0),b.optInt("page").toDouble()/max(1,b.optInt("total"))).coerceIn(0.0,1.0)
  val page:Bitmap
  val fore:Bitmap
@@ -358,7 +363,7 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val matrix=Matrix()
  val dest=FloatArray(8);val src=FloatArray(8)
  init{
- val patina=max(0f,wearOf(b)+when(b.str("edgeTone")){"Ivory"->.6f;"Honey"->1.4f;else->0f})
+ val patina=body.patina
  val key="${spine.width}:${edge.color}:$binding:$patina:$readFraction:${b.id()}"
  val edges=art.paperEdges(key){
  val page=Bitmap.createBitmap(480,spine.width,Bitmap.Config.ARGB_8888)
@@ -366,12 +371,8 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val topCanvas=Canvas(page);val sideCanvas=Canvas(fore)
  val rng=java.util.Random(b.id().hashCode().toLong())
  paint.isAntiAlias=false
- var signature=0
  for(i in 0 until spine.width){
- val seam=i==signature
- if(seam)signature+=7+rng.nextInt(8)
- val tone=if(seam)188+rng.nextInt(19) else 219+rng.nextInt(28)
- paint.color=if(abs(i-spine.width*(1-readFraction))<1.5&&readFraction>0)Color.rgb(116,100,80) else Color.rgb(tone,tone-6-(11*patina).toInt(),tone-18-(30*patina).toInt())
+ paint.color=body.leaves[i]
  topCanvas.drawLine(0f,i+.5f,480f,i+.5f,paint)
  sideCanvas.drawLine(i+.5f,0f,i+.5f,720f,paint)
  }
@@ -432,6 +433,7 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  private var narrowFront:Bitmap?=null
  private var narrowBack:Bitmap?=null
  private val faceRect=RectF()
+ private val foilRect=Rect()
  fun preparePickup(){
   narrowFront=art.grazingCover(front)
   narrowBack=art.grazingCover(back)
@@ -502,12 +504,24 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  gloss.shader=highlight
  gloss.alpha=(intensity*(.13f+(if(lighting.ready).26f+.55f*lighting.brightness else 0f)+polish+.45f*moon)*amount).roundToInt().coerceIn(0,255)
  c.drawRect(src[0],0f,src[2],ih,gloss)
+ if(im===spine && foil!=null && blend==0f){
+  gloss.alpha=((155f-80f*body.wear)*amount).toInt().coerceIn(0,255)
+  if(strip){
+   foilRect.set(src[0].roundToInt(),0,src[2].roundToInt(),foil.height)
+   faceRect.set(src[0],0f,src[2],ih)
+   c.drawBitmap(foil,foilRect,faceRect,gloss)
+  }else{
+   if(print){c.save();c.scale(-1f,1f,iw*.5f,0f)}
+   c.drawBitmap(foil,0f,0f,gloss)
+   if(print)c.restore()
+  }
+ }
  }
  if(shade>0){shading.alpha=(shade*255).toInt();c.drawRect(src[0],0f,src[2],ih,shading)}
  c.restore()
  }
  val gap=separation*405f
- val board=if(binding=="Paperback")1.6f else 6f
+ val board=body.board
  val trim=if(binding=="Paperback")358f else 350f
  val cut=if(binding=="Paperback")238f else 230f
  val block=depth-2f*board

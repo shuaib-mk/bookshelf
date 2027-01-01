@@ -22,7 +22,7 @@ internal fun easeBook(value:Float):Float {
 }
 
 // Switch faces edge-on so the swap stays invisible.
-internal class LeafPainter(val rtl:Boolean) {
+internal class LeafPainter(val rtl:Boolean,private val body:BindingBody?=null) {
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val matrix=Matrix()
     val source=FloatArray(8)
@@ -36,10 +36,10 @@ internal class LeafPainter(val rtl:Boolean) {
         val x=rim ?: (width*cos(angle)*perspective)
         outline.rewind()
         if(board&&rim==null&&lift>.001f){
-            val thick=width*.014f*lift
+            val thick=width*((body?.board?:6.72f)/480f)*lift
             val over=height*(perspective-1f)*.5f
             paint.shader=null
-            paint.color=0xff493a2e.toInt()
+            paint.color=body?.color?:0xff493a2e.toInt()
             canvas.drawRect(x-thick*.5f,-over,x+thick*.5f,height+over,paint)
             paint.color=0xffb39c76.toInt()
             canvas.drawRect(x-thick*.46f,-over,x-thick*.28f,height+over,paint)
@@ -102,7 +102,12 @@ internal object OpeningLeaves{
 
 @Composable internal fun BoxScope.BookEntrance(book:JSONObject,motion:ReadingMotion,pages:Pages,index:Int){
     val art=artLocal.current
-    val cover=remember(book.id(),motion.ending){art.face(book,if(motion.ending)"back" else "image")}
+    val volume=motion.volume?.takeIf{it.body.id==book.id()}
+    val body=volume?.body?:remember(book){book.bindingBody()}
+    val cover=remember(book.id(),motion.ending,volume){
+        if(volume!=null){if(motion.ending)volume.back else volume.front}
+        else art.face(book,if(motion.ending)"back" else "image")
+    }
     val completionSeal=remember{CompletionSeal()}
     val inscription=remember(book.str("lastLetter"),pages,motion.ending){
         if(!motion.ending||book.str("lastLetter").isBlank())null else {
@@ -114,7 +119,7 @@ internal object OpeningLeaves{
                 .setMaxLines(7).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
         }
     }
-    val renderer=remember(pages.flow){LeafPainter(pages.flow<0)}
+    val renderer=remember(pages.flow,body){LeafPainter(pages.flow<0,body)}
     val sheets=remember(pages,book.id()){TurningSheets(pages.flow<0)}
     val sequence=OpeningLeaves
     val count=sequence.starts.size

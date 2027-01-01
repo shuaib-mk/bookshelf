@@ -73,6 +73,25 @@ class BindingRenderTest {
   val aged=Volume(art,b.with("edgeTone" to "Honey"))
   check(!first.page.sameAs(aged.page))
  }
+ @Test fun bindingContinuityAndWear(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val b=org.json.JSONObject().with("id" to "foil","title" to "The River","author" to "Ada","total" to 500,"binding" to "Leather","color" to "#372218")
+  val shelf=b.bindingBody()
+  val volume=Volume(art,b)
+  check(volume.body===shelf && volume.spine===art.face(b,"spine"))
+  check(volume.depth==shelf.depth && volume.spine.width==shelf.width)
+  val used=b.with("turns" to 600,"page" to 350)
+  check(used.bindingBody().wear==0f)
+  val aged=used.with("aging" to true)
+  check(aged.bindingBody().wear>0f)
+  check(!art.face(aged,"spine").sameAs(volume.spine))
+  check(art.face(aged.with("aging" to false),"spine").sameAs(volume.spine))
+  val gold=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888)
+  Canvas(gold).drawRect(8f,8f,20f,32f,android.graphics.Paint().apply{color=0xffdbac46.toInt()})
+  Foil.impress(gold,0f)
+  val mask=checkNotNull(Foil.mask(gold))
+  check(Color.alpha(mask.getPixel(14,18))>0 && mask.getPixel(0,0)==0)
+ }
  @Test fun closedBookAngles(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val catalog=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects()
@@ -115,27 +134,30 @@ class BindingRenderTest {
    val lean=if(row==1||row==3)24f else 0f
    val start=if(side)90f else 0f
    val samples=listOf(.055f,.135f,clearShelf,.48f,1f)
+   val path=PickupPath()
+   val resistance=book.weightProfile().resistance
    val pixels=IntArray(240*340)
    val timed=(0..35).map{shelfTimeline(it/35f)}
    for(raw in (samples+timed+(0..40).map{it/40f}).distinct()){
     val j=samples.indexOf(raw)
     val t=freeTravel(raw)
     frame.eraseColor(Color.TRANSPARENT)
-    val pickup=kotlin.math.sin(Math.PI*t.coerceAtMost(.4f)/.4f).toFloat().let{it*it}
+    path.update(raw,t,edge,lean,origin.height,340f,resistance)
     val travel=t
     c.save()
-    c.rotate(lean*(1-t),120f,170f)
+    c.translate(0f,-path.lift)
+    c.rotate(lean*(1-t),120f,170f+origin.height*.5f)
     c.extractFromRow(120f,170f,origin,edge,raw,t)
     val base=minOf(240f/680f,340f/930f)
     val sx=origin.width/(base*(if(side)vol.depth else 480f))
     val sy=origin.height/(base*720f)
-    c.scale((sx+(1-sx)*travel)*(1+.06f*pickup),(sy+(1-sy)*travel)*(1+.06f*pickup),120f,170f)
-    vol.drawPickup(c,240f,340f,start+(42f-start)*travel,-16f*t,1f,t,travel,edge,origin,side)
+    c.scale((sx+(1-sx)*travel)*path.scale,(sy+(1-sy)*travel)*path.scale,120f,170f)
+    vol.drawPickup(c,240f,340f,start+(42f-start)*path.wrist,-16f*t,1f,t,travel,edge,origin,side)
     c.restore()
     val pull=exposedLength(raw)*(1f-openingStep(t,0f,.52f))
     val angle=Math.toRadians((lean*(1-t)).toDouble())
-    val cx=(120-pull*(edge.x*kotlin.math.cos(angle)-edge.y*kotlin.math.sin(angle))).toInt()
-    val cy=(170-pull*(edge.x*kotlin.math.sin(angle)+edge.y*kotlin.math.cos(angle))).toInt()
+    val cx=(120+origin.height*.5*kotlin.math.sin(angle)-pull*(edge.x*kotlin.math.cos(angle)-edge.y*kotlin.math.sin(angle))).toInt()
+    val cy=(170-path.lift+origin.height*.5*(1-kotlin.math.cos(angle))-pull*(edge.x*kotlin.math.sin(angle)+edge.y*kotlin.math.cos(angle))).toInt()
     check(Color.alpha(frame.getPixel(cx,cy))>240){"Gap at $cx,$cy for $raw, row $row"}
     // This edition has a red jacket. Check for a continuous light paper edge
     // above its title even when rotating through a nearly edge-on pose.

@@ -546,8 +546,15 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   if(expand || growing || timing==0 || intro!=null || group !in window.value)0f else
    (2f*((group+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)-1f).coerceIn(-1f,1f)
  }
- if(layered&&!growing){
  val members=rows[group].orEmpty()
+ val release=remember(members,places,supports,byId,flight,physics,layered,growing){
+  derivedStateOf{
+   val key=flight?.key?.value
+   if(key==null||!physics||!layered||growing||members.none{it.key==key}) emptyMap()
+   else shelfPressure(members,places,key,supports,byId)
+  }
+ }
+ if(layered&&!growing){
  val missing=remember(members,flight,owner){derivedStateOf{
   val pickup=flight?.key?.value?:lifted.value?.takeIf{it.owner===owner}?.slotKey
   pickup?.takeIf{key->members.any{it.key==key}}
@@ -560,7 +567,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
    art.peekThumb(art.thumbKey(book))?.let{slot.key to it}
   }.toMap()
  }
- Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight))
+ Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight,release))
  }
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
@@ -587,14 +594,9 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val rest=if(rail==null||upright)resting else remember(rail){derivedStateOf{rail.contacts.value.getValue(slot.key).degrees}}
  // Read progress in the two neighbouring graphics layers, never in the row layout.
  val lean=if(!upright&&flight!=null&&grabbed.isBlank()){
- val delta=remember(flight,slot.key,r,places,rail,supports){derivedStateOf{
-  val key=flight.key.value
-  val space=places[key]
-  if(space!=null&&key!=slot.key&&rail===supports[key]&&abs(space.y+space.height-r.y-r.height)<3f)
-   gapResponse(r,space) else 0f
- }}
- remember(rest,delta,flight){derivedStateOf{
-  if(delta.value==0f)rest.value else flightLean(rest.value,delta.value,flight.progress.value)
+ val response=remember(release,slot.key){derivedStateOf{release.value[slot.key]}}
+ remember(rest,response,flight){derivedStateOf{
+  response.value?.angle(rest.value,flight.progress.value)?:rest.value
  }}
  }else rest
  val bounce=remember{Animatable(0f)}
@@ -999,13 +1001,53 @@ internal fun gapResponse(book:Place,gap:Place):Float{
  if(distance !in -0.1f..1.1f)return 0f
  return (if(before)1 else -1)*atan2(min(5f,gap.width*.18f),book.height)*57.29578f
 }
-internal const val leanSettled=.55f
-internal fun flightLean(rest:Float,delta:Float,progress:Float):Float{
- val u=((progress-clearShelf)/(leanSettled-clearShelf)).coerceIn(0f,1f)
- val shift=if(rest*delta<0f)delta.coerceIn(-abs(rest)*.45f,abs(rest)*.45f) else delta
- return rest+shift*u*u*(3f-2f*u)
+internal const val leanSettled=.68f
+
+internal data class Pressure(val degrees:Float,val delay:Float,val inertia:Float){
+ fun angle(rest:Float,progress:Float):Float{
+  val start=clearShelf+delay
+  val u=((progress-start)/(.29f*inertia)).coerceIn(0f,1f)
+  if(u<=0f)return rest
+  // Critically damped rotational step, brought to rest at the support.
+  val x=8f*u
+  val settled=if(u>=1f)1f else (1f-(1f+x)*exp(-x))/(1f-9f*exp(-8f))
+  val allowed=if(rest*degrees<0f)degrees.coerceIn(-abs(rest)*.45f,abs(rest)*.45f) else degrees
+  return rest+allowed*settled.coerceIn(0f,1f)
+ }
 }
 
+// A load travels through touching spines only. Each side may consume at
+// most a third of the empty slot, leaving clearance at the upper corners.
+internal fun shelfPressure(row:List<Slot>,places:Map<String,Place>,key:String,
+ rails:Map<String,BookendRail>,books:Map<String,JSONObject>):Map<String,Pressure>{
+ val line=row.sortedBy{places.getValue(it.key).x}
+ val center=line.indexOfFirst{it.key==key}
+ if(center<0||line[center].ids.size!=1)return emptyMap()
+ val gap=places.getValue(key)
+ val mass=books[line[center].ids.first()]?.weightProfile()?.mass?:1f
+ val result=mutableMapOf<String,Pressure>()
+ for(direction in intArrayOf(-1,1)){
+  var neighbor=gap
+  var span=min(gap.width*.32f,7f*sqrt(mass))
+  var lag=0f
+  var i=center+direction
+  while(i in line.indices && span>.28f){
+   val slot=line[i]
+   if(slot.ids.size!=1||slot.face||rails[slot.key]!==rails[key])break
+   val r=places.getValue(slot.key)
+   if(abs(r.y+r.height-gap.y-gap.height)>2f||gapResponse(r,neighbor)==0f)break
+   val inertia=sqrt(books[slot.ids.first()]?.weightProfile()?.mass?:1f).coerceIn(.84f,1.19f)
+   val limit=min(span,r.height*.065f)
+   val angle=atan2(limit,r.height)*57.29578f
+   result[slot.key]=Pressure(-direction*angle,lag,inertia)
+   span=limit*.49f
+   lag+=.023f
+   neighbor=r
+   i+=direction
+  }
+ }
+ return result
+}
 internal data class ShelfContact(val left:Float,val degrees:Float)
 
 // The lower right corner of each binding rests on the board. For parallel
