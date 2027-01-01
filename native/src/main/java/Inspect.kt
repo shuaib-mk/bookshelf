@@ -309,17 +309,17 @@ internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Fl
  val neighborHeight=if(edge.x<0f)room?.leftHeight else room?.rightHeight
  val freed=abs(room.outward(edge.x))*exposed
  val covered=space!=null && space+freed<abs(edge.x) && travel<.16f
- val short=covered && neighborHeight!!<origin.height*.94f
+ val sweep=room?.sweep(edge.x)?:0f
  val release=openingStep(travel,0f,.16f)
- val available=if(!covered || short)abs(edge.x) else (space!!+freed)*(1f-release)+abs(edge.x)*release
- val edgeX=visibleWidth*sign(edge.x)*available*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
+ // Project the complete page block even in a tight slot. Neighbours occlude
+ // the jacket without changing the perspective of the exposed top edge.
+ val edgeX=visibleWidth*edge.x*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
  val edgeY=edge.y*carry*720f/origin.height.coerceAtLeast(1f)
  // The page block is most exposed while the spine passes the camera.
  val lift=if(edge==androidx.compose.ui.geometry.Offset.Zero)0f else 24f*travel*(1f-travel)
  shelfCoating=if(side && edge!=androidx.compose.ui.geometry.Offset.Zero)
   (1f-.68f*openingStep(exposed,0f,1f))*(1f-openingStep(travel,0f,.2f)) else 0f
- // A short neighbor hides only the rear board below its own top edge.
- if(short){
+ if(covered){
   val ratio=origin.width/(if(side)depth else 480f)
   val model=min(w/680f,h/930f)
   // Keep the cutout outside the complete spine, even as the book grows.
@@ -328,7 +328,12 @@ internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Fl
   c.save()
   // Follow the receding top of the adjacent book as the jacket slides past it.
   val direction=sign(edge.x)
-  val inner=w*.5f+direction*start
+  // Clearance changes along a leaning pair. Keep the mask parallel to
+  // the adjacent binding instead of slicing a vertical strip off the jacket.
+  val spread=sweep*visibleWidth*model/ratio
+  val inner=w*.5f+direction*(start+max(0f,spread))
+  val foot=w*.5f+direction*(start+max(0f,-spread))
+  val bottom=h*.5f+(origin.height*.5f+origin.height*.031f*exposed)*720f*model/origin.height
   val outer=inner+direction*max(1f,abs(edgeX)*model)
   val far=if(direction<0f)-w else w*2f
   val rear=top+min(0f,edgeY)*model
@@ -337,10 +342,11 @@ internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Fl
   neighborMask.lineTo(outer,rear)
   neighborMask.lineTo(far,rear)
   neighborMask.lineTo(far,h*2f)
-  neighborMask.lineTo(inner,h*2f)
+  neighborMask.lineTo(foot,h*2f)
+  neighborMask.lineTo(foot,bottom)
   neighborMask.close()
   c.clipOutPath(neighborMask)
  }
  try{draw(c,w,h,face,pitch-lift,zoom,amount,edgeX,edgeY,side)}
- finally{if(short)c.restore();shelfCoating=0f}
+ finally{if(covered)c.restore();shelfCoating=0f}
 }

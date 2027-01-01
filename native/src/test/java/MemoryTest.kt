@@ -5,6 +5,31 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun savedPhotoDoesNotFlattenCollectionFinishes(){
+  val photo=ShelfFinish("",100,50,"data:image/jpeg;base64,stored")
+  for(index in 1..4){
+   val selected=photo.copy(preset=index)
+   val db=JSONObject().put("shelfFinishes",JSONObject().put("",selected.json()))
+   val restored=db.shelfFinish("Classics")
+   assertTrue(restored.usesCabinet)
+   assertEquals("preset:$index",restored.background)
+   assertEquals(photo,restored.copy(preset=0))
+   assertFalse(photo.usesCabinet)
+   assertEquals(photo.image,photo.background)
+  }
+ }
+ @Test fun projectedBookFacesHaveMirroredTouchTargets(){
+  for(side in listOf(-1f,1f)){
+   val edge=androidx.compose.ui.geometry.Offset(24f*side,-16f)
+   fun touch(x:Float,y:Float)=onBindingDepth(x*side,y,40f,210f,edge)
+   assertTrue(touch(34f,-100f))
+   assertTrue(touch(12f,-218f))
+   assertFalse(touch(46f,-100f))
+   assertFalse(touch(-30f,-100f))
+   assertFalse(touch(42f,-2f))
+   assertFalse(touch(-19f,-225f))
+  }
+ }
  @Test fun tightNeighborsDoNotChangeFootClearance(){
   val path=PickupPath()
   for(lean in listOf(-35f,0f,35f))for(dx in listOf(-28f,28f)){
@@ -24,6 +49,19 @@ class MemoryTest {
   }
  }
 
+ @Test fun returningStackHasOneBookPerPosition(){
+  for(count in 2..6)for(pick in 0 until count){
+   for(progress in listOf(1f,.5f,clearShelf,gripEnd,0f)){
+    val positions=(0 until count).map{it+stackOffset(it,pick,true,progress)}
+    assertEquals(0f,positions[pick],0f)
+    assertEquals((0 until count).map{it.toFloat()},positions.sorted())
+   }
+   for(index in 0 until count){
+    assertEquals(0f,stackOffset(index,pick,false,clearShelf),0f)
+    if(index!=pick)assertEquals(stackOffset(index,pick,false,1f),stackOffset(index,pick,true,1f),0f)
+   }
+  }
+ }
  @Test fun stackDepthFollowsTheReturningBook(){
   for(index in 0..5){
    assertEquals(1f,stackVacancy(index,false,1f),.0001f)
@@ -105,7 +143,7 @@ class MemoryTest {
  }
  @Test fun pageTopsRespectTheShelfLip(){
   for(d in listOf(.32f,.91f,1f)){
-   assertEquals(12f*d,visiblePageRise(44f,d),.001f)
+   assertEquals(8.5f*d,visiblePageRise(44f,d),.001f)
    for(top in 0..90)assertTrue(visiblePageRise(top.toFloat(),d) in 0f..maxOf(0f,top-9f))
   }
  }

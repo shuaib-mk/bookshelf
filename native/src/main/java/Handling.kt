@@ -100,14 +100,14 @@ internal fun Modifier.bookGrip(handling:Handling,book:JSONObject,back:Boolean,be
  var travel=Offset.Zero
  var gripping=false
  val weight=book.weightProfile()
- fun finish(cancel:Boolean){
+ fun finish(cancel:Boolean,briefTap:Boolean=false){
  if(!gripping)return
  gripping=false
  val speed=tracker.calculateVelocity()
  val v=if(travel.getDistance()>1f)(speed.x*travel.x+speed.y*travel.y)/travel.getDistance() else 0f
  val thrown=(v/(density*170f*weight.time)).coerceIn(-4f,4f)
  val distance=if(back)1f-handling.target else handling.target
- val commit=!cancel&&distance+thrown*.075f>.39f
+ val commit=!cancel&&(briefTap||distance+thrown*.075f>.39f)
  handling.releaseSpeed=if(back)-thrown else thrown
  handling.dropped=true
  handling.held=false
@@ -128,16 +128,22 @@ internal fun Modifier.bookGrip(handling:Handling,book:JSONObject,back:Boolean,be
  travel=Offset.Zero
  tracker.resetTracking()
  tracker.addPosition(down.uptimeMillis,travel)
+ var moved=false
  while(true){
  val event=awaitPointerEvent(PointerEventPass.Initial)
  val change=event.changes.firstOrNull{it.id==down.id}
  if(change==null||event.changes.size!=1){finish(true);break}
  change.consume()
  travel=change.position-down.position
+ if(travel.getDistance()>viewConfiguration.touchSlop)moved=true
  tracker.addPosition(change.uptimeMillis,travel)
  val distance=pullDistance(travel.getDistance(),handling.width,weight)
  handling.target=if(back)1f-distance else .055f+distance*.94f
- if(!change.pressed){finish(false);break}
+ if(!change.pressed){
+  // A slow tap can cross the grip threshold before the finger lifts.
+  finish(false,!back&&!moved&&change.uptimeMillis-down.uptimeMillis<viewConfiguration.longPressTimeoutMillis)
+  break
+ }
  }
  }
  }finally{finish(true)}

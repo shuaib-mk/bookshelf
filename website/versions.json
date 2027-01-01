@@ -1,7 +1,7 @@
 {
-  "liteHash": "57122a1270021cb71ec34e4e40b7125e94e06b34f40ab1ad126e3b6d0155c37b",
-  "standard": "0.4.51",
-  "notes": "Improved pickup and return for leaning books and stacks, fixed quick taps on returning books, and smoothed decoration landings and 3D rotation resets. Reader controls now handle opening gestures and wide-screen panning more reliably.",
-  "lite": "0.4.51",
-  "standardHash": "8cebabfd78b2048db585867492b3f4b03825ca6db69a8022d7b866dfe3aaf859"
+  "liteHash": "860877fe127c13f30d1779a4d18cfbebd33feeef0baacc6d9c0f358bcaa93dcc",
+  "standard": "0.4.52",
+  "notes": "Improved book pickup and return on both sides of the shelf, including quick taps on stacks. Reduced visible page tops and dark shelf borders, kept depth when switching from a custom photo to a built-in finish, and fixed overlapping Home and Library transitions.",
+  "lite": "0.4.52",
+  "standardHash": "6f82eec9610aae17fa767020a46033c3035cfe9754d167ab1faa89e83f0444c6"
 }

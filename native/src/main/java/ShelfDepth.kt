@@ -17,6 +17,9 @@ internal class SlotClearance {
  var right=Float.POSITIVE_INFINITY
  var leftHeight=0f
  var rightHeight=0f
+ var leftSweep=0f
+ var rightSweep=0f
+ fun sweep(edgeX:Float)=if(edgeX<0f)leftSweep else rightSweep
 }
 internal class ShelfEdges {
  val clearance=mutableMapOf<String,SlotClearance>()
@@ -74,7 +77,7 @@ internal fun freeTravel(progress:Float):Float =
  ((progress-clearShelf)/(1f-clearShelf)).coerceIn(0f,1f)
 
 internal fun visiblePageRise(top:Float,depth:Float):Float =
- min(12f*depth,(top-9f).coerceAtLeast(0f))
+ min(8.5f*depth,(top-9f).coerceAtLeast(0f))
 
 // Screen-space projection along the floor. Keep collision and edit coordinates
 // on the same physical baseline, including when the user reorders the books.
@@ -147,8 +150,8 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
  val hinge=LinearGradient(0f,0f,1f,0f,intArrayOf(0x780b0300,0x42fff1cf,0x560b0300,0,0x24000000),floatArrayOf(0f,.045f,.105f,.27f,1f),Shader.TileMode.CLAMP)
  val stackGap=androidx.compose.runtime.derivedStateOf{
   val stack=flight?.stack?.value
-  if(stack==null || slots.none{it.key==stack.key})null
-  else stack.key to 22f*stackVacancy(stack.index,stack.returning,flight.progress.value)
+  if(stack==null || slots.none{it.key==stack.key})0f
+  else 22f*stackVacancy(stack.index,stack.returning,flight.progress.value)
  }
  val depthProgress=androidx.compose.runtime.derivedStateOf{
   if(flight!=null && missing.value!=null && flight.key.value==missing.value)
@@ -191,7 +194,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val degrees=lean+reaction.kick.value
    item.rotateTo(degrees)
    val sin=item.sine;val cos=item.cosine
-   val gap=if(slot.ids.size>1)stackGap.value?.takeIf{it.first==key}?.second?:0f else 0f
+   val gap=if(slot.ids.size>1 && flight?.stack?.value?.key==key)stackGap.value else 0f
    val w=r.width;val h=r.height-gap
    val x=contact?.left?:r.x
    val y=r.y-base+gap-item.inset-w*.5f*abs(kotlin.math.sin(lean*.017453293f))-reaction.rise()
@@ -208,15 +211,17 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      val other=entries.getOrNull(i+direction)
      val neighbor=other?.let{rails[it.slot.key]?.contacts?.value?.get(it.slot.key)?:it.contact}
      val height=other?.box?.height?:0f
+     var opening=0f
      val gap=if(other==null)Float.POSITIVE_INFINITY else{
       val angle=(neighbor?.degrees?:0f)*.017453293f
       val otherCenter=(neighbor?.left?:other.box.x)+other.box.width*.5f
       val offset=(otherCenter-x-w*.5f)*direction
       val sweep=direction*(tan(angle)-sin/cos)*min(height,h)
+      opening=sweep*cos*unit
       max(0f,(offset+min(0f,sweep)-other.box.width*.5f/cos(angle))*cos-w*.5f)
      }
-     if(direction<0){room.left=gap*unit;room.leftHeight=height*unit}
-     else{room.right=gap*unit;room.rightHeight=height*unit}
+     if(direction<0){room.leftSweep=opening;room.left=gap*unit;room.leftHeight=height*unit}
+     else{room.rightSweep=opening;room.right=gap*unit;room.rightHeight=height*unit}
     }
    }
    if(pass==0 && slot.ids.size==1){
@@ -231,7 +236,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
     c.skew(-recede/length,0f)
     rect.set(-width*.5f-spread,-length*1.24f,width*.5f+spread,length*.24f)
     floorInk.alpha=(161*(1f-pull)*(1f-.48f*abs(sin))*(.65f+.35f*reaction.contact())).roundToInt()
-    c.drawBitmap(wideShade,null,rect,floorInk)
+    if(floorInk.alpha!=0)c.drawBitmap(wideShade,null,rect,floorInk)
     c.restore()
    }
    c.save()
@@ -246,7 +251,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
     val blur=15f-item.inset*1.25f+pull*9f
     cast.alpha=((99f+item.inset*6f)*(if(key==removed)1f-openingStep(progress,0f,.35f) else 1f)).roundToInt()
     rect.set(-blur,-blur,w+blur,h+blur)
-    c.drawBitmap(if(w>50f)wideShade else narrowShade,null,rect,cast)
+    if(cast.alpha!=0)c.drawBitmap(if(w>50f)wideShade else narrowShade,null,rect,cast)
    }else{
     val length=1f
     val dx=across*length
@@ -305,7 +310,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
       val pick=flight?.stack?.value?.takeIf{it.key==key}
       val topId=when{
        pick==null->slot.ids.first()
-       pick.returning && gap<.35f->pick.id
+       pick.returning && gap<22f->pick.id
        pick.index==0 && gap>.35f->slot.ids[1]
        else->slot.ids.first()
       }

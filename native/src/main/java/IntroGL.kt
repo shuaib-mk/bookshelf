@@ -488,6 +488,7 @@ private class IntroGpu {
     Part.DEPTH->-.16f
     Part.BOOK->-.04f
     Part.OBJECT->.018f
+    Part.LIP->.03f
     Part.VINE->.055f
    }
    fun point(u:Float,vv:Float,z:Float,brightness:Float){

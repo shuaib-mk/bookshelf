@@ -12,6 +12,20 @@ import org.robolectric.RuntimeEnvironment
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BindingRenderTest {
+ @Test fun customArtChangesOnTheSameBookWithoutResizingIt(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val book=org.json.JSONObject().with("id" to "custom","title" to "Custom","total" to 300)
+  val height=book.shelfHeight()
+  for(color in listOf(Color.RED,Color.BLUE)){
+   val data=photoData(Bitmap.createBitmap(160,240,Bitmap.Config.ARGB_8888).apply{eraseColor(color)})
+   val edited=book.with("image" to data,"spine" to data,"back" to data)
+   check(edited.shelfHeight()==height)
+   for(image in listOf(art.thumbnail(edited),art.face(edited,"image"),art.face(edited,"spine"),art.face(edited,"back"))){
+    val pixel=image.getPixel(image.width/2,image.height/2)
+    check(kotlin.math.abs(Color.red(pixel)-Color.red(color))<15 && kotlin.math.abs(Color.blue(pixel)-Color.blue(color))<15)
+   }
+  }
+ }
  @Test fun shelfShadowsFadeToWood(){
   for(wide in listOf(true,false)){
    val mask=penumbraMask(wide)
@@ -119,12 +133,12 @@ class BindingRenderTest {
  @Test fun shelfPickupFrames(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val catalog=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects()
-  val output=Bitmap.createBitmap(1200,2380,Bitmap.Config.ARGB_8888)
+  val output=Bitmap.createBitmap(1200,2720,Bitmap.Config.ARGB_8888)
   val frame=Bitmap.createBitmap(240,340,Bitmap.Config.ARGB_8888)
   val sheet=Canvas(output)
   sheet.drawColor(Color.rgb(44,40,37))
   val c=Canvas(frame)
-  for(row in 0..6){
+  for(row in 0..7){
    val side=row!=2
    val book=if(row==4)catalog.first{it.optInt("archiveId")==209} else catalog.first{it.optInt("archiveId")==158}.with("id" to "test$row","binding" to "Hardcover","language" to if(row==1)"ar" else "en")
    val vol=Volume(art,book)
@@ -132,9 +146,10 @@ class BindingRenderTest {
    val edge=androidx.compose.ui.geometry.Offset(if(row==0)19f else if(side)-25f else 5f,if(side)-19f else -7f)
    val origin=androidx.compose.ui.geometry.Rect(0f,0f,if(row==4)23f else if(side)50f else 139f,215f)
    if(row>=5)vol.clearance=SlotClearance().apply{
-    left=0f;right=0f;leftHeight=if(row==5)195f else 230f;rightHeight=230f
+    left=0f;right=0f;leftHeight=if(row==5||row==7)195f else 230f;rightHeight=230f
+    if(row==7)leftSweep=105f
    }
-   val lean=if(row==4)-2f else if(row==1||row==3)24f else 0f
+   val lean=if(row==7)28f else if(row==4)-2f else if(row==1||row==3)24f else 0f
    val start=if(side)90f else 0f
    val samples=listOf(.055f,.135f,clearShelf,.48f,1f)
    val path=PickupPath()

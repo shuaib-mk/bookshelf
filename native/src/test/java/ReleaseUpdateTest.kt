@@ -5,25 +5,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReleaseUpdateTest {
+ private val lite=BuildConfig.APPLICATION_ID.endsWith(".lite")
+ private val prefix=if(lite)"Readvyn-Lite" else "Readvyn"
+ private val other=if(lite)"Readvyn" else "Readvyn-Lite"
+ private val standardId="app.q04ti.shelf.compose"
+ private val liteId="$standardId.lite"
  @Test fun websiteAndBackup(){
- val data=JSONObject().put("package","app.q04ti.shelf.compose").put("version","0.4.38").put("bytes",500L).put("sha256","a".repeat(64))
+ val data=JSONObject().put("package",if(lite)liteId else standardId).put("version","0.4.38").put("bytes",500L).put("sha256","a".repeat(64))
  val site=siteRelease(data.toString())
- assertEquals("https://readvyn.vercel.app/releases/Readvyn-0.4.38.apk",site.url)
+ assertEquals("https://readvyn.vercel.app/releases/$prefix-0.4.38.apk",site.url)
  val backup=site.copy(website=false)
  assertEquals(site,bestRelease("0.4.37",{site},{error("unexpected fallback")}))
  assertEquals(backup,bestRelease("0.4.37",{siteRelease("<html>")},{backup}))
  assertNull(bestRelease("0.4.38",{site},{throw PrivateFeed()}))
  assertEquals(backup,bestRelease("0.4.37",{site.copy(version="0.4.36")},{backup}))
- for((key,value) in listOf("package" to "app.q04ti.shelf.compose.lite","sha256" to "bad","bytes" to 0,"version" to "../bad")){
+ for((key,value) in listOf("package" to (if(lite)standardId else liteId),"sha256" to "bad","bytes" to 0,"version" to "../bad")){
   assertTrue(runCatching{siteRelease(JSONObject(data.toString()).put(key,value).toString())}.isFailure)
  }
  }
  @Test fun rebrandBridge(){
   val bridge=release("0.4.28").put("tag_name","readify-v0.4.28")
   val apk=releaseFor(JSONArray().put(bridge),"0.4.27")!!
-  assertTrue(apk.url.endsWith("readify-v0.4.28/Readvyn-0.4.28.apk"))
-  assertEquals(apk.version to apk.digest,releaseChecksum(apk.digest+"  Readify-0.4.28.apk"))
-  assertTrue(ReleaseApk("0.4.29",3456,apk.digest).url.endsWith("readvyn-v0.4.29/Readvyn-0.4.29.apk"))
+  assertTrue(apk.url.endsWith("readify-v0.4.28/$prefix-0.4.28.apk"))
+  val legacy=apk.digest+"  Readify-0.4.28.apk"
+  if(lite)assertTrue(runCatching{releaseChecksum(legacy)}.isFailure)
+  else assertEquals(apk.version to apk.digest,releaseChecksum(legacy))
+  assertTrue(ReleaseApk("0.4.29",3456,apk.digest).url.endsWith("readvyn-v0.4.29/$prefix-0.4.29.apk"))
  }
  @Test fun promptChoicesApplyOnlyToThisRelease(){
   fun due(v:String,ignored:String="",later:String="",now:Long=10L)=promptDue(v,"0.4.16",ignored,later,20L,now)
@@ -36,7 +43,7 @@ class ReleaseUpdateTest {
  }
  private fun release(v:String="0.4.10"):JSONObject{
   val apk=ReleaseApk(v,3456L,"a".repeat(64))
-  val asset=JSONObject().put("name","Readvyn-$v.apk").put("size",apk.bytes)
+  val asset=JSONObject().put("name","$prefix-$v.apk").put("size",apk.bytes)
    .put("state","uploaded").put("digest","sha256:"+apk.digest).put("browser_download_url",apk.url)
   return JSONObject().put("tag_name","readvyn-v$v").put("draft",false)
    .put("prerelease",false).put("assets",JSONArray().put(asset))
@@ -61,10 +68,10 @@ class ReleaseUpdateTest {
    assertNull(releaseFor(JSONArray().put(release().put("tag_name",tag)),"0.4.9"))
  }
 
- @Test fun checksumFallbackOnlyAcceptsStandardApks(){
+ @Test fun checksumFallbackOnlyAcceptsMatchingEdition(){
   val digest="a".repeat(64)
-  assertEquals("0.4.20" to digest,releaseChecksum("$digest  Readvyn-0.4.20.apk\r\n"))
-  for(name in listOf("Readvyn-lite-1.0.0.apk","Readvyn-../x.apk","Readvyn-0.4.20.apk\nother","Readvyn-1.2.apk"))
+  assertEquals("0.4.20" to digest,releaseChecksum("$digest  $prefix-0.4.20.apk\r\n"))
+  for(name in listOf("$other-0.4.20.apk","Readvyn-lite-1.0.0.apk","$prefix-../x.apk","$prefix-0.4.20.apk\nother","$prefix-1.2.apk"))
    assertTrue(runCatching{releaseChecksum("$digest  $name")}.isFailure)
  }
 }

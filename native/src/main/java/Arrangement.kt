@@ -82,10 +82,17 @@ internal fun Library.landOnStack(pick:StackPickup){
  if(next!==data)save(next)
 }
 internal fun stackVacancy(index:Int,returning:Boolean,progress:Float):Float =
- if(returning || index==0)exposedLength(progress) else stackFall(progress)
+ if(returning || index==0)openingStep(progress,.14f,.30f) else stackFall(progress)
+
+// Reposition the hidden source while the book is fully out, before it fades in.
+internal fun stackOffset(index:Int,picked:Int,returning:Boolean,progress:Float):Float=when{
+ returning && index==picked -> -picked.toFloat()
+ index<picked -> if(returning)1f else stackFall(progress)
+ else -> 0f
+}
 
 internal fun stackFall(progress:Float):Float{
- val t=((progress-clearShelf)/.29f).coerceIn(0f,1f)
+ val t=((progress-.27f)/.25f).coerceIn(0f,1f)
  if(t<.78f)return (t/.78f)*(t/.78f)
  val rebound=(t-.78f)/.22f
  return 1f-.16f*rebound*(1f-rebound)
@@ -591,19 +598,40 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  // Snapshot the jacket art once per row. Opening a book warms the thumbnail
  // cache and must not recolor its binding halfway through the return.
  val covers=remember(members,byId,art){
-  members.mapNotNull{slot->
-   val book=byId[slot.ids.singleOrNull()]?:return@mapNotNull null
-   art.peekThumb(art.thumbKey(book))?.let{slot.key to it}
-  }.toMap()
- }
- val jackets by produceState(covers,covers,members,byId){
-  val ids=members.filter{it.ids.size>1}.flatMap{it.ids}
-  if(ids.isEmpty()){value=covers;return@produceState}
-  value=withContext(Dispatchers.Default){
-   covers+ids.mapNotNull{id->byId[id]?.let{"stack:$id" to art.thumbnail(it)}}.toMap()
+  buildMap{
+   for(slot in members)for(id in slot.ids){
+    val book=byId[id]?:continue
+    val thumb=art.peekThumb(art.thumbKey(book))?:continue
+    put(if(slot.ids.size>1)"stack:$id" else slot.key,thumb)
+   }
   }
  }
- Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight,release,reactions))
+ val missingArt=remember(covers,members){
+  members.filter{it.ids.size>1}.flatMap{it.ids}.filterNot{"stack:$it" in covers}
+ }
+ val jackets=if(missingArt.isEmpty())covers else key(covers,missingArt,byId){
+  produceState(covers,art){
+   value=withContext(Dispatchers.Default){
+    covers+missingArt.mapNotNull{id->byId[id]?.let{"stack:$id" to art.thumbnail(it)}}.toMap()
+   }
+  }.value
+ }
+ val pill=navigationPill.current
+ val plane=remember{arrayOfNulls<LayoutCoordinates>(1)}
+ val extraTap=if(editing||historical)Modifier else Modifier.onPlaced{plane[0]=it}.pointerInput(pill){
+  awaitEachGesture{
+   val down=awaitFirstDown()
+   val up=waitForUpOrCancellation()?:return@awaitEachGesture
+   if((up.position-down.position).getDistance()>viewConfiguration.touchSlop ||
+      up.uptimeMillis-down.uptimeMillis>=viewConfiguration.longPressTimeoutMillis)return@awaitEachGesture
+   val root=plane[0]?.takeIf{it.isAttached}?.localToRoot(down.position)?:return@awaitEachGesture
+   if(!pill.bounds.contains(root) && pill.hit(root)?.invoke()==true)up.consume()
+  }
+ }
+ val depthLayer=remember(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight,release,reactions){
+  Modifier.shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight,release,reactions)
+ }
+ Spacer(Modifier.matchParentSize().then(extraTap).graphicsLayer().roomPart(Part.DEPTH).then(depthLayer))
  }
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
@@ -790,8 +818,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
     val memberKey="stack:${slot.key}:$id"
     val entry=Modifier.size(140.dp,22.dp).graphicsLayer{
      val picked=falling.value
-     translationY=if(picked!=null && index<picked.index)
-      size.height*(if(picked.returning)1f else stackFall(flight!!.progress.value)) else 0f
+     translationY=if(picked==null)0f else size.height*stackOffset(index,picked.index,
+      picked.returning,if(picked.returning||index>=picked.index)0f else flight!!.progress.value)
     }.onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}
     CompositionLocalProvider(shelfSlot provides memberKey){
      Pic(b,true,entry,pullable=!editing&&!historical,horizontal=true,
@@ -817,6 +845,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
    }
   })){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
+ if(layered && !growing)ShelfOverhang(Modifier.align(Alignment.TopCenter).zIndex(2f),rowLamp)
  }
  }
  ShelfLife(lib,expand){activeShelf->
@@ -1011,7 +1040,9 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
 
 
 internal data class ShelfFinish(val wood:String,val color:Int,val light:Int,val image:String="",val preset:Int=0){
- val background get()=if(preset in 1..4)"preset:$preset" else image
+ // A saved photo can remain available while a collection finish is active.
+ val usesCabinet get()=preset in 1..4
+ val background get()=if(usesCabinet)"preset:$preset" else image
  fun json()=JSONObject().put("wood",wood).put("color",color).put("light",light).put("image",image).put("preset",preset)
 }
 internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
@@ -1026,10 +1057,29 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
 
 // Match the oak recess, landing and rounded lip in the shelf and shared images.
 internal val oakShading=listOf(
- 0f to 0x2824110A, .13f to 0x16200E06, .42f to 0x08FFC580,
+ 0f to 0x0024110A, .04f to 0x0024110A, .13f to 0x16200E06, .42f to 0x08FFC580,
  .83f to 0x17180702, .908f to 0x43200900, .932f to 0x26FFE1AE,
- .96f to 0x14301005, 1f to 0x60200B04)
+ .96f to 0x00301005, 1f to 0x00200B04)
 internal const val oakEdge=0x50210F08
+
+// Place the lip in front of the resting bindings. Picked books are drawn
+// above this layer and naturally leave its short band of shade.
+@Composable private fun ShelfOverhang(modifier:Modifier,lamp:State<Lamp>){
+ Spacer(modifier.fillMaxWidth().fillMaxHeight(.175f).roomPart(Part.LIP).drawWithCache{
+  val w=size.width
+  val h=size.height
+  val front=h*(1f/32f)/.175f
+  val inset=w/48f
+  // The wood already contains the bevel. Fade the cast shadow in below it.
+  val shade=Brush.verticalGradient(0f to Color.Transparent,
+   .20f to Color(0x72150702),.52f to Color(0x39100702),1f to Color.Transparent,
+   startY=front,endY=h)
+  val shadowSize=androidx.compose.ui.geometry.Size(w-2*inset,h-front)
+  onDrawBehind{
+   drawRect(shade,Offset(inset,front),shadowSize,alpha=(1f-lamp.value.brightness*.26f).coerceIn(.65f,1f))
+  }
+ })
+}
 
 @Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null,sight:()->Float={0f}){
  val lamp=lampLocal.current
@@ -1037,23 +1087,18 @@ internal const val oakEdge=0x50210F08
  val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Box(modifier){
  val bitmap=if(finish.background.isEmpty())shelfAsset(R.drawable.walnut) else rememberShelfImage(finish.background)
- if(bitmap!=null && finish.preset in 1..4 && finish.image.isEmpty()){
+ if(bitmap!=null && finish.usesCabinet){
   Spacer(Modifier.matchParentSize().graphicsLayer().drawWithCache{
    val cabinet=CabinetPlanes(bitmap.asAndroidBitmap(),size.width,size.height,finish.preset,finish.color)
    onDrawBehind{
     val eye=(view?:lamp).value
-    cabinet.render(drawContext.canvas.nativeCanvas,eye.parallax,eye.elevation*.65f)
+    cabinet.render(drawContext.canvas.nativeCanvas,eye.parallax,eye.elevation*.45f+sight()*.55f)
    }
   })
-  // The overhang shades the rear wood, behind every spine and page edge.
-  Spacer(Modifier.fillMaxWidth().fillMaxHeight(.24f).graphicsLayer{
-   transformOrigin=TransformOrigin(.5f,.25f)
-   scaleY=1f-.16f*sight()
-  }.drawWithCache{
-   val shade=Brush.verticalGradient(0f to Color.Transparent,.10f to Color.Transparent,
-    .19f to Color(0x48150500),.255f to Color(0x70150500),
-    .55f to Color(0x30150500),1f to Color.Transparent)
-   onDrawBehind{drawRect(shade)}
+  Spacer(Modifier.fillMaxWidth().fillMaxHeight(.225f).drawWithCache{
+   val seam=Brush.verticalGradient(0f to Color.Transparent,.15f to Color.Transparent,
+    .47f to Color(0x45100500),.53f to Color(0x64100500),1f to Color.Transparent)
+   onDrawBehind{drawRect(seam)}
   })
  }else if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
  else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
@@ -1061,7 +1106,11 @@ internal const val oakEdge=0x50210F08
  val h=size.height
  val oak=finish.background=="preset:1"
  val vertical=if(oak)Brush.verticalGradient(*oakShading.map{it.first to Color(it.second)}.toTypedArray(),endY=h)
- else Brush.verticalGradient(listOf(if(finish.preset in 1..4 && finish.image.isEmpty())Color(0x29000000) else Color(0x77000000),Color.Transparent,Color(0x48000000)),0f,h*.92f)
+ else if(finish.usesCabinet)Brush.verticalGradient(
+  0f to Color.Transparent,.08f to Color(0x22000000),.46f to Color.Transparent,
+  .91f to Color(0x46000000),1f to Color.Transparent,endY=h)
+ else Brush.verticalGradient(0f to Color.Transparent,.06f to Color(0x67000000),
+  .46f to Color.Transparent,.92f to Color(0x48000000),1f to Color.Transparent,endY=h)
  val edgeShade=if(oak)Color(oakEdge) else Color(0x66000000)
  val horizontal=Brush.horizontalGradient(listOf(edgeShade,Color.Transparent,Color.Transparent,edgeShade))
  val recess=Brush.horizontalGradient(0f to Color(0x7A180B02),.043f to Color(0x10000000),.069f to Color(0x70100000),.18f to Color.Transparent,.82f to Color.Transparent,.931f to Color(0x69100000),.957f to Color(0x10FFFFFF),1f to Color(0x62140000))

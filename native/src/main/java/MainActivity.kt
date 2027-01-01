@@ -43,10 +43,26 @@ val card=Color(0xff232323)
 val muted=Color(0xffb3b3b3)
 internal class NavigationPill {
  var bounds=Rect.Zero
- val books=linkedMapOf<Any,(Offset)->(()->Boolean)?>()
- var next:(()->Boolean)?=null
+ val books=linkedMapOf<Any,(Offset,Boolean)->(()->Boolean)?>()
+ fun hit(point:Offset): (()->Boolean)? =
+  books.values.firstNotNullOfOrNull{it(point,false)} ?: books.values.firstNotNullOfOrNull{it(point,true)}
+ var next:Offset?=null
 }
 internal val navigationPill=staticCompositionLocalOf{NavigationPill()}
+
+// Local origin is the spine's bottom centre. Test the two projected faces
+// separately so the empty corners of the bounding box remain scrollable.
+internal fun onBindingDepth(x:Float,y:Float,width:Float,height:Float,edge:Offset):Boolean{
+ val half=width*.5f
+ if(edge.y<0f){
+  val t=(y+height)/edge.y
+  if(t in 0f..1f && abs(x-t*edge.x)<=half)return true
+ }
+ if(edge.x==0f)return false
+ val t=(x-sign(edge.x)*half)/edge.x
+ val backFoot=min(height*.058f,abs(edge.y)*.65f)
+ return t in 0f..1f && y-t*edge.y in -height..(-t*backFoot)
+}
 
 internal fun touchesPill(book:Rect,lean:Float,pill:Rect):Boolean{
  if(pill.isEmpty || book.isEmpty)return false
@@ -190,7 +206,7 @@ private class CoverPosition {
  }
  if(slotKey!=null)DisposableEffect(position,pill,slotKey,angle){
   val token=Any()
-  pill.books[token]=hit@{point->
+  pill.books[token]=hit@{point,depthOnly->
    // The original stack cell remains mounted while the books above it settle.
    if(horizontal && flight?.stack?.value?.id==b.id())return@hit null
    val node=position.node?.takeIf{it.isAttached}?:return@hit null
@@ -201,7 +217,12 @@ private class CoverPosition {
    val a=angle.value*.017453293f
    val dx=point.x-r.center.x
    val dy=point.y-r.bottom
-   if(abs(dx*cos(a)+dy*sin(a))>r.width*.5f || dy*cos(a)-dx*sin(a) !in -r.height..0f)return@hit null
+   val localX=dx*cos(a)+dy*sin(a)
+   val localY=dy*cos(a)-dx*sin(a)
+   if(depthOnly){
+    val edge=edges?.offsets?.get(slotKey)?:return@hit null
+    if(!onBindingDepth(localX,localY,r.width,r.height,edge))return@hit null
+   }else if(abs(localX)>r.width*.5f || localY !in -r.height..0f)return@hit null
    val action:()->Boolean={position.node?.isAttached==true && launchBook.value()}
    action
   }
@@ -327,10 +348,15 @@ private class CoverPosition {
  var prepared by remember{mutableStateOf<Pair<JSONObject,Volume>?>(null)}
  LaunchedEffect(active){
  if(active){
- if(opening && b!=null && prepared==null){
+ if(b==null){
+  opening=false
+  active=false
+  return@LaunchedEffect
+ }
+ if(opening && prepared==null){
  bridge.ending=false
  // Keep the source visible while decoding and uploading the three faces.
- val model=withContext(coverWorkers){
+ val model=try{withContext(coverWorkers){
  // Start uploading the jacket while the page block and other faces are built.
  val front=if(art.constrained)null else async{art.face(b,"image").also{it.prepareToDraw()}}
  val back=art.face(b,"back").also{it.prepareToDraw()}
@@ -344,6 +370,15 @@ private class CoverPosition {
  volume.shelfJacket=pickupJacket[0]
  volume.clearance=pickupRoom[0]
  b to volume
+ }}catch(e:Exception){
+  currentCoroutineContext().ensureActive()
+  android.util.Log.e("Readvyn","Book preparation failed",e)
+  opening=false
+  active=false
+  directRead=false
+  handling.dropped=false
+  scope.launch{snack.showSnackbar("Couldn’t open this book. Try again.")}
+  return@LaunchedEffect
  }
  if(opening&&lib.book?.id()==b.id())prepared=model
  else {opening=false;active=false;directRead=false;handling.dropped=false}
@@ -548,10 +583,10 @@ private class CoverPosition {
     down.consume()
     val up=waitForUpOrCancellation()
     if(up!=null && (up.position-p).getDistance()<=viewConfiguration.touchSlop &&
-       up.uptimeMillis-down.uptimeMillis<viewConfiguration.longPressTimeoutMillis && !pill.bounds.contains(p)){
+       !pill.bounds.contains(p)){
      up.consume()
-     val target=pill.books.values.firstNotNullOfOrNull{it(p)}
-     if(active)pill.next=target else target?.invoke()
+     // A stack can replace its cells on landing. Resolve the actual hit after layout.
+     if(active)pill.next=p else pill.hit(p)?.invoke()
     }
    }finally{trackingReturn=false}
   }
@@ -561,8 +596,9 @@ private class CoverPosition {
    val next=pill.next
    pill.next=null
    if(next!=null && overlay.isEmpty() && explore.isEmpty()){
-    withFrameNanos{}
-    if(!active && overlay.isEmpty() && explore.isEmpty() && !editing && lifted.value==null)next()
+    val tab=lib.tab
+    repeat(2){withFrameNanos{}}
+    if(lib.tab==tab && !active && overlay.isEmpty() && explore.isEmpty() && !editing && lifted.value==null && !pill.bounds.contains(next))pill.hit(next)?.invoke()
    }
   }
  }
@@ -735,12 +771,21 @@ internal class TabMotion(initial:Int){
  if(on||(keepWarm&&ready)||(tab<2||tab==3||tab==4||keepWarm)&&visited[0]||base){
  if(tab==2)SideEffect{dock.opacity=opacity}
  Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.graphicsLayer{
- // Composite one opaque incoming scene over the previous scene.
- // Fading both layers independently exposes the dark surface in between.
- alpha=if(base)1f else opacity.floatValue
+ // Slide an opaque shelf over the previous one. A reversal retraces the same edge.
+ val shelves=motion.base<2 && lib.tab<2 && tab<2
+ val fraction=opacity.floatValue
+ alpha=when{
+  base->1f
+  shelves && fraction>0f->1f
+  else->fraction
+ }
  // Reuse the departing shelf while its spines and shadows slide away.
- compositingStrategy=if(base&&!on&&keepWarm)CompositingStrategy.Offscreen else CompositingStrategy.Auto
- translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
+ compositingStrategy=if(base&&!on&&keepWarm&&tab<2)CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ translationX=when{
+  alpha==0f->size.width*2f
+  shelves && !base->(tab-motion.base)*(1f-fraction)*size.width
+  else->offset.floatValue*size.width
+ }
  }.background(wall)){
  // Park sensor subscriptions after the outgoing frame has finished.
  val light=lampLocal.current
