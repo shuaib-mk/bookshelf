@@ -119,19 +119,19 @@ class BindingRenderTest {
  @Test fun shelfPickupFrames(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val catalog=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects()
-  val output=Bitmap.createBitmap(1200,1360,Bitmap.Config.ARGB_8888)
+  val output=Bitmap.createBitmap(1200,1700,Bitmap.Config.ARGB_8888)
   val frame=Bitmap.createBitmap(240,340,Bitmap.Config.ARGB_8888)
   val sheet=Canvas(output)
   sheet.drawColor(Color.rgb(44,40,37))
   val c=Canvas(frame)
-  for(row in 0..3){
+  for(row in 0..4){
    val side=row!=2
-   val book=catalog.first{it.optInt("archiveId")==158}.with("id" to "test$row","binding" to "Hardcover","language" to if(row==1)"ar" else "en")
+   val book=if(row==4)catalog.first{it.optInt("archiveId")==209} else catalog.first{it.optInt("archiveId")==158}.with("id" to "test$row","binding" to "Hardcover","language" to if(row==1)"ar" else "en")
    val vol=Volume(art,book)
    vol.preparePickup()
    val edge=androidx.compose.ui.geometry.Offset(if(row==0)19f else if(side)-25f else 5f,if(side)-19f else -7f)
-   val origin=androidx.compose.ui.geometry.Rect(0f,0f,if(side)50f else 139f,215f)
-   val lean=if(row==1||row==3)24f else 0f
+   val origin=androidx.compose.ui.geometry.Rect(0f,0f,if(row==4)23f else if(side)50f else 139f,215f)
+   val lean=if(row==4)-2f else if(row==1||row==3)24f else 0f
    val start=if(side)90f else 0f
    val samples=listOf(.055f,.135f,clearShelf,.48f,1f)
    val path=PickupPath()
@@ -147,14 +147,14 @@ class BindingRenderTest {
     c.save()
     c.translate(0f,-path.lift)
     c.rotate(lean*(1-t),120f,170f+origin.height*.5f)
-    c.extractFromRow(120f,170f,origin,edge,raw,t)
+    c.extractFromRow(edge,raw,t)
     val base=minOf(240f/680f,340f/930f)
     val sx=origin.width/(base*(if(side)vol.depth else 480f))
     val sy=origin.height/(base*720f)
     c.scale((sx+(1-sx)*travel)*path.scale,(sy+(1-sy)*travel)*path.scale,120f,170f)
-    vol.drawPickup(c,240f,340f,start+(42f-start)*path.wrist,-16f*t,1f,t,travel,edge,origin,side)
+    vol.drawPickup(c,240f,340f,start+(42f-start)*path.wrist,-16f*t,1f,t,travel,edge,origin,side,exposedLength(raw))
     c.restore()
-    val pull=exposedLength(raw)*(1f-openingStep(t,0f,.52f))
+    val pull=pullDistance(raw,t)
     val angle=Math.toRadians((lean*(1-t)).toDouble())
     val cx=(120+origin.height*.5*kotlin.math.sin(angle)-pull*(edge.x*kotlin.math.cos(angle)-edge.y*kotlin.math.sin(angle))).toInt()
     val cy=(170-path.lift+origin.height*.5*(1-kotlin.math.cos(angle))-pull*(edge.x*kotlin.math.sin(angle)+edge.y*kotlin.math.cos(angle))).toInt()
@@ -168,11 +168,12 @@ class BindingRenderTest {
      if(Color.alpha(pixel)>220 && Color.green(pixel)>135 && Color.blue(pixel)>105 &&
         kotlin.math.abs(Color.red(pixel)-Color.green(pixel))<45)paper++
     }
-    if(raw>=clearShelf)check(paper>30){"Missing page block at progress $raw, row $row ($paper pixels)"}
+    if(raw>=gripEnd)check(paper>30){"Missing page block at progress $raw, row $row ($paper pixels)"}
     if(raw<clearShelf && lean==0f){
      val dx=-edge.x*exposedLength(raw)
-     val left=(120f-origin.width/2+minOf(0f,dx)).toInt()-1
-     val right=(120f+origin.width/2+maxOf(0f,dx)).toInt()+1
+     val half=origin.width*.5f*path.scale
+     val left=(120f-half+dx+minOf(0f,edge.x)).toInt()-1
+     val right=(120f+half+dx+maxOf(0f,edge.x)).toInt()+1
      for(x in 0 until 240)if(x !in left..right)check(Color.alpha(pixels[170*240+x])==0)
     }
     if(j>=0)sheet.drawBitmap(frame,j*240f,row*340f,null)

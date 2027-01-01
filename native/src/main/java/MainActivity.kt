@@ -41,11 +41,51 @@ val serif=FontFamily(Font(R.font.serif))
 val bg=Color(0xff151515)
 val card=Color(0xff232323)
 val muted=Color(0xffb3b3b3)
-class PickPose(var angle:Float=0f,var shelfKey:String?=null,var edge:Offset=Offset.Zero)
+internal class NavigationPill {
+ var bounds=Rect.Zero
+ val books=linkedMapOf<Any,(Offset)->(()->Boolean)?>()
+ var next:(()->Boolean)?=null
+}
+internal val navigationPill=staticCompositionLocalOf{NavigationPill()}
+
+internal fun touchesPill(book:Rect,lean:Float,pill:Rect):Boolean{
+ if(pill.isEmpty || book.isEmpty)return false
+ val radius=pill.height*.5f
+ val left=pill.left+radius
+ val right=pill.right-radius
+ if(right<left)return pill.overlaps(book)
+ val axis=pill.center.y
+ val a=lean*.017453293f
+ val s=sin(a);val c=cos(a)
+ val half=book.width*.5f
+ // The pill is a horizontal segment swept by a circle. Test the ends in
+ // book space and the book edges against the straight section of the pill.
+ for(end in listOf(left,right)){
+  val x=end-book.center.x
+  val y=axis-book.bottom
+  val dx=max(0f,abs(x*c+y*s)-half)
+  val v=y*c-x*s
+  val dy=max(v,-book.height-v).coerceAtLeast(0f)
+  if(dx*dx+dy*dy<radius*radius)return true
+ }
+ for(side in listOf(-half,half)){
+  val x=book.center.x+c*side
+  val y=book.bottom+s*side
+  if(x in left..right && y>pill.top && y-book.height*c<pill.bottom)return true
+  val cross=x+(y-axis)*s/c.coerceAtLeast(.001f)
+  if(cross in left..right && axis in (y-book.height*c)..y)return true
+ }
+ return false
+}
+
+internal data class StackPickup(val shelf:String,val key:String,val id:String,val index:Int,val top:Float){
+ var returning by mutableStateOf(false)
+}
+internal class PickPose(var angle:Float=0f,var shelfKey:String?=null,var edge:Offset=Offset.Zero,var visible:Rect?=null,var stack:StackPickup?=null,var jacket:android.graphics.Bitmap?=null,var room:SlotClearance?=null)
 val shelfSlot=compositionLocalOf<String?>{null}
-internal class ShelfFlight(val key:androidx.compose.runtime.State<String?>,val progress:androidx.compose.runtime.State<Float>)
+internal class ShelfFlight(val key:androidx.compose.runtime.State<String?>,val progress:androidx.compose.runtime.State<Float>,val stack:androidx.compose.runtime.State<StackPickup?>)
 internal val shelfFlight=staticCompositionLocalOf<ShelfFlight?>{null}
-val poseLocal=staticCompositionLocalOf{PickPose()}
+internal val poseLocal=staticCompositionLocalOf{PickPose()}
 val tabClearance=compositionLocalOf{0.dp}
 
 class ReadingMotion{
@@ -111,9 +151,12 @@ private val coverWorkers=Dispatchers.Default.limitedParallelism(2)
 // Coordinates follow their parent during scrolling. Resolve bounds only for a flight.
 private class CoverPosition {
  var node:LayoutCoordinates?=null
- fun bounds()=node?.takeIf{it.isAttached}?.boundsInRoot()
+ // Keep the full binding size even when a scroll viewport hides one end.
+ fun bounds()=node?.takeIf{it.isAttached}?.let{
+  it.findRootCoordinates().localBoundingBoxOf(it,clipBounds=false)
+ }
 }
-@Composable fun Pic(b:JSONObject,spine:Boolean,mod:Modifier,pullable:Boolean=false,open:(Rect)->Unit){
+@Composable fun Pic(b:JSONObject,spine:Boolean,mod:Modifier,pullable:Boolean=false,horizontal:Boolean=false,obstructed:(()->Unit)?=null,open:(Rect)->Unit){
  val art=artLocal.current
  val launch=shelfLaunch.current
  val side=if(spine)"spine" else "image"
@@ -134,17 +177,40 @@ private class CoverPosition {
  val edges=shelfEdges.current
  val flight=shelfFlight.current
  val handling=handlingLocal.current
+ val pill=navigationPill.current
  val launchBook=rememberUpdatedState {
  val rect=position.bounds()
- if(rect!=null){pose.angle=angle.value;pose.shelfKey=slotKey;pose.edge=slotKey?.let{edges?.offsets?.get(it)}?:Offset.Zero
- try{open(rect)}finally{pose.angle=0f;pose.shelfKey=null;pose.edge=Offset.Zero}}
+ if(rect!=null && obstructed!=null && touchesPill(rect,angle.value,pill.bounds)){
+  obstructed()
+  return@rememberUpdatedState false
+ }
+ if(rect!=null){pose.room=edges?.clearance?.get(slotKey);pose.jacket=edges?.jackets?.get(slotKey)?.get();pose.visible=position.node?.boundsInRoot();pose.angle=angle.value;pose.shelfKey=slotKey;pose.edge=slotKey?.let{edges?.offsets?.get(it)}?:Offset.Zero
+ try{open(rect)}finally{pose.room=null;pose.jacket=null;pose.stack=null;pose.visible=null;pose.angle=0f;pose.shelfKey=null;pose.edge=Offset.Zero}}
  rect!=null
+ }
+ if(slotKey!=null)DisposableEffect(position,pill,slotKey,angle){
+  val token=Any()
+  pill.books[token]=hit@{point->
+   val node=position.node?.takeIf{it.isAttached}?:return@hit null
+   val r=position.bounds()?:return@hit null
+   val clipped=node.boundsInRoot()
+   if(clipped.isEmpty || point.y<clipped.top && clipped.top>r.top+1f ||
+      point.y>clipped.bottom && clipped.bottom<r.bottom-1f)return@hit null
+   val a=angle.value*.017453293f
+   val dx=point.x-r.center.x
+   val dy=point.y-r.bottom
+   if(abs(dx*cos(a)+dy*sin(a))>r.width*.5f || dy*cos(a)-dx*sin(a) !in -r.height..0f)return@hit null
+   val action:()->Boolean={position.node?.isAttached==true && launchBook.value()}
+   action
+  }
+  onDispose{pill.books.remove(token)}
  }
  val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false){launchBook.value()} else Modifier
  val id=b.id()
  val source=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
  val lifted=remember(flight,slotKey){derivedStateOf{if(slotKey!=null&&flight!=null)pickupBlend(flight.progress.value) else 1f}}
- Image(bitmap,b.str("title"),mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&source.value==position.bounds()){1f-lifted.value} else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).then(if(slotKey!=null)Modifier.bindingRelief(spine,b.material()!="Leather") else Modifier).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
+ val target=mod.onPlaced{position.node=it}.graphicsLayer{alpha=if(source.value!=null&&(if(horizontal)flight?.key?.value==slotKey else source.value==position.bounds())){1f-lifted.value} else 1f;transformOrigin=TransformOrigin(.5f,1f);rotationZ=angle.value}.then(if(slotKey!=null)Modifier.roomPart(Part.BOOK){angle.value} else Modifier).then(grip).clickable(interactionSource=null,indication=null){launchBook.value()}
+ val surface=Modifier.then(if(slotKey!=null)Modifier.bindingRelief(spine,b.material()!="Leather") else Modifier).shadow(if(spine)1.dp else 4.dp,RoundedCornerShape(if(spine)1.dp else 3.dp)).drawWithCache{
  val foil=if(spine)Foil.mask(bitmap.asAndroidBitmap()) else null
  val maskBounds=android.graphics.RectF(0f,0f,size.width,size.height)
  val span=size.width*(if(spine).36f else .22f)
@@ -174,7 +240,13 @@ private class CoverPosition {
  c.drawRect(0f,0f,size.width,size.height,paint)
  }
  }
- }.clickable(interactionSource=null,indication=null){launchBook.value()},contentScale=ContentScale.FillBounds)
+ }
+ if(horizontal){
+  // Only the paint rotates. The hit box is the actual horizontal strip.
+  Box(target.clipToBounds(),contentAlignment=Alignment.Center){
+   Image(bitmap,b.str("title"),Modifier.requiredSize(22.dp,140.dp).rotate(90f).then(surface),contentScale=ContentScale.FillBounds)
+  }
+ }else Image(bitmap,b.str("title"),target.then(surface),contentScale=ContentScale.FillBounds)
 }
 @Composable fun ShelfApp(lib:Library){
  var explore by remember{mutableStateOf("")}
@@ -198,13 +270,21 @@ private class CoverPosition {
  }
  var origin by remember{mutableStateOf(Rect.Zero)}
  val picked=remember{PickPose()}
+ val pickupRoom=remember{arrayOfNulls<SlotClearance>(1)}
+ val pickupJacket=remember{arrayOfNulls<android.graphics.Bitmap>(1)}
+ val stackPickup=remember{mutableStateOf<StackPickup?>(null)}
  var flightKey by remember{mutableStateOf<String?>(null)}
+ var visibleOrigin by remember{mutableStateOf<Rect?>(null)}
  var startEdge by remember{mutableStateOf(Offset.Zero)}
  var startLean by remember{mutableFloatStateOf(0f)}
  var spine by remember{mutableStateOf(false)}
  var opening by remember{mutableStateOf(false)}
  var active by remember{mutableStateOf(false)}
+ // Taps, interrupted returns and releases all drive the same shelf clock.
  val motion=remember{Animatable(0f)}
+ val pickupProgress=remember{derivedStateOf{
+  if(flightKey==null)motion.value else shelfTimeline(motion.value)
+ }}
  val handling=handlingLocal.current
  SideEffect{handling.close={opening=false}}
  var directRead by remember{mutableStateOf(false)}
@@ -237,7 +317,7 @@ private class CoverPosition {
  fun show(b:JSONObject,rect:Rect,side:Boolean){
  if(active)return
  handling.dropped=false
- flightKey=picked.shelfKey;startEdge=picked.edge;startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
+ pickupRoom[0]=picked.room;pickupJacket[0]=picked.jacket;stackPickup.value=picked.stack;visibleOrigin=picked.visible;flightKey=picked.shelfKey;startEdge=picked.edge;startLean=picked.angle;lib.selected=b.id();origin=rect;spine=side;active=true;opening=true
  }
  val bridge=readingMotion.current
  val art=artLocal.current
@@ -259,6 +339,8 @@ private class CoverPosition {
  volume.fore.prepareToDraw()
  volume.page.prepareToDraw()
  volume.preparePickup()
+ volume.shelfJacket=pickupJacket[0]
+ volume.clearance=pickupRoom[0]
  b to volume
  }
  if(opening&&lib.book?.id()==b.id())prepared=model
@@ -295,10 +377,10 @@ private class CoverPosition {
  if(spine)handling.slide(weight,1f)
  }
  if(dropped&&duration>0){
- val stiffness=200f*(310f/duration).let{it*it}/weight.mass.coerceAtMost(1.14f)
+ val stiffness=(if(flightKey!=null)128f else 200f)*(310f/duration).let{it*it}/weight.mass.coerceAtMost(1.14f)
  val velocity=handling.releaseSpeed
  motion.updateBounds(0f,1f)
- try{motion.animateTo(target,spring(.88f,stiffness,.001f),initialVelocity=velocity)}
+ try{motion.animateTo(target,spring(if(flightKey!=null).94f else .88f,stiffness,.001f),initialVelocity=velocity)}
  finally{motion.updateBounds(null,null)}
  }else{
  val distance=abs(target-motion.value)
@@ -306,13 +388,23 @@ private class CoverPosition {
  val easing=when{
   !shelf->FastOutSlowInEasing
   distance<.999f->androidx.compose.animation.core.CubicBezierEasing(.36f,0f,.64f,1f)
-  opening->androidx.compose.animation.core.Easing{t->shelfTimeline(t)}
-  else->androidx.compose.animation.core.Easing{t->1f-shelfTimeline(1f-t)}
+  else->LinearEasing
  }
- val scale=if(shelf)1.85f else 1.56f
- motion.animateTo(target,tween((duration*scale*weight.time*distance).toInt(),easing=easing))
+ val scale=if(shelf)1.98f else 1.56f
+ motion.animateTo(target,tween((duration*scale*weight.time*(if(shelf && distance<.999f)sqrt(distance) else distance)).toInt(),easing=easing))
+ }
+ if(opening){
+  // Once fully out, the vacant space is on top. A cancelled pull
+  // never reaches this point and retraces the original path.
+  stackPickup.value?.let{stack->
+   stack.returning=true
+   origin=origin.translate(Offset(0f,stack.top-origin.top))
+   visibleOrigin=null
+  }
  }
  if(!opening){
+ stackPickup.value?.takeIf{it.returning}?.let{lib.landOnStack(it)}
+ stackPickup.value=null
  if(spine)handling.land(weight)
  active=false;directRead=false;prepared=null
  }else if(directRead)overlay="Read"
@@ -352,6 +444,7 @@ private class CoverPosition {
   if(parallax)source.copy(parallax=kotlin.math.round(sample.tilt*48f)/48f) else source
  }}
  val glassDock=remember{GlassDock()}
+ val pill=remember{NavigationPill()}
  val lifted=remember{mutableStateOf<DecorLift?>(null)}
  // Keep the providers stable during pickup and landing. Only the draw layers
  // observe lamp samples and the one slot that leaves the shelf.
@@ -361,14 +454,14 @@ private class CoverPosition {
  })
  val shelfLight=remember(lamp){derivedStateOf{if(active)frozenLight.value else shelfTouch.light(lamp)}}
  val movingOrigin=remember{derivedStateOf{if(active)prepared?.let{it.first.id() to origin} else null}}
- val flight=remember{ShelfFlight(derivedStateOf{if(movingOrigin.value!=null)flightKey else null},motion.asState())}
+ val flight=remember{ShelfFlight(derivedStateOf{if(movingOrigin.value!=null)flightKey else null},pickupProgress,stackPickup)}
  // Keep the shelf mounted for the return flight, but cull the entire layer when covered.
- val covered=remember{derivedStateOf{(active&&prepared!=null&&motion.value>=1f/1.8f)||bridge.open>=1f}}
+ val covered=remember{derivedStateOf{(active&&prepared!=null&&pickupProgress.value>=1f/1.8f)||bridge.open>=1f}}
  Box(Modifier.fillMaxSize().graphicsLayer{
  alpha=if(covered.value)0f else 1f
  compositingStrategy=if(!covered.value&&(lifted.value!=null||overlay.isNotEmpty()))CompositingStrategy.Offscreen else CompositingStrategy.Auto
  }){
- CompositionLocalProvider(LocalDock provides glassDock,liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,shelfFlight provides flight,movingCover provides movingOrigin){
+ CompositionLocalProvider(navigationPill provides pill,LocalDock provides glassDock,liftLocal provides lifted,lampLocal provides shelfLight,poseLocal provides picked,shelfFlight provides flight,movingCover provides movingOrigin){
  val duration=lib.data.optInt("motionMs",310).coerceIn(0,600)
  val density=LocalDensity.current
  val bottom=with(density){WindowInsets.safeDrawing.getBottom(this).toDp()}
@@ -431,11 +524,41 @@ private class CoverPosition {
  }
  CompositionLocalProvider(lampLocal provides lamp){
  // Let pickup build and upload its textures before competing with pagination.
- if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge,if(directRead)null else motion.asState())
+ if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge,if(directRead)null else pickupProgress)
  val underReader=remember{derivedStateOf{bridge.open>=1f}}
  if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
- Inspect(lib,b,prepared!!,origin,spine,startLean,startEdge,flightKey!=null,directRead,motion,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
+ Inspect(lib,b,prepared!!,origin,visibleOrigin,spine,startLean,startEdge,flightKey!=null,directRead,pickupProgress,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
  }
+ }
+ // Keep the hit target alive if the returning model lands between down and up.
+ var trackingReturn by remember{mutableStateOf(false)}
+ val returning=active && !opening && flightKey!=null && !directRead && overlay.isEmpty() && explore.isEmpty()
+ if(returning || trackingReturn)Spacer(Modifier.fillMaxSize().pointerInput(pill){
+  awaitEachGesture{
+   val down=awaitFirstDown()
+   trackingReturn=true
+   try{
+    val p=down.position
+    down.consume()
+    val up=waitForUpOrCancellation()
+    if(up!=null && (up.position-p).getDistance()<=viewConfiguration.touchSlop &&
+       up.uptimeMillis-down.uptimeMillis<viewConfiguration.longPressTimeoutMillis && !pill.bounds.contains(p)){
+     up.consume()
+     val target=pill.books.values.firstNotNullOfOrNull{it(p)}
+     if(active)pill.next=target else target?.invoke()
+    }
+   }finally{trackingReturn=false}
+  }
+ })
+ LaunchedEffect(active){
+  if(!active){
+   val next=pill.next
+   pill.next=null
+   if(next!=null && overlay.isEmpty() && explore.isEmpty()){
+    withFrameNanos{}
+    if(!active && overlay.isEmpty())next()
+   }
+  }
  }
  val free=overlay.isEmpty()&&!active&&!lib.introduction&&!lib.showGuide
  if(!BuildConfig.PLAY_STORE)UpdateNotice(free)
@@ -631,6 +754,7 @@ internal class TabMotion(initial:Int){
  val density=LocalDensity.current
  val tabs=remember{listOf("Home","Library","Reading","Notes","Stats")}
  val icons=remember{listOf(Icons.Outlined.Home,Icons.Outlined.LibraryBooks,Icons.Outlined.MenuBook,Icons.Outlined.EditNote,Icons.Outlined.BarChart)}
+ val pill=navigationPill.current
  val capsule=remember{RoundedCornerShape(50)}
  val tabPosition=remember{mutableFloatStateOf(lib.tab.toFloat())}
  var scrubbing by remember{mutableStateOf(false)}
@@ -646,6 +770,7 @@ internal class TabMotion(initial:Int){
  }).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
  .onSizeChanged{onHeight(with(density){it.height.toDp()})}
  .padding(horizontal=16.dp,vertical=10.dp).widthIn(max=470.dp)
+ .onGloballyPositioned{pill.bounds=it.boundsInRoot()}
  .shadow(9.dp,capsule,clip=false).clip(capsule)
  .background(wall).border(1.dp,Color(0x38ffffff),capsule).padding(5.dp)){
  Spacer(Modifier.matchParentSize().graphicsLayer().drawBehind{

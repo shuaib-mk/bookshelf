@@ -61,6 +61,15 @@ internal object BindingFinish {
   }
   Bitmap.createBitmap(pixels,n,n,Bitmap.Config.ARGB_8888)
  }}
+ fun sideGrain(body:BindingBody):Paint?{
+  if(body.stock<=0 || body.material=="Paper")return null
+  val texture=BitmapShader(tile(body.material),Shader.TileMode.REPEAT,Shader.TileMode.REPEAT)
+  texture.setLocalMatrix(Matrix().apply{
+   setScale(.22f,.42f)
+   postTranslate((body.seed and 15).toFloat(),(body.seed ushr 8 and 31).toFloat())
+  })
+  return Paint().apply{shader=texture;alpha=(body.stock*2).coerceIn(0,225)}
+ }
  fun apply(canvas:Canvas,body:BindingBody,spine:Boolean,custom:Boolean){
   val width=canvas.width.toFloat()
   val p=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -92,6 +101,46 @@ internal object BindingFinish {
   p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=1.5f
   p.color=0x44fff4da
   canvas.drawRoundRect(.8f,.8f,width-.8f,719.2f,body.radius,body.radius,p)
+  if(spine && !body.soft){
+   // A case binding wraps over both boards. Its rolled ends follow the
+   // spine's crown and turn in at the shoulders, even on imported artwork.
+   val turn=(width*.065f).coerceIn(3f,8f)
+   val crown=(width*.056f).coerceIn(2f,7f)
+   val seam=Path()
+   val wrap=Paint(Paint.ANTI_ALIAS_FLAG)
+   val curvature=LinearGradient(0f,0f,width,0f,
+    intArrayOf(0x69070000,0x27140901,0x1affefc9,0,0x30140901,0x60080000),
+    floatArrayOf(0f,.062f,.28f,.54f,.93f,1f),Shader.TileMode.CLAMP)
+   wrap.shader=curvature
+   canvas.drawRect(0f,0f,width,720f,wrap)
+   wrap.shader=null
+   for(end in 0..1){
+    canvas.save()
+    if(end==1)canvas.scale(1f,-1f,width*.5f,360f)
+    seam.rewind()
+    seam.moveTo(0f,crown+turn*.5f)
+    seam.quadTo(0f,crown,turn,crown)
+    seam.quadTo(width*.5f,-crown*.87f,width-turn,crown)
+    seam.quadTo(width,crown,width,crown+turn*.5f)
+    wrap.style=Paint.Style.STROKE
+    wrap.strokeWidth=turn*1.7f
+    wrap.color=0x58090100
+    canvas.drawPath(seam,wrap)
+    seam.offset(0f,turn*.8f)
+    wrap.strokeWidth=1.3f
+    wrap.color=if(end==0)0x86ffefcc.toInt() else 0x63ffe2b2
+    canvas.drawPath(seam,wrap)
+    seam.offset(0f,-turn*.8f)
+    seam.lineTo(width,-2f);seam.lineTo(0f,-2f);seam.close()
+    wrap.style=Paint.Style.FILL
+    wrap.color=androidx.core.graphics.ColorUtils.blendARGB(body.color,Color.BLACK,.54f)
+    canvas.drawPath(seam,wrap)
+    wrap.color=0x5effdeb1
+    canvas.drawRect(0f,0f,turn*.65f,crown,wrap)
+    canvas.drawRect(width-turn*.65f,0f,width,crown,wrap)
+    canvas.restore()
+   }
+  }
   if(!spine && !body.soft){
    val corner=Path().apply{
     fillType=Path.FillType.EVEN_ODD

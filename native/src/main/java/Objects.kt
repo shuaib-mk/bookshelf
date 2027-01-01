@@ -140,10 +140,20 @@ internal class ObjectMesh(val item:Ornament){
  }
  }
 }
+internal class PotPose {
+ var turn by mutableStateOf(Offset.Zero)
+}
+internal val potPose=staticCompositionLocalOf<PotPose?>{null}
+private val rimDepth=relief("pothos",.49f,.545f)
+internal fun stemAnchor(w:Float,h:Float,yaw:Float,pitch:Float)=Offset(
+ w*(.5f-.01f*cos(yaw)+sin(yaw)*rimDepth),
+ h*(1f-.455f*cos(pitch))+w*sin(pitch)*rimDepth
+)
 @Composable internal fun ObjectView(item:Ornament,bitmap:Bitmap,modifier:Modifier,interactive:Boolean=false,plant:Plant?=null,hinge:()->Float={0f},lift:()->Float={1f}){
  val lamp=lampLocal.current
  val mesh=remember(item){ObjectMesh(item)}
- var drag by remember(item){mutableStateOf(Offset.Zero)}
+ val pose=potPose.current?:remember(item){PotPose()}
+ var drag by pose::turn
  val gestures=if(!interactive||item.key=="clock")Modifier else Modifier.pointerInput(item){
  detectDragGestures{change,delta->
  change.consume()

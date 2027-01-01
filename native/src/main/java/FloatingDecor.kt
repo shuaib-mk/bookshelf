@@ -144,8 +144,11 @@ internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutabl
  val radius=size.height*.83f
  drawCircle(Brush.radialGradient(listOf(Color(0x99ffcf79),Color.Transparent),point,radius),radius,point,alpha=light)
  }
+ val pot=remember(flight){PotPose()}
+ CompositionLocalProvider(potPose provides pot){
  ObjectView(item,flight.picture,Modifier.fillMaxSize().then(if(flight.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),true,if(item.plantDecor)plant else null,{flight.hinge}){travel.value}
- if(item.key=="pothos")Pothos(Modifier.fillMaxSize(),plant,flight.roomLeft,flight.roomRight,flight.drop,flight.slotKey.orEmpty().hashCode(),lift={travel.value}){VineLoad(anchor=displacement.x/hostWidth+.26f*kotlin.math.sin(travel.value*3.141593f))}
+ if(item.key=="pothos")Pothos(Modifier.fillMaxSize(),plant,flight.roomLeft,flight.roomRight,flight.drop,flight.slotKey.orEmpty().hashCode(),lift={travel.value}){VineLoad(anchor=pot.turn.x*.23f+displacement.x/hostWidth+.26f*kotlin.math.sin(travel.value*3.141593f))}
+ }
  }
  if(item.plantDecor&&!closing)PlantControls(lib,flight.slotKey.orEmpty(),Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).widthIn(max=360.dp).fillMaxWidth().graphicsLayer{alpha=travel.value},pothos=item.key=="pothos")
  }

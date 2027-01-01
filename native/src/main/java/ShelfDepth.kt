@@ -12,7 +12,17 @@ import kotlin.math.*
 
 // Last rendered extrusion in local pixels. Reading it on tap avoids sampling
 // a newer sensor event between the shelf frame and the pickup frame.
-internal class ShelfEdges { val offsets=mutableMapOf<String,Offset>() }
+internal class SlotClearance {
+ var left=Float.POSITIVE_INFINITY
+ var right=Float.POSITIVE_INFINITY
+ var leftHeight=0f
+ var rightHeight=0f
+}
+internal class ShelfEdges {
+ val clearance=mutableMapOf<String,SlotClearance>()
+ val offsets=mutableMapOf<String,Offset>()
+ val jackets=mutableMapOf<String,java.lang.ref.WeakReference<Bitmap>>()
+}
 internal val shelfEdges=staticCompositionLocalOf<ShelfEdges?>{null}
 
 // Both renderers meet at the plane of the spines. Only the exposed length
@@ -20,6 +30,12 @@ internal val shelfEdges=staticCompositionLocalOf<ShelfEdges?>{null}
 internal const val gripEnd=.05f
 internal const val clearShelf=.22f
 internal fun exposedLength(progress:Float)=openingStep(progress,gripEnd,clearShelf)
+// Rotate the two bottom corners about their midpoint. As one lifts, the
+// contact patch narrows toward the lower corner over the first few degrees.
+internal fun contactBias(sine:Float,width:Float):Float{
+ val gap=abs(sine)*width
+ return sign(sine)*openingStep(gap,0f,5f)
+}
 internal fun shelfContactAlpha(progress:Float)=1f-exposedLength(progress)
 
 // Shared, feathered shadows. A narrow spine spreads more light than a wide cover.
@@ -48,7 +64,11 @@ internal fun shelfTimeline(time:Float):Float{
  val t=time.coerceIn(0f,1f)
  val slide=.34f
  return if(t<slide)clearShelf*t/slide
- else clearShelf+(1f-clearShelf)*easeBook((t-slide)/(1f-slide))
+ else {
+  val u=(t-slide)/(1f-slide)
+  // Start gently as the wrist takes over and approach the final pose at rest.
+  clearShelf+(1f-clearShelf)*(easeBook(u)-.65f*u*u*(1f-u)*(1f-u))
+ }
 }
 internal fun freeTravel(progress:Float):Float =
  ((progress-clearShelf)/(1f-clearShelf)).coerceIn(0f,1f)
@@ -56,8 +76,19 @@ internal fun freeTravel(progress:Float):Float =
 internal fun visiblePageRise(top:Float,depth:Float):Float =
  min(12f*depth,(top-9f).coerceAtLeast(0f))
 
+// Screen-space projection along the floor. Keep collision and edit coordinates
+// on the same physical baseline, including when the user reorders the books.
+internal fun Slot.setback():Float{
+ val id=ids.singleOrNull()?:return 0f
+ if(face)return .45f
+ val seed=id.hashCode()*-1640531527
+ val grain=((seed ushr 24)+((seed ushr 8) and 255))/510f
+ return .18f+3.45f*grain
+}
+
 private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,book:JSONObject?){
  val body=if(slot.ids.size==1)book?.bindingBody() else null
+ val grain=body?.takeUnless{slot.face}?.let{BindingFinish.sideGrain(it)}
  val paper=body?.takeUnless{slot.face}?.let{model->
   val strip=Bitmap.createBitmap(model.leaves,model.width,1,Bitmap.Config.ARGB_8888)
   BitmapShader(strip,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP).apply{
@@ -66,7 +97,8 @@ private class DepthItem(val slot:Slot,val box:Place,val contact:ShelfContact?,bo
  }
  val ink=runCatching{Color.parseColor(book?.str("color"))}.getOrDefault(0xff392819.toInt())
  val board=androidx.core.graphics.ColorUtils.blendARGB(ink,Color.BLACK,.42f)
- val depth=if(slot.face) .32f else .91f+(slot.key.hashCode() and 15)*.006f
+ val inset=slot.setback()
+ val depth=if(slot.face).32f else 1f-inset*.042f
  var lastEdge=Offset.Unspecified
  var angle=Float.NaN
  var sine=0f
@@ -96,7 +128,7 @@ internal class ShelfDepthOrder(count:Int){
 
 internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books:Map<String,JSONObject>,
  contacts:Map<String,ShelfContact>,rails:Map<String,BookendRail>,base:Float,
- light:State<Lamp>,missing:State<String?>,art:BookArt,jackets:Map<String,Bitmap>,edges:ShelfEdges,flight:ShelfFlight?,release:State<Map<String,Pressure>>)=drawWithCache{
+ light:State<Lamp>,missing:State<String?>,art:BookArt,jackets:Map<String,Bitmap>,edges:ShelfEdges,flight:ShelfFlight?,release:State<Map<String,Pressure>>,reactions:Map<String,ShelfReaction>)=drawWithCache{
  val entries=slots.map{DepthItem(it,places.getValue(it.key),contacts[it.key],books[it.ids.firstOrNull()])}.sortedBy{it.box.x}
  val order=ShelfDepthOrder(entries.size)
  val rect=RectF()
@@ -104,10 +136,21 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
  val cover=Paint(Paint.FILTER_BITMAP_FLAG).apply{alpha=115}
  val cast=Paint(Paint.FILTER_BITMAP_FLAG)
  val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+ val sideMap=Matrix()
+ val sourceQuad=FloatArray(8)
+ val projectedQuad=FloatArray(8)
+ val floorInk=Paint(Paint.FILTER_BITMAP_FLAG)
  val unit=density
  val mid=size.width/(2*unit)
  val paper=LinearGradient(0f,-12f,0f,0f,intArrayOf(0xff8a6848.toInt(),0xffdfc39c.toInt(),0xfff6e6c4.toInt()),null,Shader.TileMode.CLAMP)
- val gloss=LinearGradient(0f,0f,0f,150f,0x440c0500,0x9a0e0600.toInt(),Shader.TileMode.CLAMP)
+ val gloss=LinearGradient(0f,0f,0f,150f,intArrayOf(0x64130400,0x18000000,0x300e0600,0x77110500),floatArrayOf(0f,.13f,.68f,1f),Shader.TileMode.CLAMP)
+ val hinge=LinearGradient(0f,0f,1f,0f,intArrayOf(0x780b0300,0x42fff1cf,0x560b0300,0,0x24000000),floatArrayOf(0f,.045f,.105f,.27f,1f),Shader.TileMode.CLAMP)
+ val stackGap=androidx.compose.runtime.derivedStateOf{
+  val stack=flight?.stack?.value
+  if(stack==null || slots.none{it.key==stack.key})null
+  else stack.key to 22f*(if(stack.returning)1f-exposedLength(flight.progress.value)
+    else if(stack.index==0)exposedLength(flight.progress.value) else stackFall(flight.progress.value))
+ }
  val depthProgress=androidx.compose.runtime.derivedStateOf{
   if(flight!=null && missing.value!=null && flight.key.value==missing.value)
    flight.progress.value.coerceAtMost(if(release.value.isEmpty()).35f else leanSettled) else 1f
@@ -128,7 +171,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val slot=item.slot
    val r=item.box
    val key=slot.key
-   if(key==removed && (slot.ids.isEmpty() || if(pass==0)progress>=.35f else remaining<=0f))continue
+   if(key==removed && (slot.ids.isEmpty() || progress>=.35f))continue
    if(slot.ids.isEmpty()){
     if(pass==0 && !slot.isStop){
      val bitmap=art.decor.cached(slot.decor)?:continue
@@ -144,33 +187,75 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    }
    val contact=rails[key]?.contacts?.value?.get(key)?:item.contact
    val rest=contact?.degrees?:0f
-   val degrees=pressure[key]?.angle(rest,progress)?:rest
+   val reaction=reactions.getValue(key)
+   val lean=pressure[key]?.angle(rest,progress)?:rest
+   val degrees=lean+reaction.kick.value
    item.rotateTo(degrees)
    val sin=item.sine;val cos=item.cosine
-   val w=r.width;val h=r.height
+   val gap=if(slot.ids.size>1)stackGap.value?.takeIf{it.first==key}?.second?:0f else 0f
+   val w=r.width;val h=r.height-gap
    val x=contact?.left?:r.x
-   val y=r.y-base-w*.5f*abs(sin)
+   val y=r.y-base+gap-item.inset-w*.5f*abs(kotlin.math.sin(lean*.017453293f))-reaction.rise()
    val reach=((mid-x-w*.5f-h*sin)/mid*14f+eye*8f)*item.depth
    val rise=visiblePageRise(y+h*(1-cos)-w*.5f*abs(sin),item.depth)
    val across=reach*cos-rise*sin
+   // The back foot sits further into the shelf than the head appears to.
+   // Contract the rear edge toward the vanishing point instead of shearing
+   // a flat rectangle. Its offset along the spine varies with book height.
+   val contraction=min(.058f*h,9f)*item.depth
+   if(pass==0 && slot.ids.size==1 && removed==null){
+    val room=edges.clearance.getOrPut(key){SlotClearance()}
+    for(direction in -1..1 step 2){
+     val other=entries.getOrNull(i+direction)
+     val neighbor=other?.let{rails[it.slot.key]?.contacts?.value?.get(it.slot.key)?:it.contact}
+     val height=other?.box?.height?:0f
+     val gap=if(other==null)Float.POSITIVE_INFINITY else{
+      val angle=(neighbor?.degrees?:0f)*.017453293f
+      val otherCenter=(neighbor?.left?:other.box.x)+other.box.width*.5f
+      val offset=(otherCenter-x-w*.5f)*direction
+      val sweep=direction*(tan(angle)-sin/cos)*min(height,h)
+      max(0f,(offset+min(0f,sweep)-other.box.width*.5f/cos(angle))*cos-w*.5f)
+     }
+     if(direction<0){room.left=gap*unit;room.leftHeight=height*unit}
+     else{room.right=gap*unit;room.rightHeight=height*unit}
+    }
+   }
+   if(pass==0 && slot.ids.size==1){
+    val floor=r.y-base+h-item.inset
+    val width=w*cos
+    val length=(rise+contraction*cos).coerceAtLeast(2f)
+    val recede=reach+sin*contraction
+    val spread=4f+w*abs(sin)*.34f
+    val pull=if(key==removed)1f-remaining else 0f
+    c.save()
+    c.translate(x+w*.5f,floor)
+    c.skew(-recede/length,0f)
+    rect.set(-width*.5f-spread,-length*1.24f,width*.5f+spread,length*.24f)
+    floorInk.alpha=(161*(1f-pull)*(1f-.48f*abs(sin))*(.65f+.35f*reaction.contact())).roundToInt()
+    c.drawBitmap(wideShade,null,rect,floorInk)
+    c.restore()
+   }
    c.save()
    c.translate(x,y)
    c.rotate(degrees,w*.5f,h)
    if(pass==0){
-    order.add(i,across)
+    if(key!=removed || progress<=gripEnd)order.add(i,across)
     // Penumbra on the recessed wood, independent of the floor contact.
     val pull=if(key==removed)1f-remaining else 0f
     val shift=reach*(.58f-.3f*pull)+9f-5f*light.value.tilt+pull*5f
     c.translate(shift*cos+sin*6f,6f*cos-shift*sin)
-    val blur=14f+pull*9f
-    cast.alpha=(106f*(if(key==removed)1f-openingStep(progress,0f,.35f) else 1f)).roundToInt()
+    val blur=15f-item.inset*1.25f+pull*9f
+    cast.alpha=((99f+item.inset*6f)*(if(key==removed)1f-openingStep(progress,0f,.35f) else 1f)).roundToInt()
     rect.set(-blur,-blur,w+blur,h+blur)
     c.drawBitmap(if(w>50f)wideShade else narrowShade,null,rect,cast)
    }else{
-    val length=if(key==removed)remaining else 1f
+    val length=1f
     val dx=across*length
     val dy=(-rise*cos-reach*sin)*length
     if(slot.ids.size==1&&key!=removed){
+     val thumb=jackets[key]
+     if(thumb==null)edges.jackets.remove(key)
+     else if(edges.jackets[key]?.get()!==thumb)edges.jackets[key]=java.lang.ref.WeakReference(thumb)
      val offset=Offset(dx*unit,dy*unit)
      if(item.lastEdge!=offset || key !in edges.offsets){
       edges.offsets[key]=offset
@@ -182,17 +267,32 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
     if(abs(dx)>.15f){
      c.save()
      c.translate(a,0f)
-     c.skew(0f,dy/dx)
+     val rear=h-contraction*length
+     sourceQuad[2]=dx;sourceQuad[4]=dx;sourceQuad[5]=h;sourceQuad[7]=h
+     projectedQuad[2]=dx;projectedQuad[3]=dy
+     projectedQuad[4]=dx;projectedQuad[5]=rear+dy;projectedQuad[7]=h
+     if(sideMap.setPolyToPoly(sourceQuad,0,projectedQuad,0,4))c.concat(sideMap)
+     else c.skew(0f,dy/dx)
      rect.set(min(0f,dx),0f,max(0f,dx),h)
      paint.color=item.board
      c.drawRect(rect,paint)
      if(abs(dx)>1.2f && !slot.face && slot.ids.size==1){
       jackets[key]?.let{c.drawBitmap(it,null,rect,cover)}
+      item.grain?.let{c.drawRect(rect,it)}
+      if(item.body?.soft==false){
+       c.save()
+       c.scale(dx,1f)
+       paint.shader=hinge
+       paint.alpha=if(item.body.material=="Leather")235 else 165
+       c.drawRect(0f,0f,1f,h,paint)
+       paint.shader=null
+       c.restore()
+      }
       paint.strokeWidth=.65f
       paint.color=0x70ffeecc
       c.drawLine(dx,0f,dx,h,paint)
-      paint.color=0x770a0300
-      c.drawLine(.12f*dx,0f,.12f*dx,h,paint)
+      paint.color=0x8c100500.toInt()
+      c.drawLine(0f,h-.3f,dx,h-.3f,paint)
      }
      paint.alpha=255;paint.shader=gloss;c.drawRect(rect,paint);paint.shader=null
      c.restore()
@@ -202,7 +302,27 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      c.skew(dx/dy,0f)
      paint.color=item.board
      c.drawRect(0f,dy,w,.25f,paint)
-     if(!slot.face){
+     if(slot.ids.size>1){
+      val pick=flight?.stack?.value?.takeIf{it.key==key}
+      val topId=when{
+       pick==null->slot.ids.first()
+       pick.returning && gap<.35f->pick.id
+       pick.index==0 && gap>.35f->slot.ids[1]
+       else->slot.ids.first()
+      }
+      jackets["stack:$topId"]?.let{image->
+       c.save()
+       c.translate(w,dy)
+       c.scale(w/image.height,-dy/image.width)
+       c.rotate(90f)
+       c.drawBitmap(image,0f,0f,cover)
+       c.restore()
+      }
+      paint.color=0x50140803
+      c.drawRect(0f,dy,w,0f,paint)
+      paint.color=0x54ffe4bf;paint.strokeWidth=.45f
+      c.drawLine(0f,-.3f,w,-.3f,paint)
+     }else if(!slot.face){
       val b=item.body?.let{(it.board*w/it.depth).coerceIn(.32f,w*.1f)}?:min(1.45f,w*.09f)
       paint.shader=item.paper?:paper;c.drawRect(b,dy+.35f,w-b,0f,paint);paint.shader=null
       if(item.paper!=null){
@@ -232,8 +352,15 @@ internal fun Modifier.bindingRelief(spine:Boolean,cloth:Boolean)=drawWithCache{
    floatArrayOf(0f,edge*.38f,edge,.42f,.65f,1f-edge*.4f,1f),Shader.TileMode.CLAMP)
   alpha=if(cloth)172 else 235
  }
+ val foot=Paint().apply{
+  shader=LinearGradient(0f,h-min(h*.08f,10f*density),0f,h,
+   intArrayOf(0,0x141e0e02,0x141e0e02,0x20100501),
+   floatArrayOf(0f,.76f,.89f,1f),Shader.TileMode.CLAMP)
+ }
  onDrawWithContent{
   drawContent()
-  drawContext.canvas.nativeCanvas.drawRect(0f,0f,w,h,paint)
+  val c=drawContext.canvas.nativeCanvas
+  c.drawRect(0f,0f,w,h,paint)
+  c.drawRect(0f,h-min(h*.08f,10f*density),w,h,foot)
  }
 }

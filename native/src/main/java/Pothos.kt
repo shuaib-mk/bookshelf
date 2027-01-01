@@ -199,6 +199,8 @@ internal class Tendril{
  // Android tracks damage inside a drawing node. The pot alone is much
  // narrower than a flight, so use the entire travel region for this node.
  val wide=habitat!=null&&flightArea!=null
+ val pose=potPose.current
+ val lamp=lampLocal.current
  val perched=remember{Perch()}
  Canvas(if(wide)flightArea!! else mod.roomPart(Part.VINE)){
  frame
@@ -211,8 +213,11 @@ internal class Tendril{
  }
  val airborne=lift()
  if(plant.spreading&&plant.shootDays>0f)visitor?.shoot(c,h,plant.shootDays,image)
- var x=(if(wide)habitat!!.pot.width*density else size.width)*.49f
- var y=h*.545f
+ val turn=pose?.turn
+ val anchor=stemAnchor(if(wide)habitat!!.pot.width*density else size.width,h,
+  (turn?.x?:0f)*airborne+lamp.value.tilt*.085f,(turn?.y?:0f)*airborne+lamp.value.elevation*.035f)
+ var x=anchor.x
+ var y=anchor.y
  for(i in stem.bend.indices){
  val portion=(runner.nodes(length.value)-i).coerceIn(0f,1f)
  if(portion==0f)break

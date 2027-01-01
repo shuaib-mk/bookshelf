@@ -25,7 +25,7 @@ import org.json.*
 import kotlinx.coroutines.*
 import kotlin.math.*
 
-@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,shelfPreview:Boolean,directRead:Boolean,progress:Animatable<Float,AnimationVector1D>,close:()->Unit,panel:(String)->Unit){
+@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,visibleOrigin:Rect?,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,shelfPreview:Boolean,directRead:Boolean,progress:androidx.compose.runtime.State<Float>,close:()->Unit,panel:(String)->Unit){
  val art=artLocal.current
  val bridge=readingMotion.current
  val lighting=lampLocal.current
@@ -144,10 +144,20 @@ import kotlin.math.*
  val w=size.width
  val push=bridge.push
  val h=min(size.height*(if(landscape).73f-.352f*push else .378f),w*.83f)
+ // Uncover a scrolled binding as it leaves the row, without resizing it.
+ val reveal=exposedLength(raw)
+ fun revealBinding(){
+  val visible=visibleOrigin?:return
+  if(!shelfPreview || reveal>=1f || visible.isEmpty)return
+  val top=if(visible.top>origin.top+1f)visible.top*(1f-reveal) else 0f
+  val bottom=if(visible.bottom<origin.bottom-1f)visible.bottom+(size.height-visible.bottom)*reveal else size.height
+  if(top>0f || bottom<size.height)c.clipRect(0f,top,w,bottom)
+ }
  // The book is still flush with the shelf. Blend just the visible face,
  // avoiding an offscreen buffer the size of the entire display.
  if(shelfPreview && raw<=gripEnd){
   c.save()
+  revealBinding()
   c.translate(origin.center.x,origin.center.y)
   if(startLean!=0f)c.rotate(startLean,0f,origin.height*.5f)
   val sideways=side&&origin.width>origin.height
@@ -161,7 +171,7 @@ import kotlin.math.*
   return@Canvas
  }
  val pickup=if(side&&!directRead&&!bridge.ending)sin(PI*t.coerceIn(0f,.4f)/.4f).toFloat().let{it*it} else 0f
- path.update(raw,t,startEdge,startLean,origin.height,h,weight.resistance)
+ path.update(raw,t,startEdge,startLean,if(side && origin.width>origin.height)origin.width else origin.height,h,weight.resistance)
  val travel=if(shelfPreview)t else t*(1f-.38f*pickup)
  val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*travel
  val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-(if(shelfPreview)path.lift else h*.028f*pickup)
@@ -177,11 +187,11 @@ import kotlin.math.*
  c.drawCircle(0f,0f,1f,shadow)
  c.restore()
  }
- c.save();c.translate(x-w/2,y-h/2)
+ c.save();revealBinding();c.translate(x-w/2,y-h/2)
  val initial=if(side)vol.spine else vol.front
  val base=min(w/680f,h/930f)
  if(startLean!=0f)c.rotate(startLean*(1-t),w/2,(h+origin.height)/2)
- if(shelfPreview)c.extractFromRow(w/2,h/2,origin,startEdge,raw,t)
+ if(shelfPreview)c.extractFromRow(startEdge,raw,t,vol.clearance)
  val stacked=side&&origin.width>origin.height
  if(stacked)c.rotate(90f*(1-t),w/2,h/2)
  val sx=(if(stacked)origin.height else origin.width)/(base*(if(side)vol.depth else initial.width.toFloat()))
@@ -199,7 +209,7 @@ import kotlin.math.*
  vol.lighting=lighting.value
  vol.separation=split.coerceIn(0f,1f)*t
  if(bridge.open==0f)vol.drawPickup(c,w,h,face,pitch*t*(1-flat)+split*8,
-  (1+(zoom-1)*t*(1-flat))*lens*(1-.29f*split),t*(1-flat),travel,startEdge,origin,side)
+  (1+(zoom-1)*t*(1-flat))*lens*(1-.29f*split),t*(1-flat),travel,startEdge,origin,side,if(shelfPreview)reveal else 1f)
  c.restore()
  }
  if(!directRead){
@@ -247,45 +257,68 @@ import kotlin.math.*
 }
 }
 
+internal fun pullDistance(raw:Float,t:Float)=exposedLength(raw)*(1f-openingStep(t,0f,.78f))
+
 internal class PickupPath {
  var lift=0f
  var wrist=0f
  var scale=1f
  fun update(raw:Float,t:Float,edge:androidx.compose.ui.geometry.Offset,lean:Float,height:Float,h:Float,resistance:Float){
   val angle=lean*(1f-t)*.017453293f
-  val slide=exposedLength(raw)*(1f-openingStep(t,0f,.52f))
+  val slide=pullDistance(raw,t)
   val rise=-(edge.y*cos(angle)+edge.x*sin(angle))*slide
   val arc=16f*t*t*(1f-t)*(1f-t)*resistance.coerceIn(.8f,1.13f)
   // Cancel the screen-space drop caused by pulling along a receding edge.
   // The base clears the wood before gravity takes the weight of the book.
-  lift=rise+height*.014f*slide+h*.041f*arc
-  wrist=t-.36f*t*(1f-t)
-  scale=1f+.016f*slide+.018f*arc
+  lift=rise+height*.031f*slide+h*.043f*arc
+  wrist=t*(.42f+t*(1.35f-.77f*t))
+  scale=1f+.046f*slide+.012f*arc
  }
 }
 
-internal fun android.graphics.Canvas.extractFromRow(cx:Float,cy:Float,origin:Rect,
- edge:androidx.compose.ui.geometry.Offset,progress:Float,travel:Float){
- val fraction=exposedLength(progress)
- val shift=fraction*(1f-openingStep(travel,0f,.52f))
- val x=-edge.x*shift
+internal fun SlotClearance?.outward(edgeX:Float):Float {
+ if(this==null)return -edgeX
+ return (-edgeX).coerceIn(-left,right)
+}
+
+internal fun android.graphics.Canvas.extractFromRow(edge:androidx.compose.ui.geometry.Offset,progress:Float,travel:Float,room:SlotClearance?=null){
+ val shift=pullDistance(progress,travel)
+ val x=room.outward(edge.x)*shift
  val y=-edge.y*shift
- if(fraction<1f){
-  // In the book's local axes the front advances while the seam stays fixed.
-  clipRect(cx-origin.width/2+min(0f,x),cy-origin.height/2+min(0f,y),
-   cx+origin.width/2+max(0f,x),cy+origin.height/2+max(0f,y))
- }
  translate(x,y)
 }
 
 internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Float,pitch:Float,
- zoom:Float,amount:Float,travel:Float,edge:androidx.compose.ui.geometry.Offset,origin:Rect,side:Boolean){
+ zoom:Float,amount:Float,travel:Float,edge:androidx.compose.ui.geometry.Offset,origin:Rect,side:Boolean,exposed:Float){
  // Convert the shelf projection into model units before the pickup scale.
  val blend=(travel/.58f).coerceIn(0f,1f)
  val carry=1f-blend*blend*(3f-2f*blend)
- val edgeX=edge.x*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
+ // Hold the projected board depth constant while the spine approaches.
+ val visibleWidth=1f/(1f+.046f*exposed*(1f-openingStep(travel,0f,.25f)))
+ val room=clearance
+ val space=if(edge.x<0f)room?.left else room?.right
+ val neighborHeight=if(edge.x<0f)room?.leftHeight else room?.rightHeight
+ val freed=abs(room.outward(edge.x))*exposed
+ val covered=space!=null && space+freed<abs(edge.x) && travel<.16f
+ val short=covered && neighborHeight!!<origin.height*.94f
+ val release=openingStep(travel,0f,.16f)
+ val available=if(!covered || short)abs(edge.x) else (space!!+freed)*(1f-release)+abs(edge.x)*release
+ val edgeX=visibleWidth*sign(edge.x)*available*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
  val edgeY=edge.y*carry*720f/origin.height.coerceAtLeast(1f)
  // The page block is most exposed while the spine passes the camera.
  val lift=if(edge==androidx.compose.ui.geometry.Offset.Zero)0f else 24f*travel*(1f-travel)
- draw(c,w,h,face,pitch-lift,zoom,amount,edgeX,edgeY,side)
+ shelfCoating=if(side && edge!=androidx.compose.ui.geometry.Offset.Zero)
+  (1f-.68f*openingStep(exposed,0f,1f))*(1f-openingStep(travel,0f,.2f)) else 0f
+ // A short neighbor hides only the rear board below its own top edge.
+ if(short){
+  val ratio=origin.width/(if(side)depth else 480f)
+  val model=min(w/680f,h/930f)
+  val start=(origin.width*.5f+(space!!+freed+abs(edge.x)*release)*visibleWidth)*model/ratio
+  val top=h*.5f+(origin.height*.5f-neighborHeight!!+origin.height*.031f*exposed)*720f*model/origin.height
+  c.save()
+  if(edge.x<0f)c.clipOutRect(-w,top,w*.5f-start,h*2f)
+  else c.clipOutRect(w*.5f+start,top,2f*w,h*2f)
+ }
+ try{draw(c,w,h,face,pitch-lift,zoom,amount,edgeX,edgeY,side)}
+ finally{if(short)c.restore();shelfCoating=0f}
 }

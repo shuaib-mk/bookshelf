@@ -156,7 +156,7 @@ class BookArt(val context: Context) {
     label(author,574f,93f,min(32f,w*.41f),initials)
     emblem(656f,min(42f,w*.52f))
  }
- internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v3",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v4",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
  internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){
   if(side=="spine"&&b.str("spine").isBlank()&&b.material()!="Paper")
    Foil.impress(bitmap,b.bindingBody().wear,restored=true)
@@ -342,6 +342,12 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
  private val shading=Paint()
+ internal var clearance:SlotClearance?=null
+ internal var shelfJacket:Bitmap?=null
+ internal var shelfCoating=0f
+ private val boardInk=Paint(Paint.FILTER_BITMAP_FLAG)
+ private val shelfColor=androidx.core.graphics.ColorUtils.blendARGB(body.color,Color.BLACK,.42f)
+ private val sideShade=LinearGradient(0f,0f,0f,720f,intArrayOf(0x64130400,0x18000000,0x300e0600,0x77110500),floatArrayOf(0f,.13f,.68f,1f),Shader.TileMode.CLAMP)
  // Sample only the projected strip instead of clipping twelve full-spine draws.
  private val stripPaint=Paint(Paint.FILTER_BITMAP_FLAG).apply{
  shader=BitmapShader(spine,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
@@ -492,6 +498,23 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  c.drawBitmap(full,0f,0f,paint)
  paint.alpha=255
  }
+ if(shelfCoating>0f && (im===front || im===back)){
+  val thumb=shelfJacket
+  // Composite the same recessed board and optional thumbnail as the row.
+  val mix=if(thumb==null)0f else 115f/255f
+  boardInk.color=shelfColor
+  boardInk.alpha=(255f*shelfCoating*(1f-mix)/(1f-mix*shelfCoating)).roundToInt()
+  c.drawRect(0f,0f,iw,ih,boardInk)
+  if(thumb!=null){
+   faceRect.set(0f,0f,iw,ih)
+   boardInk.alpha=(115f*shelfCoating).roundToInt()
+   c.drawBitmap(thumb,null,faceRect,boardInk)
+  }
+  boardInk.shader=sideShade
+  boardInk.alpha=(255f*shelfCoating).roundToInt()
+  c.drawRect(0f,0f,iw,ih,boardInk)
+  boardInk.shader=null
+ }
  if(print)c.restore()
  val highlight=if(amount<=0f)null else when(im){
  spine->spineLight?:spineHighlight.at(ca).also{spineLight=it}
@@ -517,13 +540,16 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
   }
  }
  }
- if(shade>0){shading.alpha=(shade*255).toInt();c.drawRect(src[0],0f,src[2],ih,shading)}
+ if(shade>0){shading.alpha=(shade*255*(if(im===front||im===back)1f-shelfCoating else 1f)).toInt();c.drawRect(src[0],0f,src[2],ih,shading)}
  c.restore()
  }
  val gap=separation*405f
  val board=body.board
- val trim=if(binding=="Paperback")358f else 350f
- val cut=if(binding=="Paperback")238f else 230f
+ // A shallow viewing angle hides the board overhang until the book turns.
+ val recess=if(fromSpine)openingStep(amount,0f,.38f) else 1f
+ val overhang=if(binding=="Paperback")2f else 10f
+ val trim=360f-overhang*recess
+ val cut=240f-overhang*recess
  val block=depth-2f*board
  // Back the textured strips with one sealed page block. The inset stays
  // inside the concave fore-edge, even in the exploded binding view.
@@ -588,6 +614,9 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  // A rectangular cap would poke through the curved page block.
  if(abs(capTilt)*2200f>trim*amount){
  val y=if(capTilt<0f)-trim else trim
+ // The straight page block already fills the projected quad exactly.
+ val curvedCut=amount!=0f && binding!="Paperback"
+ if(curvedCut){
  cutOutline.rewind()
  project(0,-240f,y,d-board)
  cutOutline.moveTo(dest[0],dest[1])
@@ -600,9 +629,10 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  cutOutline.close()
  c.save()
  c.clipPath(cutOutline)
+ }
  if(capTilt<0f)panel(page,-240f,y,board-d,(cut+240f),0f,0f,0f,0f,block,.07f)
  else panel(page,-240f,y,d-board,(cut+240f),0f,0f,0f,0f,-block,.28f)
- c.restore()
+ if(curvedCut)c.restore()
  }
  for(boardIndex in 0..1){
  val z=if(boardIndex==0)d+gap else board-d-gap

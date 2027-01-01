@@ -21,7 +21,7 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
  private val vertices=FloatArray((columns+1)*(rows+1)*2)
  private val colors=IntArray(vertices.size/2)
  private val depth=FloatArray(colors.size)
- private val spread=min(w*.117f,h*.195f).coerceAtLeast(w*.069f)
+ private val spread=min(w*.128f,h*.211f).coerceAtLeast(w*.073f)
  private val jamb=spread-w*3f/columns
  private var lastX=Float.NaN
  private var lastY=Float.NaN
@@ -36,12 +36,20 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
     z==0f->1f
     y<top->.98f
     y==top && x in 3..columns-3->.83f
-    y>bottom->.93f
+    y>bottom->.96f
     x<3->.77f
     x>columns-3->.84f
     else->1f-.18f*(1f-min(min(x-3,columns-3-x)/3f,min(y-top,bottom-y)/2f).coerceIn(0f,1f))
    }
-   colors[i]=0xff000000.toInt() or ((shade*255).roundToInt()*0x010101)
+   // Bake ambient occlusion into the wood mesh. The lower rail bounces
+   // warm light onto the back panel while the inside corners receive less.
+   val edge=min(x,columns-x)
+   val corner=when(edge){3->.19f;2,4->.09f;5->.03f;else->0f}
+   val seam=when(y){top->.14f;top+1->.055f;bottom->.18f;bottom-1->.07f;else->0f}
+   val bounce=((y-bottom+5)/5f).coerceIn(0f,1f)*.07f*z
+   val light=shade*(1f-corner*z)*(1f-seam*z)
+   fun channel(warmth:Float)=((light+bounce*warmth)*255).roundToInt().coerceIn(0,255)
+   colors[i]=0xff000000.toInt() or (channel(1f) shl 16) or (channel(.64f) shl 8) or channel(.32f)
   }
  }
  fun render(canvas:Canvas,tilt:Float,level:Float){

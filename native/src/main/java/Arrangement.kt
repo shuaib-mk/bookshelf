@@ -62,6 +62,31 @@ fun Library.commitShelf(name:String,items:List<Slot>,hidden:List<String> = layou
  val details=layout(name).with("items" to JSONArray(items.map{it.json()}),"hidden" to JSONArray(hidden)).apply{remove("starterCount")}
  save(data.with("layouts" to layouts.with(name.ifBlank{"All books"} to details)))
 }
+internal fun reorderedStack(data:JSONObject,pick:StackPickup):JSONObject{
+ val name=pick.shelf.ifBlank{"All books"}
+ val layouts=data.optJSONObject("layouts")?:return data
+ val layout=layouts.optJSONObject(name)?:return data
+ val items=layout.optJSONArray("items")?.objects()?:return data
+ val changed=items.map{item->
+  if(item.str("key")!=pick.key)item else{
+   val ids=item.optJSONArray("ids")?.strings()?:return data
+   if(pick.id !in ids || ids.first()==pick.id)return data
+   item.with("ids" to JSONArray(listOf(pick.id)+(ids-pick.id)))
+  }
+ }
+ if(changed==items)return data
+ return data.with("layouts" to layouts.with(name to layout.with("items" to JSONArray(changed))))
+}
+internal fun Library.landOnStack(pick:StackPickup){
+ val next=reorderedStack(data,pick)
+ if(next!==data)save(next)
+}
+internal fun stackFall(progress:Float):Float{
+ val t=((progress-clearShelf)/.29f).coerceIn(0f,1f)
+ if(t<.78f)return (t/.78f)*(t/.78f)
+ val rebound=(t-.78f)/.22f
+ return 1f-.16f*rebound*(1f-rebound)
+}
 class Decor(val art:BookArt){
  private val stops by lazy{bookendImages(art.context)}
  val shapes by lazy{JSONArray(art.context.assets.open("ornaments.json").bufferedReader().use{it.readText()})}
@@ -360,12 +385,12 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  landing=null
  }
  }
- fun drawPosition(key:String,x:Float,y:Float):IntOffset{
+ fun drawPosition(key:String,x:Float,y:Float,inset:Float=0f):IntOffset{
  val release=landing
  val from=if(grabbed==key)base[key]?.let{Offset(it.x*unit,it.y*unit)+drag} else if(release?.first==key)release.second else null
  val u=if(grabbed==key)0f else progress
- return if(from==null)IntOffset((x*unit).roundToInt(),(y*unit).roundToInt())
- else IntOffset((from.x+(x*unit-from.x)*u).roundToInt(),(from.y+(y*unit-from.y)*u).roundToInt())
+ return if(from==null)IntOffset((x*unit).roundToInt(),((y-inset)*unit).roundToInt())
+ else IntOffset((from.x+(x*unit-from.x)*u).roundToInt(),(from.y+(y*unit-from.y)*u-inset*unit).roundToInt())
  }
  var downPoint by remember{mutableStateOf(Offset.Zero)}
  var cursor by remember{mutableStateOf(Offset.Zero)}
@@ -547,6 +572,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
    (2f*((group+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)-1f).coerceIn(-1f,1f)
  }
  val members=rows[group].orEmpty()
+ val reactions=remember(members){members.associate{it.key to ShelfReaction()}}
  val release=remember(members,places,supports,byId,flight,physics,layered,growing){
   derivedStateOf{
    val key=flight?.key?.value
@@ -561,13 +587,20 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }}
  // Snapshot the jacket art once per row. Opening a book warms the thumbnail
  // cache and must not recolor its binding halfway through the return.
- val jackets=remember(members,byId,art){
+ val covers=remember(members,byId,art){
   members.mapNotNull{slot->
    val book=byId[slot.ids.singleOrNull()]?:return@mapNotNull null
    art.peekThumb(art.thumbKey(book))?.let{slot.key to it}
   }.toMap()
  }
- Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight,release))
+ val jackets by produceState(covers,covers,members,byId){
+  val ids=members.filter{it.ids.size>1}.flatMap{it.ids}
+  if(ids.isEmpty()){value=covers;return@produceState}
+  value=withContext(Dispatchers.Default){
+   covers+ids.mapNotNull{id->byId[id]?.let{"stack:$id" to art.thumbnail(it)}}.toMap()
+  }
+ }
+ Spacer(Modifier.matchParentSize().graphicsLayer().roomPart(Part.DEPTH).shelfDepth(members,places,byId,contacts,supports,baseY,rowLamp,missing,art,jackets,edges,flight,release,reactions))
  }
  rows[group].orEmpty().forEach{slot->
  val r=places.getValue(slot.key)
@@ -599,8 +632,9 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   response.value?.angle(rest.value,flight.progress.value)?:rest.value
  }}
  }else rest
- val bounce=remember{Animatable(0f)}
- val kick=remember{Animatable(0f)}
+ val reaction=reactions.getValue(slot.key)
+ val bounce=reaction.bounce
+ val kick=reaction.kick
  // A recycled row can still have a spring running from the previous drop.
  val mountedAt=remember{dropCount}
  LaunchedEffect(dropCount){
@@ -627,8 +661,11 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val lift by animateFloatAsState(if(held)1f else 0f,spring(.63f,300f),label="Lift")
  val pressure by animateFloatAsState(if(pileTarget==slot.key).93f else 1f,spring(.44f,305f),label="Stack compression")
  // A direct flight-key read in the draw pass invalidates every cached row.
- val inFlight=remember(flight,slot.key){derivedStateOf{flight!=null && flight.key.value==slot.key}}
- val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY)}.then(if(!growing)Modifier else Modifier.graphicsLayer{
+ val contactOpacity=remember(flight,slot.key){derivedStateOf{
+  if(flight!=null && flight.key.value==slot.key)shelfContactAlpha(flight.progress.value) else 1f
+ }}
+ val inset=remember(slot){slot.setback()}
+ val tile=Modifier.offset{drawPosition(slot.key,if(rail!=null)r.x else left,top-baseY,inset)}.then(if(!growing)Modifier else Modifier.graphicsLayer{
  compositingStrategy=CompositingStrategy.ModulateAlpha
  val p=((drop.value-.45f-.045f*r.x/max)/.505f).coerceIn(0f,1f)
  val solo=slot.ids.size==1&&!slot.face&&rows[group]?.size==1
@@ -651,14 +688,37 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }).then(
  if(rail==null)Modifier else Modifier.graphicsLayer{translationX=(rail.position(slot.key)-r.x)*density}
  ).size(r.width.dp,r.height.dp).zIndex(if(held)3f else 1f).drawWithCache{
- val pad=Brush.radialGradient(listOf(Color(0x88000000),Color.Transparent),Offset(size.width/2,size.height),size.width*.8f)
- val start=Offset(-size.width*.19f,size.height-3.dp.toPx())
- val area=androidx.compose.ui.geometry.Size(size.width*1.48f,6.dp.toPx())
- onDrawBehind{
-  val opacity=if(flight!=null&&inFlight.value)shelfContactAlpha(flight.progress.value) else 1f
-  if(!held&&opacity>0f)drawOval(pad,start,area,alpha=opacity)
+ val pad=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{
+  shader=android.graphics.RadialGradient(0f,0f,1f,0xff160b04.toInt(),0x00160b04,android.graphics.Shader.TileMode.CLAMP)
  }
- }.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-abs(bounce.value)-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
+ val half=size.width*.5f
+ val dp=density
+ onDrawBehind{
+  val opacity=contactOpacity.value*reaction.contact()
+  if(!held && opacity>0f){
+   val angle=lean.value*.017453293f
+   val bias=contactBias(sin(angle),r.width)
+   val patch=half*cos(angle)
+   val dx=patch*bias
+   val pull=1f-opacity
+   val c=drawContext.canvas.nativeCanvas
+   // Diffuse shadow extends back across the wood, under the boards.
+   c.save()
+   c.translate(half+dx*.34f,size.height-dp*(2.6f-2f*pull))
+   c.scale(patch*1.45f+dp*4f,dp*(7f+pull*3f))
+   pad.alpha=(104f*opacity).roundToInt()
+   c.drawCircle(0f,0f,1f,pad)
+   c.restore()
+   // Only the supporting edge gets the narrow, dark contact shadow.
+   c.save()
+   c.translate(half+dx,size.height-.25f*dp)
+   c.scale(patch*1.27f*(1f-abs(bias))+dp*4.5f,dp*1.9f)
+   pad.alpha=(196f*opacity*opacity).roundToInt()
+   c.drawCircle(0f,0f,1f,pad)
+   c.restore()
+  }
+ }
+ }.graphicsLayer{transformOrigin=TransformOrigin(.5f,1f);translationY=(-reaction.rise()-6f*lift-r.width*.5f*sin(abs(lean.value)*.017453293f))*density
  rotationZ=if(held)(drag.x/unit*.015f).coerceIn(-2f,2f) else kick.value
  scaleX=1f+.025f*lift
  scaleY=scaleX*pressure
@@ -699,24 +759,60 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  if(editing)choose() else if(lifted.value==null&&anchor.rect.width>0f)lifted.value=DecorLift(owner,anchor,ornament,picture,rail?.hinge?:slot.hinge,slot.leftSide,slot.key,(r.x+r.width*.49f-15f)/r.height,(max-r.x-r.width*.49f)/r.height,213f/r.height)
  }){
  ObjectView(ornament,picture,Modifier.fillMaxSize().then(if(slot.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),plant=if(ornament.plantDecor)plantNow(scene,slot.key) else null,hinge={rail?.hinge?:slot.hinge})
+ if(editing && ornament.key=="pothos"){
+  // Share the pot's pivot, lift, rotation and landing spring during edits.
+  val editorPlant=plantNow(scene,slot.key)
+  Pothos(Modifier.fillMaxSize(),editorPlant,
+   (r.x+r.width*.49f-15f)/r.height,(max-r.x-r.width*.49f)/r.height,
+   213f/r.height,slot.key.hashCode()){runner->
+   if(held)VineLoad(anchor=drag.x/(unit*r.height))
+   else vineContact(r,base[grabbed]?.let{it.copy(x=it.x+drag.x/unit,y=it.y+drag.y/unit)},runner.nodes(editorPlant.length),runner=runner)
+  }
+ }
  }
  }
  }else if(slot.decor.isNotBlank()){
  val picture=rememberDecor(decor,slot.decor)
  if(picture==null)Box(tile.awaitShelfImage(shelfLaunch.current)) else Image(picture.asImageBitmap(),"Decoration",tile.clickable(interactionSource=null,indication=null){choose()})
  }
- else if(slot.ids.size>1)Column(tile.clickable(interactionSource=null,indication=null){choose()}){slot.ids.forEach{id->
- val b=byId.getValue(id)
- val loader=shelfLaunch.current
- val cached=remember(art,b){art.cachedFace(b,"spine")?.asImageBitmap()}
- val bitmap=cached?:key(art,b){produceState<androidx.compose.ui.graphics.ImageBitmap?>(cached){
-  if(value==null)value=(loader?.obtain(b,"spine")?:withContext(Dispatchers.Default){art.face(b,"spine")}).asImageBitmap()
- }.value}
- val moving=movingCover.current
- val origin=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
- Box(Modifier.size(140.dp,22.dp).graphicsLayer{alpha=if(origin.value!=null && origin.value==stackBounds[id])0f else 1f}.onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}){if(bitmap==null)Box(Modifier.matchParentSize().awaitShelfImage(loader)) else Image(bitmap,id,Modifier.align(Alignment.Center).requiredSize(22.dp,140.dp).rotate(90f),contentScale=ContentScale.FillBounds)}
- }}
- else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face){if(editing)choose() else open(b,it,!slot.face)}}}
+ else if(slot.ids.size>1){
+  val pose=poseLocal.current
+  val top=remember{arrayOfNulls<LayoutCoordinates>(1)}
+  val falling=remember(slot,flight){derivedStateOf{
+   flight?.stack?.value?.takeIf{it.key==slot.key && it.shelf==name}
+  }}
+  Column(tile.onPlaced{top[0]=it}){
+   slot.ids.forEachIndexed{index,id->key(id){
+    val b=byId.getValue(id)
+    val memberKey="stack:${slot.key}:$id"
+    val entry=Modifier.size(140.dp,22.dp).graphicsLayer{
+     val picked=falling.value
+     translationY=if(picked!=null && index<picked.index)
+      size.height*(if(picked.returning)1f else stackFall(flight!!.progress.value)) else 0f
+    }.onGloballyPositioned{stackBounds[id]=it.boundsInRoot()}
+    CompositionLocalProvider(shelfSlot provides memberKey){
+     Pic(b,true,entry,pullable=!editing&&!historical,horizontal=true,
+      obstructed=if(editing||historical)null else ({
+       if(timing>0 && !bounce.isRunning)scope.launch{
+        bounce.animateTo(0f,spring(.64f,510f/weight,.015f),initialVelocity=-185f/sqrt(weight))
+       }
+      })){rect->
+       if(editing)choose() else{
+        val start=top[0]?.takeIf{it.isAttached}?.positionInRoot()?.y?:rect.top-index*rect.height
+        if(!historical)pose.stack=StackPickup(name,slot.key,id,index,start)
+        open(b,rect,true)
+       }
+      }
+    }
+   }}
+  }
+ }
+ else byId[slot.ids.first()]?.let{b->CompositionLocalProvider(shelfSlot provides slot.key,sourceLean provides lean){Pic(b,!slot.face,if(example==slot.key)tile.guide("book") else tile,pullable=!editing&&!historical&&!slot.face,
+  obstructed=if(editing||historical)null else ({
+   if(timing>0 && !bounce.isRunning)scope.launch{
+    bounce.animateTo(0f,spring(.64f,510f/weight,.015f),initialVelocity=-185f/sqrt(weight))
+   }
+  })){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
  }
  }
@@ -750,7 +846,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }}
  }
  }
- if(rowIndex!=building&&(slot.key==grabbed||vineMounted||visiting)&&!(popup?.owner===owner&&popup?.slotKey==slot.key)&&rememberDecor(decor,slot.decor)!=null){
+ if(!editing&&rowIndex!=building&&(slot.key==grabbed||vineMounted||visiting)&&!(popup?.owner===owner&&popup?.slotKey==slot.key)&&rememberDecor(decor,slot.decor)!=null){
  val held=grabbed==slot.key
  val plant=plantNow(scene,slot.key)
   Pothos(Modifier.offset{
@@ -828,6 +924,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  }
 
  if(!homeEditor&&ids.isNotEmpty()){
+ if(picked.size==1 && ids.size>1)Action("Edit stack"){stack=picked.first().key}
  Action("Stack / split"){
  if(ids.size !in 2..6||picked.any{it.ids.isEmpty()})lib.error="Select two to six books, or one stack."
  else{
@@ -1000,6 +1097,12 @@ internal fun gapResponse(book:Place,gap:Place):Float{
  val distance=if(before)gap.x-book.x-book.width else book.x-gap.x-gap.width
  if(distance !in -0.1f..1.1f)return 0f
  return (if(before)1 else -1)*atan2(min(5f,gap.width*.18f),book.height)*57.29578f
+}
+internal class ShelfReaction {
+ val bounce=Animatable(0f)
+ val kick=Animatable(0f)
+ fun rise()=abs(bounce.value)
+ fun contact()=1f-openingStep(rise(),0f,4f)
 }
 internal const val leanSettled=.68f
 

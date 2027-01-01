@@ -5,6 +5,71 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun stackReturnPreservesShelfAndOtherBooks(){
+  val stack=Slot("s",listOf("a","b","c")).json()
+  val row=JSONObject().with("items" to JSONArray().put(stack).put(Slot("else",listOf("d")).json()),"starterCount" to 2)
+  val data=JSONObject().with("layouts" to JSONObject().put("All books",row))
+  val pick=StackPickup("","s","c",2,0f)
+  val after=reorderedStack(data,pick)
+  val layout=after.getJSONObject("layouts").getJSONObject("All books")
+  assertEquals(2,layout.getInt("starterCount"))
+  assertEquals(listOf("c","a","b"),layout.getJSONArray("items").getJSONObject(0).getJSONArray("ids").strings())
+  assertEquals("else",layout.getJSONArray("items").getJSONObject(1).str("key"))
+  assertSame(after,reorderedStack(after,pick))
+  assertSame(data,reorderedStack(data,pick.copy(id="gone")))
+  assertEquals(0f,stackFall(clearShelf),0f)
+  assertEquals(1f,stackFall(1f),.0001f)
+ }
+ @Test fun onlyBindingsTouchingThePillRebound(){
+  val pill=androidx.compose.ui.geometry.Rect(40f,600f,360f,660f)
+  fun hits(x:Float,y:Float,angle:Float=0f)=touchesPill(androidx.compose.ui.geometry.Rect(x,415f,x+22f,y),angle,pill)
+  assertFalse(hits(140f,599f))
+  assertTrue(hits(140f,620f))
+  assertTrue(hits(140f,730f))
+  assertTrue(hits(140f,599f,22f))
+  assertTrue(hits(140f,599f,-22f))
+  assertFalse(hits(20f,604f))
+  assertFalse(hits(372f,670f))
+ }
+
+ @Test fun contactPatchTracksTheLowerCorner(){
+  for(w in listOf(14f,24f,48f)){
+   assertEquals(0f,contactBias(0f,w),0f)
+   var last=0f
+   for(step in 0..80){
+    val sine=step/100f
+    val patch=contactBias(sine,w)
+    assertEquals(-patch,contactBias(-sine,w),.0001f)
+    assertTrue(patch in last..1f)
+    last=patch
+   }
+   assertEquals(1f,last,0f)
+  }
+ }
+ @Test fun shelfDepthFollowsIdentityAcrossRows(){
+  val offsets=(0..100).map{n->
+   val book=Slot("row1-$n",listOf("edition-$n"))
+   val inset=book.setback()
+   assertEquals(inset,book.copy(key="row2-$n").setback(),0f)
+   assertTrue(inset in 0f..3.7f)
+   inset
+  }
+  assertTrue(offsets.distinct().size>35)
+  assertEquals(0f,Slot("plant").setback(),0f)
+  assertEquals(0f,Slot("stack",listOf("a","b")).setback(),0f)
+ }
+ @Test fun wristTurnsContinuouslyAfterClearingTheSlot(){
+  val path=PickupPath()
+  var last=0f
+  for(i in 0..1000){
+   val raw=shelfTimeline(i/1000f)
+   path.update(raw,freeTravel(raw),androidx.compose.ui.geometry.Offset.Zero,0f,380f,950f,1f)
+   assertTrue(path.wrist>=last && path.wrist-last<.004f)
+   if(raw<=clearShelf)assertEquals(0f,path.wrist,0f)
+   last=path.wrist
+  }
+  assertEquals(1f,last,.00001f)
+ }
  @Test fun pageTopsRespectTheShelfLip(){
   for(d in listOf(.32f,.91f,1f)){
    assertEquals(12f*d,visiblePageRise(44f,d),.001f)
