@@ -148,8 +148,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
  val stackGap=androidx.compose.runtime.derivedStateOf{
   val stack=flight?.stack?.value
   if(stack==null || slots.none{it.key==stack.key})null
-  else stack.key to 22f*(if(stack.returning)1f-exposedLength(flight.progress.value)
-    else if(stack.index==0)exposedLength(flight.progress.value) else stackFall(flight.progress.value))
+  else stack.key to 22f*stackVacancy(stack.index,stack.returning,flight.progress.value)
  }
  val depthProgress=androidx.compose.runtime.derivedStateOf{
   if(flight!=null && missing.value!=null && flight.key.value==missing.value)

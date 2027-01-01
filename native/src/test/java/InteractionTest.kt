@@ -3,6 +3,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InteractionTest {
+ @Test fun rotationStaysInTheBookPane(){
+  assertFalse(overModel(true,900f,100f,1200,720))
+  assertTrue(overModel(true,300f,640f,1200,720))
+  assertTrue(overModel(false,620f,330f,720,1200))
+  assertFalse(overModel(false,200f,990f,720,1200))
+ }
  @Test fun pullThresholdAndFlick(){
  assertFalse(dismissPull(10f,2000f))
  assertFalse(dismissPull(42f,-1200f))

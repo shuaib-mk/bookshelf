@@ -24,6 +24,14 @@ class SpreadMeshTest {
  assertEquals(1f,last,.0001f)
  }
  }
+ @Test fun narrowSpreadPanningKeepsPaperVisible(){
+ val camera=SpreadCamera()
+ val view=camera.transform(2400f,900f,1200f,450f,4000f,4000f,2f,.76f,.21f)
+ assertEquals(720f,view.x,.001f)
+ assertEquals(view,view.transform(2400f,900f,Float.NaN,0f,0f,0f,2f))
+ val small=camera.transform(300f,900f,150f,450f,40f,40f,1.1f,.1f)
+ assertEquals(0f,small.y,0f)
+ }
  @Test fun pinchKeepsFocusAndResetsAtFit(){
  for((w,h) in listOf(1080f to 2340f,1600f to 2560f,2560f to 1600f)){
  val camera=SpreadCamera().transform(w,h,w*.7f,h*.6f,0f,0f,2f)

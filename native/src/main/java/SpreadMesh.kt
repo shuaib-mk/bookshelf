@@ -8,16 +8,17 @@ internal fun spreadFit(viewWidth:Int,pageWidth:Int)=min(.76f,.44f*viewWidth/page
 
 internal data class SpreadCamera(val scale:Float=1f,val x:Float=0f,val y:Float=0f){
  fun localY(screen:Float,h:Float)=(screen-y-h*.5f)/scale+h*.5f
- fun transform(w:Float,h:Float,fx:Float,fy:Float,dx:Float,dy:Float,factor:Float,fit:Float=.44f):SpreadCamera{
-  if(!factor.isFinite()||factor<=0f)return this
+ fun transform(w:Float,h:Float,fx:Float,fy:Float,dx:Float,dy:Float,factor:Float,fit:Float=.44f,halfWidth:Float=.44f):SpreadCamera{
+  if(!factor.isFinite()||factor<=0f||w<=0f||h<=0f||
+     !fx.isFinite()||!fy.isFinite()||!dx.isFinite()||!dy.isFinite())return this
   val next=(scale*factor).coerceIn(1f,4f)
   if(next==1f)return SpreadCamera()
   fun shift(pos:Float,focus:Float,delta:Float,size:Float,half:Float):Float{
    val center=focus-size*.5f
-   val limit=size*min((next-1)*.5f,half*next-.12f)
+   val limit=size*min((next-1)*.5f,half*next-.12f).coerceAtLeast(0f)
    return (center+delta+(pos-center)*next/scale).coerceIn(-limit,limit)
   }
-  return SpreadCamera(next,shift(x,fx,dx,w,.44f),shift(y,fy,dy,h,fit*.5f))
+  return SpreadCamera(next,shift(x,fx,dx,w,halfWidth),shift(y,fy,dy,h,fit*.5f))
  }
 }
 

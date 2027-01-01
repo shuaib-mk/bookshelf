@@ -1,7 +1,7 @@
 {
-  "liteHash": "7b793a03365d3360c5d2fe67084b5023692e134b447af06fe0d026907282873f",
-  "standard": "0.4.50",
-  "notes": "Books sit at slightly different depths, with warmer shadows in the shelf corners. Pickup and return now follow the same path, with visible paper edges and smoother transitions for partially scrolled books. Contact shadows follow leaning corners. Books behind the navigation pill stay put until scrolled clear. Tap another book during return to open it next. Pick a book straight from a stack and return it to the top. The pot and trailing vine move together.",
-  "lite": "0.4.50",
-  "standardHash": "915c80e32ac9386b1cae2f9aa8836665ef749246e1a0909f7169817519ba27aa"
+  "liteHash": "57122a1270021cb71ec34e4e40b7125e94e06b34f40ab1ad126e3b6d0155c37b",
+  "standard": "0.4.51",
+  "notes": "Improved pickup and return for leaning books and stacks, fixed quick taps on returning books, and smoothed decoration landings and 3D rotation resets. Reader controls now handle opening gestures and wide-screen panning more reliably.",
+  "lite": "0.4.51",
+  "standardHash": "8cebabfd78b2048db585867492b3f4b03825ca6db69a8022d7b866dfe3aaf859"
 }

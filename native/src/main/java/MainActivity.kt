@@ -191,6 +191,8 @@ private class CoverPosition {
  if(slotKey!=null)DisposableEffect(position,pill,slotKey,angle){
   val token=Any()
   pill.books[token]=hit@{point->
+   // The original stack cell remains mounted while the books above it settle.
+   if(horizontal && flight?.stack?.value?.id==b.id())return@hit null
    val node=position.node?.takeIf{it.isAttached}?:return@hit null
    val r=position.bounds()?:return@hit null
    val clipped=node.boundsInRoot()
@@ -355,6 +357,10 @@ private class CoverPosition {
  }
  LaunchedEffect(opening,active,prepared,handling.held){
  if(!active){
+ stackPickup.value=null
+ pickupRoom[0]=null
+ pickupJacket[0]=null
+ directRead=false
  prepared=null
  motion.snapTo(0f)
  return@LaunchedEffect
@@ -556,7 +562,7 @@ private class CoverPosition {
    pill.next=null
    if(next!=null && overlay.isEmpty() && explore.isEmpty()){
     withFrameNanos{}
-    if(!active && overlay.isEmpty())next()
+    if(!active && overlay.isEmpty() && explore.isEmpty() && !editing && lifted.value==null)next()
    }
   }
  }

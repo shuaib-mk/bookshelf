@@ -81,6 +81,9 @@ internal fun Library.landOnStack(pick:StackPickup){
  val next=reorderedStack(data,pick)
  if(next!==data)save(next)
 }
+internal fun stackVacancy(index:Int,returning:Boolean,progress:Float):Float =
+ if(returning || index==0)exposedLength(progress) else stackFall(progress)
+
 internal fun stackFall(progress:Float):Float{
  val t=((progress-clearShelf)/.29f).coerceIn(0f,1f)
  if(t<.78f)return (t/.78f)*(t/.78f)

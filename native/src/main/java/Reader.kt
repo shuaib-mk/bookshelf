@@ -546,14 +546,14 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  fun exitSpread(){if(!busy){wide=false}}
 
  val spreadLamp=rememberLamp(wide&&lib.data.optBoolean("dynamicLight",false))
- val overview=animateFloatAsState(if(wide||layout.w<w)1f else 0f,spring(1f,180f),label="Open spread")
+ val overview=animateFloatAsState(if(wide||layout.w<w)1f else 0f,if(ms==0)snap() else spring(1f,180f),label="Open spread")
  androidx.activity.compose.BackHandler(wide){exitSpread()}
  Canvas(Modifier.fillMaxSize().pointerInput(layout,writing,tools){
  if(!tools&&!writing)awaitEachGesture{
  val grip=awaitFirstDown(false,PointerEventPass.Initial)
  down.set(grip.position.x,grip.position.y)
  val p=grip.position
- if(opened&&!busy&&!wide&&edge==null&&(p.x>w*.87f||p.x<w*.13f)&&holdStill(grip)){
+ if(opened&&!leaving&&!busy&&!wide&&edge==null&&(p.x>w*.87f||p.x<w*.13f)&&holdStill(grip)){
  handling.tick()
  edge=EdgeBrowse(i,if(p.x>w*.5f)1 else -1,p.y/h,layout.flow)
  }
@@ -577,13 +577,13 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  event.changes.forEach{it.consume()}
  continue
  }
- if(event.changes.count{it.pressed}>1&&!busy&&opened){
+ if(event.changes.count{it.pressed}>1&&!busy&&opened&&!leaving&&edge==null){
  multi=true
  if(beganWide){
  val focus=event.calculateCentroid(useCurrent=false)
  if(focus!=androidx.compose.ui.geometry.Offset.Unspecified){
  val pan=event.calculatePan()
- camera=camera.transform(w.toFloat(),h.toFloat(),focus.x,focus.y,pan.x,pan.y,event.calculateZoom(),fit)
+ camera=camera.transform(w.toFloat(),h.toFloat(),focus.x,focus.y,pan.x,pan.y,event.calculateZoom(),fit,span/(2f*w))
  }
  }else{
  ratio*=event.calculateZoom()
@@ -594,7 +594,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  }while(event.changes.any{it.pressed})
  }
  }.pointerInput(layout){
- detectTapGestures{p->if(!busy&&edge==null){
+ detectTapGestures{p->if(opened&&!leaving&&!writing&&!busy&&edge==null&&desk.isBlank()){
  if(wide&&p.x in w*.32f..w*.68f)return@detectTapGestures else if(tools)dismissSettings() else if(p.x in w*.32f..w*.68f)tools=true
  else{dir=if(p.x>w*.5f)1 else -1;anchor=if(wide)spreadGrip(camera.localY(p.y,h.toFloat()),h.toFloat(),fit) else if(p.y>h/2)h.toFloat() else 0f;angle=if(wide)0f else if(p.y>h/2).42f else -.42f;settle(true)}
  }}
@@ -605,7 +605,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  var directionLocked=false
  val velocity=androidx.compose.ui.input.pointer.util.VelocityTracker()
  detectDragGestures(onDragStart={p->
- tracking=edge==null&&!busy&&!tools&&desk.isBlank()&&opened
+ tracking=edge==null&&!busy&&!tools&&!writing&&!leaving&&desk.isBlank()&&opened
  directionLocked=false
  if(tracking){
  velocity.resetTracking()

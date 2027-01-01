@@ -5,6 +5,39 @@ import org.json.*
 import java.time.LocalDate
 
 class MemoryTest {
+ @Test fun tightNeighborsDoNotChangeFootClearance(){
+  val path=PickupPath()
+  for(lean in listOf(-35f,0f,35f))for(dx in listOf(-28f,28f)){
+   val edge=androidx.compose.ui.geometry.Offset(dx,-16f)
+   val angle=Math.toRadians(lean.toDouble())
+   for(gap in listOf(0f,4f,50f)){
+    val room=SlotClearance().apply{left=gap;right=gap}
+    val shift=(-dx).coerceIn(-gap,gap)
+    assertEquals(shift,room.outward(dx),.0001f)
+    for(i in 0..100){
+     val raw=clearShelf*i/100
+     path.update(raw,0f,edge,lean,400f,940f,.9f,room)
+     val drop=(shift*kotlin.math.sin(angle)-edge.y*kotlin.math.cos(angle))*exposedLength(raw)
+     assertEquals(400*.031*exposedLength(raw),path.lift-drop,.0001)
+    }
+   }
+  }
+ }
+
+ @Test fun stackDepthFollowsTheReturningBook(){
+  for(index in 0..5){
+   assertEquals(1f,stackVacancy(index,false,1f),.0001f)
+   assertEquals(1f,stackVacancy(index,true,1f),.0001f)
+   var previous=1f
+   for(i in 100 downTo 0){
+    val gap=stackVacancy(index,true,i/100f)
+    assertTrue(gap in 0f..previous)
+    previous=gap
+   }
+   assertEquals(0f,previous,0f)
+   if(index>0)assertEquals(0f,stackVacancy(index,false,clearShelf),0f)
+  }
+ }
  @Test fun stackReturnPreservesShelfAndOtherBooks(){
   val stack=Slot("s",listOf("a","b","c")).json()
   val row=JSONObject().with("items" to JSONArray().put(stack).put(Slot("else",listOf("d")).json()),"starterCount" to 2)

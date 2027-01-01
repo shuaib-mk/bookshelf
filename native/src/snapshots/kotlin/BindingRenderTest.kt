@@ -119,18 +119,21 @@ class BindingRenderTest {
  @Test fun shelfPickupFrames(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val catalog=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects()
-  val output=Bitmap.createBitmap(1200,1700,Bitmap.Config.ARGB_8888)
+  val output=Bitmap.createBitmap(1200,2380,Bitmap.Config.ARGB_8888)
   val frame=Bitmap.createBitmap(240,340,Bitmap.Config.ARGB_8888)
   val sheet=Canvas(output)
   sheet.drawColor(Color.rgb(44,40,37))
   val c=Canvas(frame)
-  for(row in 0..4){
+  for(row in 0..6){
    val side=row!=2
    val book=if(row==4)catalog.first{it.optInt("archiveId")==209} else catalog.first{it.optInt("archiveId")==158}.with("id" to "test$row","binding" to "Hardcover","language" to if(row==1)"ar" else "en")
    val vol=Volume(art,book)
    vol.preparePickup()
    val edge=androidx.compose.ui.geometry.Offset(if(row==0)19f else if(side)-25f else 5f,if(side)-19f else -7f)
    val origin=androidx.compose.ui.geometry.Rect(0f,0f,if(row==4)23f else if(side)50f else 139f,215f)
+   if(row>=5)vol.clearance=SlotClearance().apply{
+    left=0f;right=0f;leftHeight=if(row==5)195f else 230f;rightHeight=230f
+   }
    val lean=if(row==4)-2f else if(row==1||row==3)24f else 0f
    val start=if(side)90f else 0f
    val samples=listOf(.055f,.135f,clearShelf,.48f,1f)
@@ -142,12 +145,12 @@ class BindingRenderTest {
     val j=samples.indexOf(raw)
     val t=freeTravel(raw)
     frame.eraseColor(Color.TRANSPARENT)
-    path.update(raw,t,edge,lean,origin.height,340f,resistance)
+    path.update(raw,t,edge,lean,origin.height,340f,resistance,vol.clearance)
     val travel=t
     c.save()
     c.translate(0f,-path.lift)
     c.rotate(lean*(1-t),120f,170f+origin.height*.5f)
-    c.extractFromRow(edge,raw,t)
+    c.extractFromRow(edge,raw,t,vol.clearance)
     val base=minOf(240f/680f,340f/930f)
     val sx=origin.width/(base*(if(side)vol.depth else 480f))
     val sy=origin.height/(base*720f)
@@ -155,9 +158,10 @@ class BindingRenderTest {
     vol.drawPickup(c,240f,340f,start+(42f-start)*path.wrist,-16f*t,1f,t,travel,edge,origin,side,exposedLength(raw))
     c.restore()
     val pull=pullDistance(raw,t)
+    val lateral=-vol.clearance.outward(edge.x)
     val angle=Math.toRadians((lean*(1-t)).toDouble())
-    val cx=(120+origin.height*.5*kotlin.math.sin(angle)-pull*(edge.x*kotlin.math.cos(angle)-edge.y*kotlin.math.sin(angle))).toInt()
-    val cy=(170-path.lift+origin.height*.5*(1-kotlin.math.cos(angle))-pull*(edge.x*kotlin.math.sin(angle)+edge.y*kotlin.math.cos(angle))).toInt()
+    val cx=(120+origin.height*.5*kotlin.math.sin(angle)-pull*(lateral*kotlin.math.cos(angle)-edge.y*kotlin.math.sin(angle))).toInt()
+    val cy=(170-path.lift+origin.height*.5*(1-kotlin.math.cos(angle))-pull*(lateral*kotlin.math.sin(angle)+edge.y*kotlin.math.cos(angle))).toInt()
     check(Color.alpha(frame.getPixel(cx,cy))>240){"Gap at $cx,$cy for $raw, row $row"}
     // This edition has a red jacket. Check for a continuous light paper edge
     // above its title even when rotating through a nearly edge-on pose.
@@ -170,9 +174,9 @@ class BindingRenderTest {
     }
     if(raw>=gripEnd)check(paper>30){"Missing page block at progress $raw, row $row ($paper pixels)"}
     if(raw<clearShelf && lean==0f){
-     val dx=-edge.x*exposedLength(raw)
+     val dx=-lateral*exposedLength(raw)
      val half=origin.width*.5f*path.scale
-     val left=(120f-half+dx+minOf(0f,edge.x)).toInt()-1
+     val left=(120f-half+dx+if(row>=5)0f else minOf(0f,edge.x)).toInt()-1
      val right=(120f+half+dx+maxOf(0f,edge.x)).toInt()+1
      for(x in 0 until 240)if(x !in left..right)check(Color.alpha(pixels[170*240+x])==0)
     }

@@ -25,6 +25,10 @@ import org.json.*
 import kotlinx.coroutines.*
 import kotlin.math.*
 
+internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
+ x in 0f..width.toFloat() && y in 0f..height.toFloat() &&
+  (if(landscape)x<width*.5f else y<height*.66f)
+
 @Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,visibleOrigin:Rect?,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,shelfPreview:Boolean,directRead:Boolean,progress:androidx.compose.runtime.State<Float>,close:()->Unit,panel:(String)->Unit){
  val art=artLocal.current
  val bridge=readingMotion.current
@@ -42,13 +46,17 @@ import kotlin.math.*
  value=if(prepared.first===sample)prepared.second else withContext(Dispatchers.Default){
  Volume(art,sample).also{v->
  v.front.prepareToDraw();v.spine.prepareToDraw();v.back.prepareToDraw()
+ v.preparePickup()
+ v.clearance=prepared.second.clearance
+ v.shelfJacket=if(sample.str("image")==prepared.first.str("image"))prepared.second.shelfJacket else null
  }
  }
  }
  val weight=remember(b){b.weightProfile()}
  val path=remember{PickupPath()}
  val handling=handlingLocal.current
- val turn=remember{Animatable(42f)}
+ val motionMs=motionDuration.current
+ var turn by remember{mutableFloatStateOf(42f)}
  val scope=rememberCoroutineScope()
  var momentum by remember{mutableStateOf<Job?>(null)}
  var drag by remember{mutableFloatStateOf(0f)}
@@ -57,7 +65,7 @@ import kotlin.math.*
  fun rotate(to:Float){
  momentum?.cancel()
  momentum=scope.launch{
- val now=turn.value+drag
+ val now=turn+drag
  val oldPitch=pitch;val oldZoom=zoom
  val restingPitch=when{
   !shelfPreview||to==0f||to==180f->0f
@@ -66,9 +74,9 @@ import kotlin.math.*
  }
  val target=to+360*round((now-to)/360)
  drag=0f
- turn.snapTo(now)
- turn.animateTo(target,tween((430*weight.time).toInt())){
- val u=if(abs(target-now)<.01f)1f else ((value-now)/(target-now)).coerceIn(0f,1f)
+ turn=now
+ animate(0f,1f,animationSpec=tween((motionMs*430f/310f*weight.time).toInt())){u,_->
+ turn=now+(target-now)*u
  pitch=oldPitch+(restingPitch-oldPitch)*u;zoom=1f+(oldZoom-1f)*(1-u)
  }
  }
@@ -76,6 +84,7 @@ import kotlin.math.*
  val window=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
  val screenDensity=androidx.compose.ui.platform.LocalDensity.current
  val landscape=window.width>=with(screenDensity){560.dp.toPx()} && window.width>window.height*1.1f
+
  val backgroundOpacity=remember(progress){derivedStateOf{(progress.value*1.8f).coerceIn(0f,1f)}}
  Box(Modifier.fillMaxSize().drawWithCache{
  val light=Brush.radialGradient(listOf(Color(0xff444444),Color(0xff282828),Color(0xff111111)),center=androidx.compose.ui.geometry.Offset(size.width*.5f,size.height*.31f),radius=size.height*.59f)
@@ -86,7 +95,7 @@ import kotlin.math.*
  drawRect(light,alpha=opacity)
  drawRect(fade,size=androidx.compose.ui.geometry.Size(size.width,size.height*.062f),alpha=opacity)
  }
- }.pointerInput(Unit){detectTapGestures(onDoubleTap={rotate(if(cos((turn.value+drag)*PI/180)>0)180f else 0f)})}.pointerInput(vol){
+ }.pointerInput(landscape,motionMs){detectTapGestures(onDoubleTap={if(progress.value>.98f && overModel(landscape,it.x,it.y,size.width,size.height))rotate(if(cos((turn+drag)*PI/180)>0)180f else 0f)})}.pointerInput(vol,landscape,motionMs){
  val tracker=androidx.compose.ui.input.pointer.util.VelocityTracker()
  val initialPass=androidx.compose.ui.input.pointer.PointerEventPass.Initial
  awaitEachGesture{
@@ -108,7 +117,7 @@ import kotlin.math.*
  lastMovement=pt.uptimeMillis
  }else released=pt.uptimeMillis
  }while(event.changes.any{it.pressed})
- if(!handling.held&&down.position.y<size.height*.66f&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
+ if(motionMs>0&&!handling.held&&overModel(landscape,down.position.x,down.position.y,size.width,size.height)&&moved&&!pinched&&progress.value>=.99f&&released-lastMovement<120){
  val v=tracker.calculateVelocity()
  val mass=weight.mass.coerceAtMost(1.12f)
  val vx=((if(vol.rtl)-v.x else v.x)/density*.72f*weight.resistance).coerceIn(-920f,920f)
@@ -124,14 +133,14 @@ import kotlin.math.*
  }
  }
  }
- }.pointerInput(Unit){detectTransformGestures{point,pan,z,_->
- if(handling.held||point.y>=size.height*.66f)return@detectTransformGestures
+ }.pointerInput(landscape,motionMs){detectTransformGestures{point,pan,z,_->
+ if(handling.held||progress.value<.98f||!overModel(landscape,point.x,point.y,size.width,size.height))return@detectTransformGestures
  if(draft==null&&z>1f&&zoom*z>1.38f&&progress.value>.98f&&!directRead){draft=b;rotate(49f)}
  else if(draft==null)zoom=(zoom*z).coerceIn(.55f,1.65f)
  else if(z<.92f){draft=null;rotate(42f)}
  drag+=(if(vol.rtl)-pan.x else pan.x)/density*.72f*weight.resistance;pitch=(pitch-pan.y/density*.52f*weight.resistance).coerceIn(-85f,85f)
  }}.then(if(side&&!directRead&&draft==null)Modifier.bookGrip(handling,b,true){point->
- progress.value>.99f&&bridge.open==0f&&point.y in handling.height*.13f..handling.height*.67f
+ progress.value>.99f&&bridge.open==0f&&point.y>=handling.height*.13f && overModel(landscape,point.x,point.y,handling.width.toInt(),handling.height.toInt())
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
  val gripInk=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
@@ -171,12 +180,12 @@ import kotlin.math.*
   return@Canvas
  }
  val pickup=if(side&&!directRead&&!bridge.ending)sin(PI*t.coerceIn(0f,.4f)/.4f).toFloat().let{it*it} else 0f
- path.update(raw,t,startEdge,startLean,if(side && origin.width>origin.height)origin.width else origin.height,h,weight.resistance)
+ path.update(raw,t,startEdge,startLean,origin.height,h,weight.resistance,vol.clearance)
  val travel=if(shelfPreview)t else t*(1f-.38f*pickup)
  val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*travel
  val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-(if(shelfPreview)path.lift else h*.028f*pickup)
  val flat=bridge.flatten
- val sideAngle=(turn.value+drag)*(1-flat)*PI/180.0
+ val sideAngle=(turn+drag)*(1-flat)*PI/180.0
  val footprint=(abs(cos(sideAngle))+.30*abs(sin(sideAngle))).toFloat()
  val radius=min(w,h*1.3f)*.19f*t*zoom.coerceIn(.75f,1.2f)*(1-bridge.open)*(.42f+.58f*footprint)
  if(radius>1f){
@@ -199,7 +208,7 @@ import kotlin.math.*
  val magnification=if(shelfPreview)path.scale else 1f+.06f*pickup
  c.translate(w/2,h/2);c.scale((sx+(1-sx)*travel)*magnification,(sy+(1-sy)*travel)*magnification);c.translate(-w/2,-h/2)
  val start=if(side)90f else 0f
- val target=if(bridge.ending)180f else if(directRead)20f else turn.value+drag
+ val target=if(bridge.ending)180f else if(directRead)20f else turn+drag
  val nearest=start+360*round((target-start)/360)
  // The hand carries the weight before it turns the wrist, in either direction.
  val wrist=if(shelfPreview)path.wrist else travel
@@ -241,7 +250,7 @@ import kotlin.math.*
  Text(b.str("author"),color=Color(0xffededed),fontSize=14.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
  Spacer(Modifier.height(15.dp))
  Row(Modifier.fillMaxWidth(.78f)){listOf("Front","Spine","Back").forEachIndexed{i,s->
- Box(Modifier.weight(1f).height(44.dp).clickable{rotate(i*90f)},contentAlignment=Alignment.Center){Text(s,color=Color(0xffaaaaaa),fontWeight=FontWeight.Medium,fontSize=13.sp)}
+ Box(Modifier.weight(1f).height(44.dp).clickable{if(!directRead && progress.value>.98f)rotate(i*90f)},contentAlignment=Alignment.Center){Text(s,color=Color(0xffaaaaaa),fontWeight=FontWeight.Medium,fontSize=13.sp)}
  }}
  Spacer(Modifier.height(10.dp))
  Row(Modifier.fillMaxWidth(.88f),horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -263,10 +272,10 @@ internal class PickupPath {
  var lift=0f
  var wrist=0f
  var scale=1f
- fun update(raw:Float,t:Float,edge:androidx.compose.ui.geometry.Offset,lean:Float,height:Float,h:Float,resistance:Float){
+ fun update(raw:Float,t:Float,edge:androidx.compose.ui.geometry.Offset,lean:Float,height:Float,h:Float,resistance:Float,room:SlotClearance?=null){
   val angle=lean*(1f-t)*.017453293f
   val slide=pullDistance(raw,t)
-  val rise=-(edge.y*cos(angle)+edge.x*sin(angle))*slide
+  val rise=(room.outward(edge.x)*sin(angle)-edge.y*cos(angle))*slide
   val arc=16f*t*t*(1f-t)*(1f-t)*resistance.coerceIn(.8f,1.13f)
   // Cancel the screen-space drop caused by pulling along a receding edge.
   // The base clears the wood before gravity takes the weight of the book.
@@ -313,11 +322,24 @@ internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Fl
  if(short){
   val ratio=origin.width/(if(side)depth else 480f)
   val model=min(w/680f,h/930f)
-  val start=(origin.width*.5f+(space!!+freed+abs(edge.x)*release)*visibleWidth)*model/ratio
+  // Keep the cutout outside the complete spine, even as the book grows.
+  val start=(origin.width*.5f+(space!!+freed)*visibleWidth)*model/ratio+w*release
   val top=h*.5f+(origin.height*.5f-neighborHeight!!+origin.height*.031f*exposed)*720f*model/origin.height
   c.save()
-  if(edge.x<0f)c.clipOutRect(-w,top,w*.5f-start,h*2f)
-  else c.clipOutRect(w*.5f+start,top,2f*w,h*2f)
+  // Follow the receding top of the adjacent book as the jacket slides past it.
+  val direction=sign(edge.x)
+  val inner=w*.5f+direction*start
+  val outer=inner+direction*max(1f,abs(edgeX)*model)
+  val far=if(direction<0f)-w else w*2f
+  val rear=top+min(0f,edgeY)*model
+  neighborMask.rewind()
+  neighborMask.moveTo(inner,top)
+  neighborMask.lineTo(outer,rear)
+  neighborMask.lineTo(far,rear)
+  neighborMask.lineTo(far,h*2f)
+  neighborMask.lineTo(inner,h*2f)
+  neighborMask.close()
+  c.clipOutPath(neighborMask)
  }
  try{draw(c,w,h,face,pitch-lift,zoom,amount,edgeX,edgeY,side)}
  finally{if(short)c.restore();shelfCoating=0f}

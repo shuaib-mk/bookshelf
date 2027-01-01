@@ -343,6 +343,7 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
  private val shading=Paint()
  internal var clearance:SlotClearance?=null
+ internal val neighborMask=android.graphics.Path()
  internal var shelfJacket:Bitmap?=null
  internal var shelfCoating=0f
  private val boardInk=Paint(Paint.FILTER_BITMAP_FLAG)

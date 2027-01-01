@@ -66,7 +66,7 @@ internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutabl
  LaunchedEffect(closing){
  val end=if(closing)0f else 1f
  travel.animateTo(end,tween((ms*1.56f*sqrt(item.inertia)*abs(end-travel.value)).roundToInt(),easing=FastOutSlowInEasing))
- if(closing){rebound?.join();finish()}
+ if(closing){rebound?.cancel();finish()}
  }
  BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned{root=it.positionInRoot()},contentAlignment=Alignment.Center){
  Box(Modifier.matchParentSize().clickable(interactionSource=null,indication=null,onClickLabel="Return to shelf"){closing=true})
@@ -120,7 +120,7 @@ internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutabl
  val from=flight.anchor.rect
  val t=travel.value
  val arc=sin(t*PI).toFloat()
- val shift=displacement
+ val shift=displacement*openingStep(t,0f,.72f)
  val pull=(shift.y/(hostHeight*.45f)).coerceIn(0f,1f)
  translationX=shift.x+(from.center.x-root.x-hostWidth*.5f)*(1f-t)
  translationY=shift.y-(if(item.key=="pothos")hostHeight*.17f*t else 0f)+(from.center.y-root.y-hostHeight*.5f)*(1f-t)-arc*22.dp.toPx()/sqrt(item.inertia)
@@ -147,7 +147,7 @@ internal val liftLocal=staticCompositionLocalOf<MutableState<DecorLift?>>{mutabl
  val pot=remember(flight){PotPose()}
  CompositionLocalProvider(potPose provides pot){
  ObjectView(item,flight.picture,Modifier.fillMaxSize().then(if(flight.leftSide)Modifier.graphicsLayer{scaleX=-1f} else Modifier),true,if(item.plantDecor)plant else null,{flight.hinge}){travel.value}
- if(item.key=="pothos")Pothos(Modifier.fillMaxSize(),plant,flight.roomLeft,flight.roomRight,flight.drop,flight.slotKey.orEmpty().hashCode(),lift={travel.value}){VineLoad(anchor=pot.turn.x*.23f+displacement.x/hostWidth+.26f*kotlin.math.sin(travel.value*3.141593f))}
+ if(item.key=="pothos")Pothos(Modifier.fillMaxSize(),plant,flight.roomLeft,flight.roomRight,flight.drop,flight.slotKey.orEmpty().hashCode(),lift={travel.value}){VineLoad(anchor=(pot.turn.x*.23f+displacement.x/hostWidth)*travel.value+.26f*kotlin.math.sin(travel.value*3.141593f))}
  }
  }
  if(item.plantDecor&&!closing)PlantControls(lib,flight.slotKey.orEmpty(),Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).widthIn(max=360.dp).fillMaxWidth().graphicsLayer{alpha=travel.value},pothos=item.key=="pothos")
