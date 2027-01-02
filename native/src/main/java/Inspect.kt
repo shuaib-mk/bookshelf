@@ -145,6 +145,7 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
  val gripInk=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
+ val jacketClip=remember{JacketClip()}
  val gripRect=remember{android.graphics.RectF()}
  Canvas(Modifier.fillMaxSize().graphicsLayer()){
  val raw=progress.value
@@ -206,15 +207,11 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
   c.clipOutPath(mask)
   c.translate(-dx,0f)
  }
- if(shelfPreview && occlusion>0f && startEdge.x!=0f)vol.clearance?.adjacent?.let{mask->
-  // Retract inside the actual silhouette. Sliding the mask sideways cuts
-  // a notch out of a leaning jacket above the shorter neighbour.
-  val room=vol.clearance!!
-  val k=occlusion.coerceAtLeast(.001f)
+ if(shelfPreview && reveal<1f && startEdge.x!=0f)vol.clearance?.adjacent?.let{mask->
   c.translate(origin.center.x,origin.bottom)
-  c.scale(k,k,room.pivotX,room.pivotY)
-  c.clipOutPath(mask)
-  c.scale(1f/k,1f/k,room.pivotX,room.pivotY)
+  val front=origin.width*path.widthScale*.5f+sign(startEdge.x)*path.normalShift
+  val depth=startEdge.x*path.widthScale/(1f+.046f*reveal)
+  c.clipOutPath(jacketClip.hidden(mask,startLean,front,depth,reveal,w+h+origin.height))
   c.translate(-origin.center.x,-origin.bottom)
  }
  c.translate(x-w/2+path.correction,y-h/2)
@@ -287,12 +284,41 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
 }
 }
 
+// Only the rear portion of a board can still be behind the neighbouring
+// book. Sweep the boundary parallel to the spine, in shelf coordinates.
+internal class JacketClip {
+ private val rear=android.graphics.Path()
+ private val result=android.graphics.Path()
+ fun hidden(neighbour:android.graphics.Path,lean:Float,front:Float,edge:Float,
+            reveal:Float,extent:Float):android.graphics.Path {
+  result.rewind()
+  if(reveal>=1f || edge==0f)return result
+  val radians=lean*.017453293f
+  val nx=cos(radians)*sign(edge)
+  val ny=sin(radians)*sign(edge)
+  val depth=front+abs(edge)*reveal
+  val x=depth*nx
+  val y=depth*ny
+  val u=extent*nx
+  val v=extent*ny
+  rear.rewind()
+  rear.moveTo(x-v,y+u)
+  rear.lineTo(x+v,y-u)
+  rear.lineTo(x+v+u,y-u+v)
+  rear.lineTo(x-v+u,y+u+v)
+  rear.close()
+  if(!result.op(neighbour,rear,android.graphics.Path.Op.INTERSECT))return neighbour
+  return result
+ }
+}
+
 // Shelf objects can occlude the rear board only while it is in the slot.
 // Release before translation toward the viewer, in either direction.
 internal fun slotOcclusion(raw:Float)=1f-openingStep(raw,clearShelf*.74f,clearShelf)
 internal fun pullDistance(raw:Float,t:Float)=exposedLength(raw)*(1f-openingStep(t,0f,.78f))
 
 internal class PickupPath {
+ var normalShift=0f
  var lift=0f
  var wrist=0f
  var scale=1f
@@ -310,6 +336,7 @@ internal class PickupPath {
   scale=1f+.046f*slide+.012f*arc
   widthScale=scale
   correction=0f
+  normalShift=0f
   if(room!=null && width>0f && t<.16f){
    // A vertical lift also moves across a tilted spine. Constrain the
    // complete projected width until the board clears both neighbours.
@@ -318,6 +345,7 @@ internal class PickupPath {
    val extra=min(width*(scale-1f)*.5f,(room.left+room.right)*.5f)
    val low=extra-room.left
    val center=normal.coerceIn(low,max(low,room.right-extra))
+   normalShift=normal+(center-normal)*lock
    correction=(center-normal)*lock/cos(angle).coerceAtLeast(.1f)
    widthScale=scale+(1f+2f*extra/width-scale)*lock
   }

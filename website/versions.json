@@ -1,7 +1,7 @@
 {
-  "liteHash": "a38bece67aac7d5cbc51e682cd545bf71019334de789e01a67ffacfcf08693d8",
-  "standard": "0.4.53",
-  "notes": "Smaller Standard and Lite installs. Download starter books for offline reading, free space or restore the starter shelf in Settings. Improved book pickup and return, shelf rendering and tablet layouts.",
-  "lite": "0.4.53",
-  "standardHash": "95b04a025446b0a067e2cacedfba27674aaa67b69370459cd995cbf49d872ead"
+  "liteHash": "7e50705a8901f3185b1c1672ce82109001c8bdbafb2ca72711e6b21129018171",
+  "standard": "0.4.54",
+  "notes": "Adjusted how book covers are revealed during slow pulls and returns. Some tightly packed books can still appear to overlap.",
+  "lite": "0.4.54",
+  "standardHash": "f93a27580690776b6dc3906edfda6df316225c411b967ecb1efc7fd179a7eb08"
 }

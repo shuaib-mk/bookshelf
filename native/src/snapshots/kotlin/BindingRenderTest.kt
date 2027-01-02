@@ -12,6 +12,33 @@ import org.robolectric.RuntimeEnvironment
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BindingRenderTest {
+ @Test fun jacketReleaseStaysParallelAcrossTheFullHeight(){
+  val clip=JacketClip()
+  val frame=Bitmap.createBitmap(600,600,Bitmap.Config.ARGB_8888)
+  val canvas=Canvas(frame)
+  val outline=Path()
+  for(deg in listOf(-40,0,40))for(side in listOf(-1,1))for(width in listOf(16f,50f,98f)){
+   val angle=Math.toRadians(deg.toDouble())
+   val s=kotlin.math.sin(angle).toFloat()
+   val c=kotlin.math.cos(angle).toFloat()
+   val offset=(width*.5f+24f)*side
+   outline.bindingOutline(c*offset,s*offset,24f,210f,s,c,
+    androidx.compose.ui.geometry.Offset.Zero,1f)
+   for(step in listOf(0,1,2,3,4,3,2,1,0)){
+    frame.eraseColor(Color.WHITE)
+    canvas.save()
+    canvas.translate(300f,300f)
+    canvas.clipOutPath(clip.hidden(outline,deg.toFloat(),width*.5f,40f*side,step*.25f,600f))
+    canvas.drawColor(Color.RED)
+    canvas.restore()
+    for(height in listOf(5,105,205))for(d in listOf(-4,5,15,25,35)){
+     val x=(width*.5f+d)*side
+     val actual=frame.getPixel((300+c*x+s*height).toInt(),(300+s*x-c*height).toInt())
+     check(actual==if(d<step*10)Color.RED else Color.WHITE){"lean=$deg side=$side width=$width step=$step h=$height d=$d"}
+    }
+   }
+  }
+ }
  @Test fun measuredNeighbourDoesNotClipTheJacketTwice(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val book=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects().first()

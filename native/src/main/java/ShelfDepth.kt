@@ -65,8 +65,6 @@ internal class SlotClearance {
  var decor:DecorOutline?=null
  // Project the adjacent spine in shelf pixels relative to the pickup pivot.
  var adjacent:android.graphics.Path?=null
- var pivotX=0f
- var pivotY=0f
  var left=Float.POSITIVE_INFINITY
  var right=Float.POSITIVE_INFINITY
  var leftHeight=0f
@@ -305,11 +303,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
        val half=other.box.width*.5f
        val footX=otherCenter-x-w*.5f
        val footY=other.box.y-base+height-other.inset-half*abs(s)-y-h
-       val headX=footX+height*s
-       val headY=footY-height*co
        val mask=room.adjacent?:android.graphics.Path().also{room.adjacent=it}
-       room.pivotX=(headX+footX)*.5f*unit
-       room.pivotY=(headY+footY)*.5f*unit
        val otherReach=((mid-otherCenter-height*s)/mid*14f+eye*8f)*other.depth
        val otherTop=footY+y+h-height*co-half*abs(s)
        mask.bindingOutline(footX,footY,half,height,s,co,
