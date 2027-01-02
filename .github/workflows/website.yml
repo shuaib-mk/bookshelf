@@ -1,0 +1,89 @@
+name: Readvyn website
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Check the latest release without deploying
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: readvyn-production
+  cancel-in-progress: false
+
+jobs:
+  website:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'readvyn-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch latest stable pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
+          tag=$(jq -r .tag_name "$RUNNER_TEMP/release.json")
+          [[ "$tag" =~ ^readvyn-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${tag#readvyn-v}
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p website/packages
+          for attempt in 1 2 3 4 5; do
+            gh release download "$tag" --clobber -D website/packages -p "Readvyn-$version.apk" -p "Readvyn-Lite-$version.apk" || true
+            if [[ -s website/packages/Readvyn-$version.apk && -s website/packages/Readvyn-Lite-$version.apk ]]; then break; fi
+            sleep 15
+          done
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for edition in '' Lite-; do
+            file="website/packages/Readvyn-$edition$version.apk"
+            "$tools" verify --print-certs "$file" > "$RUNNER_TEMP/certs"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: a609873cb76d0e7a10b33ed3e8de5e8b37185cb8d9705f8b1ad168077ceb7a56' "$RUNNER_TEMP/certs"
+            package=app.q04ti.shelf.compose
+            if [[ -n "$edition" ]]; then package+=.lite; fi
+            "$(dirname "$tools")/aapt" dump badging "$file" > "$RUNNER_TEMP/info"
+            head -1 "$RUNNER_TEMP/info" | grep -F "package: name='$package' " | grep -F "versionName='$version'"
+          done
+      - name: Build and validate the site
+        run: |
+          node website/prepare-release.mjs "$RUNNER_TEMP/release.json"
+          node website/build.mjs
+          mkdir -p .vercel/output
+          mv website/public .vercel/output/static
+          cat > .vercel/output/config.json <<'JSON'
+          {"version":3,"routes":[
+            {"src":"/releases/(.*)\\.json","headers":{"Cache-Control":"no-store"},"continue":true},
+            {"src":"/releases/(.*)\\.apk","headers":{"Content-Type":"application/vnd.android.package-archive","Content-Disposition":"attachment"},"continue":true},
+            {"handle":"filesystem"}
+          ]}
+          JSON
+          cat .vercel/output/static/releases/{standard,lite}.json
+      - name: Deploy verified files
+        if: ${{ !inputs.verify_only }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -eu
+          : "${VERCEL_TOKEN:?Configure VERCEL_TOKEN in Actions secrets}"
+          : "${VERCEL_ORG_ID:?Configure VERCEL_ORG_ID in Actions secrets}"
+          : "${VERCEL_PROJECT_ID:?Configure VERCEL_PROJECT_ID in Actions secrets}"
+          npx --yes vercel@69.12.0 deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
+      - name: Check public feeds
+        if: ${{ !inputs.verify_only }}
+        run: |
+          set -euo pipefail
+          for feed in standard lite; do
+            curl -fsSL --retry 4 "https://readvyn.vercel.app/releases/$feed.json" | cmp - ".vercel/output/static/releases/$feed.json"
+          done
