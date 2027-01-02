@@ -21,11 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Fetch latest stable pair
@@ -44,11 +44,12 @@ jobs:
             if [[ -s website/packages/Readvyn-$version.apk && -s website/packages/Readvyn-Lite-$version.apk ]]; then break; fi
             sleep 15
           done
-          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          tools="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$tools"
           for edition in '' Lite-; do
             file="website/packages/Readvyn-$edition$version.apk"
-            "$tools" verify --print-certs "$file" > "$RUNNER_TEMP/certs"
-            grep -Fx 'Signer #1 certificate SHA-256 digest: a609873cb76d0e7a10b33ed3e8de5e8b37185cb8d9705f8b1ad168077ceb7a56' "$RUNNER_TEMP/certs"
+            "$tools" verify --print-certs "$file" | tee "$RUNNER_TEMP/certs"
+            grep -F 'Signer #1 certificate SHA-256 digest: a609873cb76d0e7a10b33ed3e8de5e8b37185cb8d9705f8b1ad168077ceb7a56' "$RUNNER_TEMP/certs"
             package=app.q04ti.shelf.compose
             if [[ -n "$edition" ]]; then package+=.lite; fi
             "$(dirname "$tools")/aapt" dump badging "$file" > "$RUNNER_TEMP/info"
