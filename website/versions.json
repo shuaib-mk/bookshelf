@@ -1,7 +1,7 @@
 {
-  "liteHash": "60186f06a2ef03189ec09ac01dacdddfda6022aa367f79f65ceb97bd9438e87f",
-  "standard": "0.4.56",
-  "notes": "Smoother tab transitions and better shelf caching on both editions. Softer highlights and finer cloth and leather textures, with an extra butterfly visit. Starter storage now distinguishes books from text files and downloads only missing texts for books still on your shelf.",
-  "lite": "0.4.56",
-  "standardHash": "c652309722326551bccccca261e9866c7d3ca1094a62d3deae6c3b46d04d5dd9"
+  "liteHash": "19fd454930a0d16853c368f7439989070b8ca314a3b23cc8bb0cc878923f10fa",
+  "standard": "0.4.57",
+  "notes": "Starter books stay interactive in 3D while their text downloads. Rotate the book, cancel or retry, and the reader opens automatically when the text is ready. Cached books skip the download prompt.",
+  "lite": "0.4.57",
+  "standardHash": "947cc413e264082f1f80751d4beaddb3c03f432ba8b0b296b214f6a29f13ae5d"
 }

@@ -160,7 +160,7 @@ import androidx.core.content.FileProvider
  key(b.id()){DocumentReader(lib,b){route("")}};return
  }
  if(name=="Read"&&b.readable()){
- key(b.id()){StarterReader(lib,b){route("")}};return
+ key(b.id()){Reader(lib,b,close={route("")})};return
  }
  val sheet=isSheet(name)
  var pull by remember{mutableFloatStateOf(0f)}

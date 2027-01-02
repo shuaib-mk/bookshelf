@@ -333,7 +333,6 @@ private class CoverPosition {
   if(flightKey==null)motion.value else shelfTimeline(motion.value)
  }}
  val handling=handlingLocal.current
- SideEffect{handling.close={opening=false}}
  var directRead by remember{mutableStateOf(false)}
  var sort by remember{mutableStateOf("Custom")}
 
@@ -527,8 +526,17 @@ private class CoverPosition {
  val index=remember(shelfBooks,shelf){BookIndex(shelfBooks.filter{it.belongs(shelf)})}
  val matches=remember(index,query){index.find(query)}
  val books=remember(matches,sort){when(sort){"Title"->matches.sortedBy{it.str("title")};"Author"->matches.sortedBy{it.str("author")};"Rating"->matches.sortedByDescending{it.optDouble("rating",0.0)};else->matches}}
+ val transfer=if(overlay=="Read" && b!=null)starterTransfer(b) else null
+ fun cancelTransfer(){
+  directRead=false
+  leavePanel()
+ }
+ SideEffect{handling.close={
+  if(transfer!=null)cancelTransfer()
+  opening=false
+ }}
  NavigationBack(lib,overlay!=""||active||editing||query.isNotEmpty()){
- when{overlay!=""->leavePanel();active->opening=false;editing->editing=false;query.isNotEmpty()->query="";else->lib.tab=1}
+ when{transfer!=null->cancelTransfer();overlay!=""->leavePanel();active->opening=false;editing->editing=false;query.isNotEmpty()->query="";else->lib.tab=1}
  }
  val wall=when(lib.data.str("theme")){"slate"->Color(0xff222327);"ink"->Color.Black;"automatic"->if(java.time.LocalTime.now().hour in 7..17)Color(0xff292929)else bg;else->bg}
  Surface(color=wall,modifier=Modifier.fillMaxSize()){
@@ -539,7 +547,7 @@ private class CoverPosition {
  val dynamic=lib.data.optBoolean("dynamicLight",false)
  val onShelf by remember(lib){derivedStateOf{lib.tab<=1}}
  val parallax=lib.data.optBoolean("shelfParallax",false)&&lib.data.optInt("motionMs",310)>0
- val needsLamp=(dynamic||parallax)&&overlay.isBlank()&&(active||(explore.isBlank()&&onShelf))
+ val needsLamp=(dynamic||parallax)&&(overlay.isBlank()||transfer!=null)&&(active||(explore.isBlank()&&onShelf))
  // Avoid sensor teardown and binder work during rapid navigation.
  var keepLamp by remember{mutableStateOf(needsLamp)}
  LaunchedEffect(needsLamp){
@@ -635,7 +643,15 @@ private class CoverPosition {
  if(active&&b!=null&&b.readable()&&!b.linked())PrepareReader(b,lib.data,bridge,if(directRead)null else pickupProgress)
  val underReader=remember{derivedStateOf{bridge.open>=1f}}
  if(active&&b!=null&&prepared!=null)Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(underReader.value)0f else 1f}){
- Inspect(lib,b,prepared!!,origin,visibleOrigin,spine,startLean,startEdge,flightKey!=null,directRead,pickupProgress,{opening=false}){if(it=="Remove")hideBook() else overlay=it}
+ Inspect(lib,b,prepared!!,origin,visibleOrigin,spine,startLean,startEdge,flightKey!=null,directRead&&transfer?.visible!=true,pickupProgress,transfer?.takeIf{it.visible},::cancelTransfer,{
+  if(transfer!=null)cancelTransfer()
+  opening=false
+ }){
+  if(transfer==null || it!="Read"){
+   if(transfer!=null)cancelTransfer()
+   if(it=="Remove")hideBook() else overlay=it
+  }
+ }
  }
  }
  // Keep the hit target alive if the returning model lands between down and up.
@@ -680,10 +696,16 @@ private class CoverPosition {
  else (fadeIn(tween(ms))+slideInVertically(tween(ms)){it/22}) togetherWith (fadeOut(tween(ms*3/4))+slideOutVertically(tween(ms)){it/30})
  },label="Library panel"){panel->
  if(panel=="Library options"&&overlay==panel)LibraryOptions(lib,shelf,books,list,sort,{list=!list;overlay=""},{sort=it;overlay=""},{if(it=="Explore"){overlay="";explore="Rooms"}else overlay=it},{decor->showDecor=decor;editing=true;list=false;query="";sort="Custom";overlay=""})
- else if(panel!=""&&panel!="Library options"){
+ else if(panel!=""&&panel!="Library options" && !(panel=="Read" && overlay!=panel && b?.readable()==true)){
  val amount=transition.animateFloat(transitionSpec={tween(if(targetState==EnterExitState.Visible)sheetMs*5/4 else sheetMs, easing=FastOutSlowInEasing)},label="Sheet travel"){state->if(state==EnterExitState.Visible)1f else 0f}
  Box(Modifier.fillMaxSize()){
- Panels(lib,{book,bounds->show(book,bounds,false)},panel,amount,remember(panel){panelScroll.getOrPut(panel){ScrollState(0)}},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
+ if(panel=="Read" && transfer!=null){
+  if(!active&&transfer.visible)Snackbar(
+   modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=barHeight),
+   action={if(transfer.failed)TextButton({transfer.retry()}){Text("Retry")}},
+   dismissAction={TextButton(::cancelTransfer){Text("Cancel")}}
+  ){Text(if(transfer.failed)"Download failed. Check connection and storage." else "Downloading for offline reading…")}
+ }else Panels(lib,{book,bounds->show(book,bounds,false)},panel,amount,remember(panel){panelScroll.getOrPut(panel){ScrollState(0)}},{if(overlay==panel){if(panel=="Read"&&it.isEmpty()&&(directRead||bridge.ending))opening=false;navigatePanel(it)}},{query=it},{shelf=it},{active=false;opening=false;parent="";panelScroll.clear();overlay=""})
  }
  }else Spacer(Modifier.fillMaxSize())
  }

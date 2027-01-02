@@ -29,7 +29,7 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  x in 0f..width.toFloat() && y in 0f..height.toFloat() &&
   (if(landscape)x<width*.5f else y<height*.66f)
 
-@Composable fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,visibleOrigin:Rect?,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,shelfPreview:Boolean,directRead:Boolean,progress:androidx.compose.runtime.State<Float>,close:()->Unit,panel:(String)->Unit){
+@Composable internal fun Inspect(lib:Library,b:JSONObject,prepared:Pair<JSONObject,Volume>,origin:Rect,visibleOrigin:Rect?,side:Boolean,startLean:Float,startEdge:androidx.compose.ui.geometry.Offset,shelfPreview:Boolean,directRead:Boolean,progress:androidx.compose.runtime.State<Float>,transfer:StarterTransfer?,cancelTransfer:()->Unit,close:()->Unit,panel:(String)->Unit){
  val art=artLocal.current
  val bridge=readingMotion.current
  val lighting=lampLocal.current
@@ -134,9 +134,9 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  }
  }
  }
- }.pointerInput(landscape,motionMs){detectTransformGestures{point,pan,z,_->
+ }.pointerInput(landscape,motionMs,transfer,directRead){detectTransformGestures{point,pan,z,_->
  if(handling.held||progress.value<.98f||!overModel(landscape,point.x,point.y,size.width,size.height))return@detectTransformGestures
- if(draft==null&&z>1f&&zoom*z>1.38f&&progress.value>.98f&&!directRead){draft=b;rotate(49f)}
+ if(draft==null&&transfer==null&&z>1f&&zoom*z>1.38f&&progress.value>.98f&&!directRead){draft=b;rotate(49f)}
  else if(draft==null)zoom=(zoom*z).coerceIn(.55f,1.65f)
  else if(z<.92f){draft=null;rotate(42f)}
  drag+=(if(vol.rtl)-pan.x else pan.x)/density*.72f*weight.resistance;pitch=(pitch-pan.y/density*.52f*weight.resistance).coerceIn(-85f,85f)
@@ -244,7 +244,7 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  else{
  IconButton({if(progress.value>.98f)options=true}){Icon(androidx.compose.material.icons.Icons.Outlined.MoreHoriz,"Book options",tint=Color.White)}
  DropdownMenu(options,{options=false}){
- DropdownMenuItem(text={Text("Edit binding")},onClick={options=false;draft=b;rotate(49f)})
+ DropdownMenuItem(text={Text("Edit binding")},onClick={options=false;if(transfer!=null)cancelTransfer();draft=b;rotate(49f)})
  DropdownMenuItem(text={Text("Photos")},onClick={options=false;panel("Photos")})
  HorizontalDivider(color=lineColor)
  DropdownMenuItem(text={Text("Hide from shelf")},onClick={options=false;panel("Remove")})
@@ -263,7 +263,11 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  }else{
  Text(b.str("title"),fontSize=24.sp,lineHeight=28.sp,fontWeight=FontWeight.SemiBold,fontFamily=serif,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
  Spacer(Modifier.height(7.dp))
- Text(b.str("author"),color=Color(0xffededed),fontSize=14.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+ Text(when{
+  transfer==null->b.str("author")
+  transfer.failed->"Download failed. Check connection and storage."
+  else->"Downloading for offline reading…"
+ },color=Color(0xffededed),fontSize=14.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
  Spacer(Modifier.height(15.dp))
  Row(Modifier.fillMaxWidth(.78f)){listOf("Front","Spine","Back").forEachIndexed{i,s->
  Box(Modifier.weight(1f).height(44.dp).clickable{if(!directRead && progress.value>.98f)rotate(i*90f)},contentAlignment=Alignment.Center){Text(s,color=Color(0xffaaaaaa),fontWeight=FontWeight.Medium,fontSize=13.sp)}
@@ -271,7 +275,16 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  Spacer(Modifier.height(10.dp))
  Row(Modifier.fillMaxWidth(.88f),horizontalArrangement=Arrangement.spacedBy(12.dp)){
  OutlinedButton({if(progress.value>.98f)panel("Details")},Modifier.weight(1f).heightIn(min=46.dp)){Text("Details")}
- Button({if(progress.value>.98f)panel("Read")},Modifier.weight(1f).heightIn(min=46.dp)){Text("Read")}
+ val readButton=Modifier.weight(1f).heightIn(min=46.dp)
+ when{
+  transfer==null->Button({if(progress.value>.98f)panel("Read")},readButton){Text("Read")}
+  transfer.failed->Button({transfer.retry()},readButton){Text("Retry")}
+  else->Button(cancelTransfer,readButton){
+   CircularProgressIndicator(Modifier.size(16.dp),color=LocalContentColor.current,strokeWidth=2.dp)
+   Spacer(Modifier.width(6.dp))
+   Text("Cancel")
+  }
+ }
 
  }
  }

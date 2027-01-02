@@ -36,8 +36,8 @@ android {
    targetSdk 36
    buildConfigField 'boolean', 'PLAY_STORE', project.hasProperty('playStore').toString()
    buildConfigField 'boolean', 'QA_LOW_RAM', (project.hasProperty('shelfQa') && project.hasProperty('qaLowRam')).toString()
-   versionCode 93
-   versionName '0.4.56'
+   versionCode 94
+   versionName '0.4.57'
  }
  if (project.hasProperty('shelfQa')) {
    sourceSets.debug.manifest.srcFile 'src/qa/AndroidManifest.xml'

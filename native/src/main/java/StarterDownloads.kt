@@ -103,23 +103,38 @@ internal fun copyEdition(input:InputStream,out:OutputStream,length:Int,hash:Stri
  if(count!=length||digest.digest().joinToString(""){"%02x".format(it)}!=hash)throw IOException()
 }
 
-@Composable internal fun StarterReader(lib:Library,b:JSONObject,close:()->Unit){
- val id=b.optInt("archiveId")
- val ctx=LocalContext.current.applicationContext
- if(id<=0||b.str("paperText").isNotBlank()){Reader(lib,b,close=close);return}
- var retry by remember(id){mutableIntStateOf(0)}
- val state by produceState(0,id,retry){
-  value=0
-  value=try{StarterFiles.download(ctx,id);1}
-   catch(e:CancellationException){throw e}catch(e:Exception){-1}
+internal class StarterTransfer {
+ var visible by mutableStateOf(false)
+ var ready by mutableStateOf(false)
+  private set
+ var failed by mutableStateOf(false)
+  private set
+ var attempt by mutableIntStateOf(0)
+  private set
+ fun retry(){failed=false;attempt++}
+ suspend fun fetch(download:suspend ()->Unit){
+  try{
+   download()
+   currentCoroutineContext().ensureActive()
+   ready=true
+  }catch(e:CancellationException){throw e}
+  catch(e:Exception){currentCoroutineContext().ensureActive();failed=true;visible=true}
  }
- var waiting by remember(id,retry){mutableStateOf(false)}
- LaunchedEffect(id,retry){delay(240);waiting=true}
- if(state==1)Reader(lib,b,close=close)
- else if(waiting||state<0)ShelfDialog(onDismissRequest=close,title={Text(b.str("title"))},
-  text={Text(if(state<0)"Download failed. Check your connection and available storage." else "Downloading for offline reading…")},
-  confirmButton={if(state<0)TextButton({retry++}){Text("Retry")}},
-  dismissButton={DialogAction(close){Text("Cancel")}})
+}
+
+@Composable internal fun starterTransfer(book:JSONObject):StarterTransfer?{
+ val id=book.optInt("archiveId")
+ if(id<=0||book.linked()||book.str("paperText").isNotBlank())return null
+ val ctx=LocalContext.current.applicationContext
+ val transfer=remember(book.id(),id){StarterTransfer()}
+ // Cached editions should open without flashing a download indicator.
+ LaunchedEffect(transfer,transfer.ready){
+  if(!transfer.ready){delay(160);transfer.visible=true}
+ }
+ LaunchedEffect(transfer,transfer.attempt){
+  transfer.fetch{StarterFiles.download(ctx,id)}
+ }
+ return transfer.takeUnless{it.ready}
 }
 
 internal fun starterTextIds(books:List<JSONObject>)=books.map{it.optInt("archiveId")}.filter{it>0}.distinct()
