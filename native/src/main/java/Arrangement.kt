@@ -50,7 +50,9 @@ fun Library.slots(s:String,books:List<JSONObject>,data:JSONObject=this.data):Lis
  val decor=data.optJSONArray("decor")?.strings()?:emptyList()
  decor.forEachIndexed{i,x->units.add(Slot("decor$i",decor=x))}
  }
+ val cleared=layout.has("starterCount") && (data.optJSONObject("storedStarters")?.length()?:0)>0
  raw?.objects()?.forEach{o->
+ if(cleared && o.str("key").startsWith("studio-") && o.str("d").startsWith("studio:"))return@forEach
  val ids=o.optJSONArray("ids")?.strings()?.filter{remaining.remove(it)!=null}?:emptyList()
  if(ids.isNotEmpty()||o.str("d").isNotEmpty())units.add(Slot(o.str("key"),ids,o.str("d"),o.optInt("size",54),o.optBoolean("face"),o.optDouble("opening",.6).toFloat().coerceIn(0f,1f),o.optBoolean("support"),o.optDouble("hinge",0.0).toFloat().coerceIn(0f,.38f),o.optBoolean("leftSide"),o.optBoolean("atRight"),o.optDouble("placement",-1.0).toFloat(),o.optBoolean("rowStart")))
  }
@@ -310,7 +312,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  return result
 }
 
-@Composable fun Bookcase(lib:Library,books:List<JSONObject>,name:String,editing:Boolean,sorted:Boolean=false,expand:Boolean=false,scene:JSONObject=lib.data,historical:Boolean=false,openDecor:Boolean=false,consumeDecor:()->Unit={},homeEditor:Boolean=false,open:(JSONObject,Rect,Boolean)->Unit){
+@Composable fun Bookcase(lib:Library,books:List<JSONObject>,name:String,editing:Boolean,sorted:Boolean=false,expand:Boolean=false,scene:JSONObject=lib.data,historical:Boolean=false,openDecor:Boolean=false,consumeDecor:()->Unit={},homeEditor:Boolean=false,parentScroll:androidx.compose.foundation.ScrollState?=null,open:(JSONObject,Rect,Boolean)->Unit){
  val art=artLocal.current;val decor=art.decor
  val byId=remember(books){books.associateBy{it.id()}}
  val order=remember(books){books.map{it.id()}.withIndex().associate{it.value to it.index}}
@@ -414,6 +416,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  if(shelfLaunch.current?.ready==false)0f else 1f,
  androidx.compose.animation.core.tween(lib.data.optInt("motionMs",310).coerceIn(0,180)),label="Shelf arrival")
  var homeRow by remember{mutableIntStateOf(0)}
+ val homeY=remember{mutableFloatStateOf(0f)}
  val height=if(expand)androidx.compose.ui.platform.LocalView.current.height else constraints.maxHeight
  val timing=motionDuration.current
  val drop=remember(name,max,sorted,row){Animatable(0f)}
@@ -483,7 +486,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val latest by rememberUpdatedState(places)
  val latestItems by rememberUpdatedState(items)
  Box(Modifier.fillMaxWidth().graphicsLayer{alpha=reveal.value}.then(if(expand)Modifier.height(((row+1)*213).dp).onGloballyPositioned{
- homeRow=(-it.positionInRoot().y/(213f*unit)).toInt().coerceAtLeast(0)
+ homeY.floatValue=it.positionInRoot().y
+ homeRow=(-homeY.floatValue/(213f*unit)).toInt().coerceAtLeast(0)
  } else Modifier.fillMaxHeight()).clip(RoundedCornerShape(11.dp)).pointerInput(editing,resizing){
  if(editing&&!resizing)awaitEachGesture{
  downPoint=awaitFirstDown(false,androidx.compose.ui.input.pointer.PointerEventPass.Initial).position
@@ -567,21 +571,48 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  ShelfRowWindow(group,window,layered,!art.constrained&&row<12&&items.size<=90&&max<600f){
  val baseY=group*213f
  val rowModifier=if(layered)Modifier.offset(y=baseY.dp).fillMaxWidth().height(213.dp)
- .graphicsLayer{
- compositingStrategy=if(max>=600f)CompositingStrategy.Auto else CompositingStrategy.Offscreen
- }
  else Modifier.matchParentSize()
  val growing=group==building&&layered
- Box(rowModifier){
+ val members=rows[group].orEmpty()
+ val cacheRow=remember(group,viewport,flight,members,layered,expand,art,max,growing,intro,parentScroll,scroller,lib){
+  derivedStateOf{
+   layered && !art.constrained && max<600f && group in viewport.value &&
+    !growing && intro==null && lib.tab==(if(expand)0 else 1) &&
+    !(parentScroll?:scroller).isScrollInProgress &&
+    flight?.key?.value.let{key->key==null || members.none{it.key==key}}
+  }
+ }
+ // Combine stationary wood, contents and lip into one pass. The active
+ // row keeps the two independent layers used for sliding and leaning.
+ Box(rowModifier.graphicsLayer{
+  compositingStrategy=if(cacheRow.value)CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ }){
  val rowLamp=remember(displayLamp,window,group){derivedStateOf{
   if(group in window.value)displayLamp.value else Lamp()
  }}
- if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).then(
+ if(layered)ShelfPanel(finish,Modifier.matchParentSize().roomPart(Part.WOOD).graphicsLayer{
+  // Keep visible cabinet meshes resident between taps. During a scroll
+  // the perspective changes continuously, so draw straight to the screen.
+  compositingStrategy=if(!cacheRow.value && !art.constrained && max<600f && group in viewport.value &&
+    !growing && intro==null && lib.tab==(if(expand)0 else 1) &&
+    !(parentScroll?:scroller).isScrollInProgress)
+   CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ }.then(
  if(growing)Modifier.unfoldShelf{drop.value} else Modifier),rowLamp){
-  if(expand || growing || timing==0 || intro!=null || group !in window.value)0f else
-   (2f*((group+.5f)*213f*unit-scroller.value)/height.coerceAtLeast(1)-1f).coerceIn(-1f,1f)
+  if(growing || timing==0 || intro!=null || group !in window.value)0f else {
+    val scrollY=if(expand)-homeY.floatValue else scroller.value.toFloat()
+    (2f*((group+.5f)*213f*unit-scrollY)/height.coerceAtLeast(1)-1f).coerceIn(-1f,1f)
+   }
  }
- val members=rows[group].orEmpty()
+ // Scroll changes the cabinet mesh. Only repaint the contents when a book,
+ // decoration or light moves relative to the shelf.
+ Box(if(layered && max<600f)Modifier.matchParentSize().graphicsLayer{
+  // Retain layout for fast tab switches, not a GPU texture for every
+  // previously visited row on both tabs.
+  clip=true
+  compositingStrategy=if(!cacheRow.value && group in window.value && lib.tab==(if(expand)0 else 1))
+   CompositingStrategy.Offscreen else CompositingStrategy.Auto
+ } else Modifier.matchParentSize()){
  val reactions=remember(members){members.associate{it.key to ShelfReaction()}}
  val release=remember(members,places,supports,byId,flight,physics,layered,growing){
   derivedStateOf{
@@ -845,6 +876,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
    }
   })){if(editing)choose() else open(b,it,!slot.face)}}}
  }}
+ }
  if(layered && !growing)ShelfOverhang(Modifier.align(Alignment.TopCenter).zIndex(2f),rowLamp)
  }
  }
@@ -1058,7 +1090,7 @@ internal fun JSONObject.shelfFinish(name:String):ShelfFinish{
 // Match the oak recess, landing and rounded lip in the shelf and shared images.
 internal val oakShading=listOf(
  0f to 0x0024110A, .04f to 0x0024110A, .13f to 0x16200E06, .42f to 0x08FFC580,
- .83f to 0x17180702, .908f to 0x43200900, .932f to 0x26FFE1AE,
+ .83f to 0x0C180702, .908f to 0x0A200900, .932f to 0x0AFFE1AE,
  .96f to 0x00301005, 1f to 0x00200B04)
 internal const val oakEdge=0x50210F08
 
@@ -1072,7 +1104,7 @@ internal const val oakEdge=0x50210F08
   val inset=w/48f
   // The wood already contains the bevel. Fade the cast shadow in below it.
   val shade=Brush.verticalGradient(0f to Color.Transparent,
-   .20f to Color(0x72150702),.52f to Color(0x39100702),1f to Color.Transparent,
+   .20f to Color(0x38150702),.52f to Color(0x20100702),1f to Color.Transparent,
    startY=front,endY=h)
   val shadowSize=androidx.compose.ui.geometry.Size(w-2*inset,h-front)
   onDrawBehind{
@@ -1081,10 +1113,9 @@ internal const val oakEdge=0x50210F08
  })
 }
 
-@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null,sight:()->Float={0f}){
+@Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null,shade:Boolean=true,sight:()->Float={0f}){
  val lamp=lampLocal.current
  val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
- val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Box(modifier){
  val bitmap=if(finish.background.isEmpty())shelfAsset(R.drawable.walnut) else rememberShelfImage(finish.background)
  if(bitmap!=null && finish.usesCabinet){
@@ -1095,13 +1126,15 @@ internal const val oakEdge=0x50210F08
     cabinet.render(drawContext.canvas.nativeCanvas,eye.parallax,eye.elevation*.45f+sight()*.55f)
    }
   })
-  Spacer(Modifier.fillMaxWidth().fillMaxHeight(.225f).drawWithCache{
-   val seam=Brush.verticalGradient(0f to Color.Transparent,.15f to Color.Transparent,
-    .47f to Color(0x45100500),.53f to Color(0x64100500),1f to Color.Transparent)
-   onDrawBehind{drawRect(seam)}
-  })
+
  }else if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
  else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
+ if(shade)ShelfShade(finish)
+ }
+}
+@Composable private fun BoxScope.ShelfShade(finish:ShelfFinish){
+ val lamp=lampLocal.current
+ val tone=remember(finish.wood){runCatching{Color(android.graphics.Color.parseColor(finish.wood)).copy(alpha=.30f)}.getOrDefault(Color.Transparent)}
  Spacer(Modifier.matchParentSize().drawWithCache{
  val h=size.height
  val oak=finish.background=="preset:1"
@@ -1120,7 +1153,7 @@ internal const val oakEdge=0x50210F08
  onDrawBehind{
  if(tone.alpha>0f)drawRect(tone)
  drawRect(vertical)
- drawRect(horizontal)
+ if(!finish.usesCabinet)drawRect(horizontal)
  if(finish.background.isEmpty()){
   drawRect(recess,topLeft=Offset(0f,h*.042f),size=androidx.compose.ui.geometry.Size(size.width,h*.873f))
   drawRect(hood)
@@ -1138,7 +1171,6 @@ internal const val oakEdge=0x50210F08
  if(illumination>0f)drawRect(glow,alpha=illumination*.36f)
  }
  })
- }
 }
 
 

@@ -26,6 +26,17 @@ async function publish(version,light){
  writeFileSync(dist+(light?'/lite.json':'/standard.json'),JSON.stringify(data))
  return {size:(file.length/1e6).toFixed(1),line:sha256+'  '+filename+'\n'}
 }
+// Independent website packages can still use the pinned GitHub mirror.
+if(existsSync('../native/starter-assets/starter.json')){
+ const catalog=JSON.parse(readFileSync('../native/starter-assets/starter.json','utf8'))
+ mkdirSync('public/classics',{recursive:true})
+ for(const [id,[length,hash]] of Object.entries(catalog)){
+  if(!/^\d+$/.test(id))throw Error('Invalid classic id')
+  const body=readFileSync('../native/src/main/assets/books/'+id+'.txt')
+  if(body.length!==length||createHash('sha256').update(body).digest('hex')!==hash)throw Error('Classic changed '+id)
+  writeFileSync('public/classics/'+id+'.txt',body)
+ }
+}
 const main=await publish(standard,false)
 const small=await publish(lite,true)
 writeFileSync(dist+'/SHA256SUMS.txt',main.line+small.line)

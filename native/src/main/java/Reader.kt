@@ -171,6 +171,16 @@ internal fun openingPrefix(text:String,offset:Int):String {
 internal data class ReaderLoad(val id:String,val source:String,val archive:Int,val config:List<Any>,val work:Deferred<Pair<String,Pages>?>)
 
 @Composable internal fun PrepareReader(b:JSONObject,settings:JSONObject,bridge:ReadingMotion,pickup:androidx.compose.runtime.State<Float>?){
+ // Wait before measuring the reader, too. A cancelled shelf pull needs
+ // neither a subcomposition nor a pagination job. Direct reads start now.
+ if(pickup!=null){
+  var ready by remember(b.id(),pickup){mutableStateOf(false)}
+  LaunchedEffect(b.id(),pickup){
+   snapshotFlow{pickup.value>=.98f}.first{it}
+   ready=true
+  }
+  if(!ready)return
+ }
  val art=artLocal.current
  val density=LocalDensity.current
  val bars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -190,9 +200,9 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val night=settings.optBoolean("nightPaper")
  val load=ReaderLoad(b.id(),custom,id,listOf(w,h,point,gap,pad,night,topInset,bottomInset,sideInset),scope.async(Dispatchers.Default){
  try{
- if(pickup!=null)snapshotFlow{pickup.value>=.62f}.first{it}
+ if(pickup!=null)snapshotFlow{pickup.value>=.98f}.first{it}
  val began=android.os.SystemClock.elapsedRealtime()
- val body=custom.ifBlank{art.context.assets.open("books/$id.txt").bufferedReader().use{bookParagraphs(it.readText())}}
+ val body=custom.ifBlank{StarterFiles.read(art.context,id).let{if(it.isBlank())return@async null else bookParagraphs(it)}}
  ensureActive()
  val start=if(custom.isBlank())editionStart(body,b.optInt("archiveStart"),id) else b.optInt("proseStart")
  val offset=if(b.isNull("paperOffset")&&b.optInt("paperIndex")>0)body.length else maxOf(start,b.optInt("paperOffset"))
@@ -348,7 +358,7 @@ internal data class ReaderLoad(val id:String,val source:String,val archive:Int,v
  val cached=warm?.work?.await()
  if(cached!=null){value=cached.first;return@produceState}
  if(customText.isBlank()&&archived>0){
- value=withContext(Dispatchers.IO){runCatching{activity.assets.open("books/$archived.txt").bufferedReader().use{bookParagraphs(it.readText())}}.getOrDefault("")}
+ value=withContext(Dispatchers.IO){runCatching{bookParagraphs(StarterFiles.read(activity,archived))}.getOrDefault("")}
  if(value.isBlank()){lib.error="This book file is unavailable.";close()}
  }
  }

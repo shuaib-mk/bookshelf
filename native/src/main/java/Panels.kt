@@ -160,7 +160,7 @@ import androidx.core.content.FileProvider
  key(b.id()){DocumentReader(lib,b){route("")}};return
  }
  if(name=="Read"&&b.readable()){
- Reader(lib,b){route("")};return
+ key(b.id()){StarterReader(lib,b){route("")}};return
  }
  val sheet=isSheet(name)
  var pull by remember{mutableFloatStateOf(0f)}
@@ -214,6 +214,7 @@ import androidx.core.content.FileProvider
     .onFailure{lib.error="Could not open the Readvyn website."}
   }){Text("Readvyn website ↗")}
  }
+ Disclosure("Starter books & storage"){StarterStorage(lib)}
  Disclosure("Opening & walkthrough"){
  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f).padding(end=12.dp)){
@@ -243,7 +244,6 @@ import androidx.core.content.FileProvider
  Transfers(lib)
  Action("Export library"){export.launch("Readvyn.json")}
  Action("Import library"){file.launch(arrayOf("application/json","text/*","application/gzip","application/x-gzip","application/octet-stream"))}
- TextButton({confirm="Remove unchanged sample books?"}){Text("Remove samples")}
  Hint("Choose a Readvyn JSON or compressed backup. Restoring replaces this library.")
  }}
  Disclosure("Privacy, storage & licenses"){
@@ -315,6 +315,7 @@ import androidx.core.content.FileProvider
  TextButton({route("Log pages")}){Text("Log pages")}
  TextButton({route("Note")}){Text("Note")}
  }
+ key(b.id()){StarterStorage(lib,b)}
  TextButton({confirm="Delete this book, notes and logs?"}){Text("Delete book",color=Color(0xffffaaa0))}
  Progress(lib,b,exit)
  if(b.str("description").isNotBlank())Disclosure("About this book"){Text(b.str("description"))}
@@ -371,7 +372,7 @@ import androidx.core.content.FileProvider
  }
  }
  if(confirm.isNotBlank())ShelfDialog(onDismissRequest={confirm=""},text={Text(confirm)},dismissButton={DialogAction({confirm=""}){Text("Cancel")}},confirmButton={DialogAction({
- if(confirm=="Remove unchanged sample books?"){val samples=lib.books.filter{it.optBoolean("demo")&&it.str("paperText").isEmpty()&&lib.notes.none{n->n.id()==it.id()}&&lib.logs.none{n->n.id()==it.id()}};lib.save(lib.data.with("books" to JSONArray(lib.books-samples.toSet())))}else if(name=="Settings")runCatching{lib.restore(checkNotNull(pending));lib.account=null}.onFailure{lib.error="Invalid backup."} else lib.remove(b)
+ if(name=="Settings")runCatching{lib.restore(checkNotNull(pending));lib.account=null}.onFailure{lib.error="Invalid backup."} else lib.remove(b)
  confirm="";exit()
  }){Text("Continue")}})
 }

@@ -12,7 +12,61 @@ import kotlin.math.*
 
 // Last rendered extrusion in local pixels. Reading it on tap avoids sampling
 // a newer sensor event between the shelf frame and the pickup frame.
+internal class DecorOutline(val bitmap:Bitmap,val x:Float,val y:Float,val width:Float,val height:Float,val flip:Boolean){
+ // Only prepared for the book being lifted, on the cover worker.
+ fun silhouette(origin:androidx.compose.ui.geometry.Rect):android.graphics.Path{
+  val path=android.graphics.Path()
+  val w=min(bitmap.width,160)
+  val h=min(bitmap.height,192)
+  val scaled=Bitmap.createScaledBitmap(bitmap,w,h,true)
+  val pixels=IntArray(w*h)
+  scaled.getPixels(pixels,0,w,0,0,w,h)
+  for(row in 0 until h){
+   var start=-1
+   for(col in 0..w){
+    val solid=col<w && (pixels[row*w+if(flip)w-1-col else col] ushr 24)>=104
+    if(solid && start<0)start=col
+    if(!solid && start>=0){
+     val left=origin.center.x+x
+     val top=origin.bottom+y
+     path.addRect(left+width*start/w,top+height*row/h,left+width*col/w,top+height*(row+1)/h,android.graphics.Path.Direction.CW)
+     start=-1
+    }
+   }
+  }
+  return path
+ }
+}
+// The spine and page top share one edge. Keep both in a single outline
+// so a passing board can never show through the seam between the faces.
+internal fun android.graphics.Path.bindingOutline(
+ footX:Float,footY:Float,half:Float,height:Float,s:Float,co:Float,
+ edge:Offset,unit:Float
+){
+ val x=footX+height*s
+ val y=footY-height*co
+ val dx=half*co
+ val dy=-half*s
+ rewind()
+ moveTo((footX-dx)*unit,(footY+dy)*unit)
+ lineTo((x-dx)*unit,(y+dy)*unit)
+ if(edge.y<-.45f){
+  val rearX=x+co*edge.x-s*edge.y
+  val rearY=y+s*edge.x+co*edge.y
+  lineTo((rearX-dx)*unit,(rearY+dy)*unit)
+  lineTo((rearX+dx)*unit,(rearY-dy)*unit)
+ }
+ lineTo((x+dx)*unit,(y-dy)*unit)
+ lineTo((footX+dx)*unit,(footY-dy)*unit)
+ close()
+}
+
 internal class SlotClearance {
+ var decor:DecorOutline?=null
+ // Project the adjacent spine in shelf pixels relative to the pickup pivot.
+ var adjacent:android.graphics.Path?=null
+ var pivotX=0f
+ var pivotY=0f
  var left=Float.POSITIVE_INFINITY
  var right=Float.POSITIVE_INFINITY
  var leftHeight=0f
@@ -76,8 +130,24 @@ internal fun shelfTimeline(time:Float):Float{
 internal fun freeTravel(progress:Float):Float =
  ((progress-clearShelf)/(1f-clearShelf)).coerceIn(0f,1f)
 
+// Preserve a thin page edge in binding space. When headroom runs out,
+// reduce lateral perspective before it can invert the top or pierce the rail.
+internal fun pageProjection(top:Float,depth:Float,reach:Float,sine:Float,cosine:Float):Offset{
+ val budget=(top-9f).coerceAtLeast(0f)
+ val minimum=min(4f*depth,budget*.75f)
+ val rise=max(visiblePageRise(top,depth),minimum)
+ val side=reach*cosine-rise*sine
+ val across=when{
+  side*sine<minimum*cosine-budget -> (minimum*cosine-budget)/sine
+  side*sine>9f*depth*cosine -> 9f*depth*cosine/sine
+  else -> side
+ }
+ val edge=((rise+across*sine)/cosine).coerceIn(minimum,9f*depth)
+ return Offset(across,-edge)
+}
+
 internal fun visiblePageRise(top:Float,depth:Float):Float =
- min(8.5f*depth,(top-9f).coerceAtLeast(0f))
+ min(8.5f*depth,(top-15f).coerceAtLeast(0f))
 
 // Screen-space projection along the floor. Keep collision and edit coordinates
 // on the same physical baseline, including when the user reorders the books.
@@ -199,14 +269,29 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    val x=contact?.left?:r.x
    val y=r.y-base+gap-item.inset-w*.5f*abs(kotlin.math.sin(lean*.017453293f))-reaction.rise()
    val reach=((mid-x-w*.5f-h*sin)/mid*14f+eye*8f)*item.depth
-   val rise=visiblePageRise(y+h*(1-cos)-w*.5f*abs(sin),item.depth)
-   val across=reach*cos-rise*sin
+   val headroom=y+h*(1-cos)-w*.5f*abs(sin)
+   val projection=pageProjection(headroom,item.depth,reach,sin,cos)
+   val across=projection.x
+   val rise=-projection.y*cos-across*sin
    // The back foot sits further into the shelf than the head appears to.
    // Contract the rear edge toward the vanishing point instead of shearing
    // a flat rectangle. Its offset along the spine varies with book height.
    val contraction=min(.058f*h,9f)*item.depth
    if(pass==0 && slot.ids.size==1 && removed==null){
     val room=edges.clearance.getOrPut(key){SlotClearance()}
+    val adjacent=entries.getOrNull(i+if(across<0f)-1 else 1)
+    val decor=adjacent?.takeIf{it.slot.ids.isEmpty() && !it.slot.isStop}
+    val bmp=decor?.let{art.decor.cached(it.slot.decor)}
+    if(bmp==null)room.decor=null
+    else{
+     val box=decor.box
+     val dx=(box.x-x-w*.5f)*unit
+     val dy=(box.y-base-y-h)*unit
+     val old=room.decor
+     if(old?.bitmap!==bmp || old.x!=dx || old.y!=dy || old.width!=box.width*unit || old.height!=box.height*unit)
+      room.decor=DecorOutline(bmp,dx,dy,box.width*unit,box.height*unit,decor.slot.leftSide)
+    }
+    if(adjacent==null || adjacent.slot.ids.isEmpty())room.adjacent=null
     for(direction in -1..1 step 2){
      val other=entries.getOrNull(i+direction)
      val neighbor=other?.let{rails[it.slot.key]?.contacts?.value?.get(it.slot.key)?:it.contact}
@@ -215,6 +300,21 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
      val gap=if(other==null)Float.POSITIVE_INFINITY else{
       val angle=(neighbor?.degrees?:0f)*.017453293f
       val otherCenter=(neighbor?.left?:other.box.x)+other.box.width*.5f
+      if(other===adjacent && other.slot.ids.isNotEmpty()){
+       val s=sin(angle);val co=cos(angle)
+       val half=other.box.width*.5f
+       val footX=otherCenter-x-w*.5f
+       val footY=other.box.y-base+height-other.inset-half*abs(s)-y-h
+       val headX=footX+height*s
+       val headY=footY-height*co
+       val mask=room.adjacent?:android.graphics.Path().also{room.adjacent=it}
+       room.pivotX=(headX+footX)*.5f*unit
+       room.pivotY=(headY+footY)*.5f*unit
+       val otherReach=((mid-otherCenter-height*s)/mid*14f+eye*8f)*other.depth
+       val otherTop=footY+y+h-height*co-half*abs(s)
+       mask.bindingOutline(footX,footY,half,height,s,co,
+        pageProjection(otherTop,other.depth,otherReach,s,co),unit)
+      }
       val offset=(otherCenter-x-w*.5f)*direction
       val sweep=direction*(tan(angle)-sin/cos)*min(height,h)
       opening=sweep*cos*unit
@@ -255,7 +355,7 @@ internal fun Modifier.shelfDepth(slots:List<Slot>,places:Map<String,Place>,books
    }else{
     val length=1f
     val dx=across*length
-    val dy=(-rise*cos-reach*sin)*length
+    val dy=projection.y*length
     if(slot.ids.size==1&&key!=removed){
      val thumb=jackets[key]
      if(thumb==null)edges.jackets.remove(key)

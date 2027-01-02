@@ -1,7 +1,7 @@
 {
-  "liteHash": "860877fe127c13f30d1779a4d18cfbebd33feeef0baacc6d9c0f358bcaa93dcc",
-  "standard": "0.4.52",
-  "notes": "Improved book pickup and return on both sides of the shelf, including quick taps on stacks. Reduced visible page tops and dark shelf borders, kept depth when switching from a custom photo to a built-in finish, and fixed overlapping Home and Library transitions.",
-  "lite": "0.4.52",
-  "standardHash": "6f82eec9610aae17fa767020a46033c3035cfe9754d167ab1faa89e83f0444c6"
+  "liteHash": "a38bece67aac7d5cbc51e682cd545bf71019334de789e01a67ffacfcf08693d8",
+  "standard": "0.4.53",
+  "notes": "Smaller Standard and Lite installs. Download starter books for offline reading, free space or restore the starter shelf in Settings. Improved book pickup and return, shelf rendering and tablet layouts.",
+  "lite": "0.4.53",
+  "standardHash": "95b04a025446b0a067e2cacedfba27674aaa67b69370459cd995cbf49d872ead"
 }

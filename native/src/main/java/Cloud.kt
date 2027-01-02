@@ -27,7 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
-private val prefs=listOf("plants","goal","goals","daily","homeDecor","homeStops","homePositions","homeBookOrder","homeOffsets","chosen","theme","wood","shelfFinishes","collections","decor","face")
+private val prefs=listOf("storedStarters","plants","goal","goals","daily","homeDecor","homeStops","homePositions","homeBookOrder","homeOffsets","chosen","theme","wood","shelfFinishes","collections","decor","face")
 private val groups=listOf("books","notes","logs")
 private fun records(db:JSONObject):Map<String,Any>{
  val map=linkedMapOf<String,Any>()

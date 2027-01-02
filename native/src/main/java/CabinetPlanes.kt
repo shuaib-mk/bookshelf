@@ -59,8 +59,8 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
    lastX=shift;lastY=sight
    // Above eye level we see more of the underside. The front edge stays
    // level while the rear joint follows the viewpoint inside the cabinet.
-   val rearTop=h*(.112f-.014f*sight)
-   val rearBase=h*(.818f-.051f*sight)
+   val rearTop=h*(.111f-.034f*sight)
+   val rearBase=h*(.818f-.067f*sight)
    for(y in 0..rows){
     val v=(y-top).toFloat().div(bottom-top).coerceIn(0f,1f)
     val frontY=h*y/rows

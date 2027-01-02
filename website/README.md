@@ -1,5 +1,7 @@
 # Readvyn downloads
 
+The full repository build also verifies and publishes the starter texts under `/classics/`. For a standalone deployment with both APKs and the texts, use the matching site ZIP from the release. Deploy its contents at the site root.
+
 Use `website` as the Vercel root, with the Other preset. Node 22+ builds `public`. No API key is needed. A build can pull the two pinned releases from public GitHub. Existing deployments serve their own copies even if GitHub goes private.
 
 To publish independently of GitHub, run `./website/package.ps1 -Standard path/to/Readvyn.apk -Lite path/to/Lite.apk -Notes "Release notes"` from the repo on Windows with Android SDK 36.0.0 and Node. This verifies both package IDs and signing certificates, updates the pinned versions, and creates the complete site in `website/public`. Deploy the contents of that folder as a static site, including both APKs. Keep the previous deployment until the replacement is ready.

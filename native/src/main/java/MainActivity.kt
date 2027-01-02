@@ -46,7 +46,9 @@ internal class NavigationPill {
  val books=linkedMapOf<Any,(Offset,Boolean)->(()->Boolean)?>()
  fun hit(point:Offset): (()->Boolean)? =
   books.values.firstNotNullOfOrNull{it(point,false)} ?: books.values.firstNotNullOfOrNull{it(point,true)}
- var next:Offset?=null
+ var next by mutableStateOf<Offset?>(null)
+ var warm:((JSONObject)->Unit)?=null
+ var stopWarm:((JSONObject)->Unit)?=null
 }
 internal val navigationPill=staticCompositionLocalOf{NavigationPill()}
 
@@ -125,8 +127,29 @@ class MainActivity:ComponentActivity(){
  super.onTrimMemory(level)
  if(::art.isInitialized&&level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)art.trimIdle()
  }
+ private var fastUntil=0L
+ private val restoreRate=object:Runnable{
+  override fun run(){
+   val delay=fastUntil-android.os.SystemClock.uptimeMillis()
+   if(delay>0)window.decorView.postDelayed(this,delay)
+   else{fastUntil=0L;window.attributes=window.attributes.apply{preferredRefreshRate=0f}}
+  }
+ }
+ private fun requestInteractionRate(){
+  val now=android.os.SystemClock.uptimeMillis()
+  if(fastUntil!=0L){fastUntil=now+1800L;return}
+  val screen=window.decorView.display?:return
+  val mode=screen.mode
+  val rate=screen.supportedModes.filter{it.physicalWidth==mode.physicalWidth && it.physicalHeight==mode.physicalHeight}.maxOfOrNull{it.refreshRate}?:return
+  if(rate<85f || getSystemService(android.os.PowerManager::class.java).isPowerSaveMode)return
+  fastUntil=now+1800L
+  window.attributes=window.attributes.apply{preferredRefreshRate=rate}
+  window.decorView.postDelayed(restoreRate,1800L)
+ }
  internal var lastTouch=0L
  override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean{
+ if(event.actionMasked==android.view.MotionEvent.ACTION_DOWN)requestInteractionRate()
+ else if(fastUntil!=0L)fastUntil=android.os.SystemClock.uptimeMillis()+1800L
  lastTouch=if(event.actionMasked==android.view.MotionEvent.ACTION_UP||event.actionMasked==android.view.MotionEvent.ACTION_CANCEL)android.os.SystemClock.uptimeMillis() else Long.MAX_VALUE
  return super.dispatchTouchEvent(event)
  }
@@ -228,7 +251,7 @@ private class CoverPosition {
   }
   onDispose{pill.books.remove(token)}
  }
- val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false){launchBook.value()} else Modifier
+ val grip=if(pullable)Modifier.semantics{onClick("Open book"){launchBook.value()}}.bookGrip(handling,b,false,{pill.warm?.invoke(it)},{pill.stopWarm?.invoke(it)}){launchBook.value()} else Modifier
  val id=b.id()
  val source=remember(moving,id){derivedStateOf{moving.value?.takeIf{it.first==id}?.second}}
  val lifted=remember(flight,slotKey){derivedStateOf{if(slotKey!=null&&flight!=null)pickupBlend(flight.progress.value) else 1f}}
@@ -344,6 +367,34 @@ private class CoverPosition {
  }
  val bridge=readingMotion.current
  val art=artLocal.current
+ val pill=remember{NavigationPill()}
+ val warmBook=remember(art){arrayOfNulls<Pair<JSONObject,Deferred<Volume?>>>(1)}
+ SideEffect{
+  pill.stopWarm={book->
+   if(warmBook[0]?.first===book){
+    warmBook[0]?.second?.cancel()
+    warmBook[0]=null
+   }
+  }
+  pill.warm={book->
+   if(!active && warmBook[0]?.first!==book){
+    warmBook[0]?.second?.cancel()
+    warmBook[0]=book to scope.async(coverWorkers){
+     try{
+      val jacket=if(art.constrained)null else async{art.face(book,"image").also{it.prepareToDraw()}}
+      val back=art.face(book,"back").also{it.prepareToDraw()}
+      ensureActive()
+      val front=jacket?.await()?:art.face(book,"image").also{it.prepareToDraw()}
+      ensureActive()
+      Volume(art,book,front=front,back=back).also{
+       it.preparePickup()
+       it.spine.prepareToDraw();it.fore.prepareToDraw();it.page.prepareToDraw()
+      }
+     }catch(e:Exception){currentCoroutineContext().ensureActive();null}
+    }
+   }
+  }
+ }
  val b=lib.book
  var prepared by remember{mutableStateOf<Pair<JSONObject,Volume>?>(null)}
  LaunchedEffect(active){
@@ -356,7 +407,15 @@ private class CoverPosition {
  if(opening && prepared==null){
  bridge.ending=false
  // Keep the source visible while decoding and uploading the three faces.
- val model=try{withContext(coverWorkers){
+ val room=pickupRoom[0]
+ val ornament=room?.decor
+ val startBounds=origin
+ val pending=warmBook[0]?.takeIf{it.first===b}?.second
+ warmBook[0]=null
+ val model=try{
+ // A completed touch-down job can be consumed in this frame. Only
+ // missing artwork and bitmap silhouettes require a worker.
+ val volume=pending?.await()?:withContext(coverWorkers){
  // Start uploading the jacket while the page block and other faces are built.
  val front=if(art.constrained)null else async{art.face(b,"image").also{it.prepareToDraw()}}
  val back=art.face(b,"back").also{it.prepareToDraw()}
@@ -367,10 +426,13 @@ private class CoverPosition {
  volume.fore.prepareToDraw()
  volume.page.prepareToDraw()
  volume.preparePickup()
+ volume
+ }
  volume.shelfJacket=pickupJacket[0]
- volume.clearance=pickupRoom[0]
+ volume.clearance=room
+ volume.decorMask=if(ornament==null)null else withContext(coverWorkers){ornament.silhouette(startBounds)}
  b to volume
- }}catch(e:Exception){
+ }catch(e:Exception){
   currentCoroutineContext().ensureActive()
   android.util.Log.e("Readvyn","Book preparation failed",e)
   opening=false
@@ -390,7 +452,8 @@ private class CoverPosition {
   bridge.volume=prepared?.second
   onDispose{bridge.volume=null}
  }
- LaunchedEffect(opening,active,prepared,handling.held){
+ val expedite=active && !opening && pill.next!=null
+ LaunchedEffect(opening,active,prepared,handling.held,expedite){
  if(!active){
  stackPickup.value=null
  pickupRoom[0]=null
@@ -417,22 +480,26 @@ private class CoverPosition {
  handling.releaseSpeed=0f
  if(spine)handling.slide(weight,1f)
  }
- if(dropped&&duration>0){
+ if(dropped&&duration>0&&!expedite){
  val stiffness=(if(flightKey!=null)128f else 200f)*(310f/duration).let{it*it}/weight.mass.coerceAtMost(1.14f)
  val velocity=handling.releaseSpeed
  motion.updateBounds(0f,1f)
  try{motion.animateTo(target,spring(if(flightKey!=null).94f else .88f,stiffness,.001f),initialVelocity=velocity)}
  finally{motion.updateBounds(null,null)}
  }else{
+ val fresh=opening && flightKey!=null && motion.value==0f && !dropped && duration>0
+ if(fresh)motion.snapTo(.13f)
  val distance=abs(target-motion.value)
  val shelf=flightKey!=null
  val easing=when{
   !shelf->FastOutSlowInEasing
+  fresh->androidx.compose.animation.core.CubicBezierEasing(.23f,.35f,.7f,.85f)
   distance<.999f->androidx.compose.animation.core.CubicBezierEasing(.36f,0f,.64f,1f)
   else->LinearEasing
  }
- val scale=if(shelf)1.98f else 1.56f
- motion.animateTo(target,tween((duration*scale*weight.time*(if(shelf && distance<.999f)sqrt(distance) else distance)).toInt(),easing=easing))
+ val scale=if(shelf)1.52f else 1.56f
+ val millis=(duration*scale*weight.time*(if(shelf && distance<.999f)sqrt(distance) else distance)).toInt()
+ motion.animateTo(target,tween(if(expedite)minOf(millis,115) else millis,easing=easing))
  }
  if(opening){
   // Once fully out, the vacant space is on top. A cancelled pull
@@ -485,7 +552,6 @@ private class CoverPosition {
   if(parallax)source.copy(parallax=kotlin.math.round(sample.tilt*48f)/48f) else source
  }}
  val glassDock=remember{GlassDock()}
- val pill=remember{NavigationPill()}
  val lifted=remember{mutableStateOf<DecorLift?>(null)}
  // Keep the providers stable during pickup and landing. Only the draw layers
  // observe lamp samples and the one slot that leaves the shelf.
@@ -597,7 +663,7 @@ private class CoverPosition {
    pill.next=null
    if(next!=null && overlay.isEmpty() && explore.isEmpty()){
     val tab=lib.tab
-    repeat(2){withFrameNanos{}}
+    withFrameNanos{}
     if(lib.tab==tab && !active && overlay.isEmpty() && explore.isEmpty() && !editing && lifted.value==null && !pill.bounds.contains(next))pill.hit(next)?.invoke()
    }
   }
@@ -701,8 +767,10 @@ internal class TabMotion(initial:Int){
   val visible=(0..4).filter{it==target || it==base || starts[it]>0f}
   fun frame(t:Float){
    for(i in visible){
-    val end=if(i==target)1f else 0f
-    opacity[i].floatValue=starts[i]+(end-starts[i])*t
+    // Keep the overlap short, including when a swipe interrupts a switch.
+    val a=starts[i]
+    opacity[i].floatValue=if(i==target)a+(1f-a)*((t-.28f)/.72f).coerceIn(0f,1f)
+      else a*(1f-t/.43f).coerceAtLeast(0f)
     offset[i].floatValue=positions[i]+(rest(target,i)-positions[i])*t
    }
   }
@@ -771,21 +839,9 @@ internal class TabMotion(initial:Int){
  if(on||(keepWarm&&ready)||(tab<2||tab==3||tab==4||keepWarm)&&visited[0]||base){
  if(tab==2)SideEffect{dock.opacity=opacity}
  Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.graphicsLayer{
- // Slide an opaque shelf over the previous one. A reversal retraces the same edge.
- val shelves=motion.base<2 && lib.tab<2 && tab<2
- val fraction=opacity.floatValue
- alpha=when{
-  base->1f
-  shelves && fraction>0f->1f
-  else->fraction
- }
- // Reuse the departing shelf while its spines and shadows slide away.
- compositingStrategy=if(base&&!on&&keepWarm&&tab<2)CompositingStrategy.Offscreen else CompositingStrategy.Auto
- translationX=when{
-  alpha==0f->size.width*2f
-  shelves && !base->(tab-motion.base)*(1f-fraction)*size.width
-  else->offset.floatValue*size.width
- }
+ // All destinations share the same travel, easing and duration.
+ alpha=opacity.floatValue
+ translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
  }.background(wall)){
  // Park sensor subscriptions after the outgoing frame has finished.
  val light=lampLocal.current
@@ -795,7 +851,13 @@ internal class TabMotion(initial:Int){
  }}
  // Stretch overscroll resamples fine foil patterns even when scroll offset is zero.
  val overscroll=androidx.compose.foundation.LocalOverscrollFactory
- CompositionLocalProvider(overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){TabBody(tab,content)}
+ // Both shelves may contain the same ids. Only animate the visible source.
+ val shared=shelfFlight.current
+ val localFlight=remember(shared,lib,tab){shared?.let{source->
+  ShelfFlight(derivedStateOf{if(lib.tab==tab)source.key.value else null},source.progress,
+   derivedStateOf{if(lib.tab==tab)source.stack.value else null})
+ }}
+ CompositionLocalProvider(shelfFlight provides localFlight,overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){TabBody(tab,content)}
  }
  }
 }

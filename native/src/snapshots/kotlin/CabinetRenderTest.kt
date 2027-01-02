@@ -36,7 +36,7 @@ class CabinetRenderTest {
     cabinet.render(Canvas(out),0f,pitch)
     for(x in 100..620 step 40){
      val seam=(0..60).first{Color.red(out.getPixel(x,it))>100}
-     check(kotlin.math.abs(seam-(44.8f-5.6f*pitch))<2f){"Preset $preset, pitch $pitch, seam $seam"}
+     check(kotlin.math.abs(seam-(44.4f-13.6f*pitch))<2f){"Preset $preset, pitch $pitch, seam $seam"}
     }
    }
   }

@@ -10,6 +10,8 @@ The camera is used when you choose scanning or photography. Book images you save
 
 ## Online features
 
+Reading or downloading a starter classic requests its numeric edition ID from Readvyn or GitHub. These hosts receive your IP address. Verified downloads are stored on this device and can be removed in Settings. Restoring the shelf restores catalog entries, not offline files.
+
 Online lookups may send a search phrase, ISBN or selected book identifier to Google Books, Open Library, Internet Archive or Wikisource. Downloads and images can also come from Project Gutenberg and cover providers. These services receive network information such as your IP address and apply their own privacy policies.
 
 If you enable cloud sync, Readvyn sends your login details to the Supabase project you specify. Synced records include books, reading text, artwork, notes, logs, layouts and selected preferences. The source PDF or EPUB file and its local access permission are separate. Use only a project you trust. The app keeps the login token in memory for the session. Disconnecting stops future sync. It does not delete previously uploaded data. Contact your project administrator to remove an account or its cloud records.

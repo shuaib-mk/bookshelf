@@ -1,4 +1,4 @@
-param([switch]$CreateKey, [switch]$Candidate)
+param([switch]$CreateKey, [switch]$Candidate, [switch]$Lite)
 $ErrorActionPreference = 'Stop'
 if (!$env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk" }
 $tools = "$env:ANDROID_HOME/build-tools/36.0.0"
@@ -6,10 +6,18 @@ $dir = "$HOME/.android/q04ti-shelf-release"
 $key = "$dir/signing.p12"
 $secret = "$dir/signing.secret"
 $aliasName = 'q04ti-shelf'
-$apk = "$PSScriptRoot/../Readvyn-release.apk"
-if ($Candidate) { $apk = "$PSScriptRoot/build/Readvyn-candidate.apk" }
+$name = 'Readvyn'
+$editionArgs = @()
+if ($Lite) {
+    $name = 'Readvyn-Lite'
+    & python "$PSScriptRoot/lite.py"
+    if ($LASTEXITCODE) { throw 'Lite asset preparation failed' }
+    $editionArgs += '-PliteEdition'
+}
+$apk = "$PSScriptRoot/../$name-release.apk"
+if ($Candidate) { $apk = "$PSScriptRoot/build/$name-candidate.apk" }
 $unsigned = "$PSScriptRoot/build/outputs/apk/release/ShelfNative-release-unsigned.apk"
-& "$PSScriptRoot/../android/gradlew.bat" -p $PSScriptRoot assembleRelease testDebugUnitTest
+& "$PSScriptRoot/../android/gradlew.bat" -p $PSScriptRoot assembleRelease testDebugUnitTest @editionArgs
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 if ($CreateKey) {
     if (Test-Path $dir) { throw 'Signing directory already exists. Never overwrite the release key.' }

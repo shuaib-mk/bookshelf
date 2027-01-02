@@ -94,8 +94,8 @@ internal fun pullDistance(distance:Float,width:Float,weight:BookWeight):Float{
  return if(x<.8f)x else .8f+.18f*(1-exp(-5f*(x-.8f)))
 }
 
-internal fun Modifier.bookGrip(handling:Handling,book:JSONObject,back:Boolean,begin:(Offset)->Boolean):Modifier=
- pointerInput(book.id(),back,handling){
+internal fun Modifier.bookGrip(handling:Handling,book:JSONObject,back:Boolean,warm:((JSONObject)->Unit)?=null,cancelWarm:((JSONObject)->Unit)?=null,begin:(Offset)->Boolean):Modifier=
+ pointerInput(book,back,handling){
  val tracker=VelocityTracker()
  var travel=Offset.Zero
  var gripping=false
@@ -117,7 +117,8 @@ internal fun Modifier.bookGrip(handling:Handling,book:JSONObject,back:Boolean,be
  awaitEachGesture{
  val down=awaitFirstDown(false,PointerEventPass.Initial)
  if(handling.held||!down.pressed)return@awaitEachGesture
- if(!holdStill(down))return@awaitEachGesture
+ warm?.invoke(book)
+ if(!holdStill(down){cancelWarm?.invoke(book)})return@awaitEachGesture
  if(!begin(down.position))return@awaitEachGesture
  gripping=true
  handling.target=if(back).98f else .055f
@@ -151,13 +152,16 @@ internal fun Modifier.bookGrip(handling:Handling,book:JSONObject,back:Boolean,be
 
 // A move before the dwell time belongs to the scroll/turn recognizer.
 // Once the hold wins, consume movement before any child can claim it.
-internal suspend fun AwaitPointerEventScope.holdStill(down:PointerInputChange):Boolean{
+internal suspend fun AwaitPointerEventScope.holdStill(down:PointerInputChange,onScroll:()->Unit={}):Boolean{
  return withTimeoutOrNull(325L){
  while(true){
  val event=awaitPointerEvent(PointerEventPass.Initial)
- val point=event.changes.singleOrNull()?:break
- if(point.id!=down.id||!point.pressed||
- (point.position-down.position).getDistance()>viewConfiguration.touchSlop)break
+ val point=event.changes.singleOrNull()
+ if(point==null || point.id!=down.id || (point.position-down.position).getDistance()>viewConfiguration.touchSlop){
+  onScroll()
+  break
+ }
+ if(!point.pressed)break
  }
  false
  }?:true

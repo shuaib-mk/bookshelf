@@ -30,6 +30,32 @@ class MemoryTest {
    assertFalse(touch(-19f,-225f))
   }
  }
+ @Test fun foregroundBookNeverCarriesAHoleFromTheShelf(){
+  var previous=1f
+  for(i in 0..1000){
+   val raw=shelfTimeline(i/1000f)
+   val mask=slotOcclusion(raw)
+   assertTrue(mask in 0f..previous)
+   if(raw>=clearShelf)assertEquals(0f,mask,0f)
+   if(raw<=gripEnd)assertEquals(1f,mask,0f)
+   previous=mask
+  }
+ }
+ @Test fun liftedSpineFitsBothSidesBeforeItClearsTheShelf(){
+  val path=PickupPath()
+  for(lean in -55..55 step 5)for(dx in listOf(-40f,0f,40f))
+   for(width in listOf(18f,90f,350f))for(a in listOf(0f,3f,50f))for(b in listOf(0f,3f,50f)){
+    val room=SlotClearance().apply{left=a;right=b}
+    val angle=Math.toRadians(lean.toDouble())
+    for(i in 0..40){
+     val raw=clearShelf*i/40
+     path.update(raw,0f,androidx.compose.ui.geometry.Offset(dx,-22f),lean.toFloat(),510f,930f,1f,room,width)
+     val center=room.outward(dx)*exposedLength(raw)-path.lift*kotlin.math.sin(angle)+path.correction*kotlin.math.cos(angle)
+     val extra=width*(path.widthScale-1f)*.5f
+     assertTrue(center-extra >= -a-.0001 && center+extra <= b+.0001)
+    }
+   }
+ }
  @Test fun tightNeighborsDoNotChangeFootClearance(){
   val path=PickupPath()
   for(lean in listOf(-35f,0f,35f))for(dx in listOf(-28f,28f)){
@@ -140,6 +166,16 @@ class MemoryTest {
    last=path.wrist
   }
   assertEquals(1f,last,.00001f)
+ }
+ @Test fun leaningBookTopsRemainVisibleAndClearTheRail(){
+  for(angle in -55..55 step 5)for(x in -24..24 step 3)for(top in 9..48){
+   val a=Math.toRadians(angle.toDouble())
+   val sin=kotlin.math.sin(a).toFloat()
+   val cos=kotlin.math.cos(a).toFloat()
+   val p=pageProjection(top.toFloat(),1f,x.toFloat(),sin,cos)
+   assertTrue(-p.y in minOf(4f,(top-9)*.75f)..9f)
+   assertTrue(top+p.x*sin+p.y*cos>=8.999f)
+  }
  }
  @Test fun pageTopsRespectTheShelfLip(){
   for(d in listOf(.32f,.91f,1f)){

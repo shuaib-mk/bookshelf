@@ -12,6 +12,65 @@ import org.robolectric.RuntimeEnvironment
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BindingRenderTest {
+ @Test fun measuredNeighbourDoesNotClipTheJacketTwice(){
+  val art=BookArt(RuntimeEnvironment.getApplication())
+  val book=org.json.JSONArray(File("src/main/assets/archive.json").readText()).objects().first()
+  val vol=Volume(art,book)
+  val origin=androidx.compose.ui.geometry.Rect(0f,0f,48f,220f)
+  val reference=Bitmap.createBitmap(300,420,Bitmap.Config.ARGB_8888)
+  val measured=Bitmap.createBitmap(300,420,Bitmap.Config.ARGB_8888)
+  val room=SlotClearance().apply{
+   adjacent=Path()
+   left=0f;right=0f;leftHeight=215f;rightHeight=215f
+  }
+  // The caller has already applied the measured contour. The model
+  // must preserve every remaining pixel, even in a tight slot.
+  for(dx in listOf(-22f,22f))for(t in listOf(0f,.035f,.09f)){
+   for(frame in listOf(reference,measured)){
+    frame.eraseColor(Color.TRANSPARENT)
+    vol.clearance=if(frame===reference)null else room
+    vol.drawPickup(Canvas(frame),300f,420f,90f-48f*t,-16f*t,1f,t,t,
+     androidx.compose.ui.geometry.Offset(dx,-13f),origin,true,.6f)
+   }
+   check(reference.sameAs(measured)){"Duplicate jacket cut at $dx, $t"}
+  }
+ }
+ @Test fun movingCoverCannotBleedThroughNeighbourPages(){
+  val frame=Bitmap.createBitmap(420,420,Bitmap.Config.ARGB_8888)
+  val c=Canvas(frame)
+  val outline=Path()
+  for(a in listOf(-32,-15,0,15,32))for(half in listOf(9f,24f,47f))
+   for(height in listOf(130f,265f))for(side in listOf(-1,1)){
+    val angle=Math.toRadians(a.toDouble())
+    val s=kotlin.math.sin(angle).toFloat()
+    val co=kotlin.math.cos(angle).toFloat()
+    val edge=androidx.compose.ui.geometry.Offset(18f*side,-12f)
+    outline.bindingOutline(210f,340f,half,height,s,co,edge,1f)
+    frame.eraseColor(Color.WHITE)
+    c.save()
+    c.clipOutPath(outline)
+    c.drawColor(Color.RED)
+    c.restore()
+    fun pixel(x:Float,y:Float)=frame.getPixel((210+co*x-s*y).toInt(),(340+s*x+co*y).toInt())
+    check(pixel(0f,-height*.5f)==Color.WHITE)
+    check(pixel(edge.x*.5f,-height-6f)==Color.WHITE)
+    check(pixel(edge.x,-height-16f)==Color.RED){"$a $side $half $height: ${pixel(edge.x,-height-16f)}"}
+    check(pixel((half+5)*side,-height*.5f)==Color.RED)
+   }
+ }
+ @Test fun transparentDecorCornersLeaveTheJacketVisible(){
+  val bitmap=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
+  Canvas(bitmap).drawCircle(30f,50f,25f,Paint().apply{color=Color.RED})
+  for(flip in listOf(false,true)){
+   val outline=DecorOutline(bitmap,0f,-100f,100f,100f,flip)
+   val path=outline.silhouette(androidx.compose.ui.geometry.Rect(0f,0f,20f,100f))
+   val region=Region()
+   region.setPath(path,Region(0,0,120,100))
+   check(!region.contains(11,3))
+   check(region.contains(if(flip)80 else 40,50))
+   check(!region.contains(if(flip)40 else 80,50))
+  }
+ }
  @Test fun customArtChangesOnTheSameBookWithoutResizingIt(){
   val art=BookArt(RuntimeEnvironment.getApplication())
   val book=org.json.JSONObject().with("id" to "custom","title" to "Custom","total" to 300)

@@ -19,8 +19,14 @@ for folder in ('assets','res'):
         out.parent.mkdir(parents=True,exist_ok=True)
         if path.suffix == '.jpg' and path.parent.name=='books':
             with Image.open(path) as img:
-                img.thumbnail((540,800),Image.Resampling.LANCZOS)
-                img.convert('RGB').save(out,quality=81,optimize=True)
+                img.thumbnail((360,540),Image.Resampling.LANCZOS)
+                img.convert('RGB').save(out,quality=78,optimize=True)
+        elif path.suffix=='.jpg' and folder=='res':
+            with Image.open(path) as img:
+                img.save(out,quality=86,optimize=True)
+        elif path.suffix=='.png' and path.parent.name=='decor':
+            with Image.open(path) as img:
+                img.save(out,optimize=True)
         elif path.name in ('note_paper.webp','note_clip.webp','shelf_collection.webp','bookends.webp','hourglass.webp'):
             with Image.open(path) as img:
                 img.save(out,quality=86,method=5)

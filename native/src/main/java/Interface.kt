@@ -56,8 +56,11 @@ val panelColor=Color(0xff1e1e1e)
  val chosen=lib.data.str("chosen")
  val hidden=lib.layout(chosen).optJSONArray("hidden")
  val preview=remember(shelfBooks,chosen,hidden){homeBooks(shelfBooks,chosen,hidden?.strings()?.toSet().orEmpty())}
- val current=lib.books.firstOrNull{it.str("status")==states[1]}?:lib.book
- Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+ // Inspecting a shelf book changes selected. Keep the card and shelf origin
+ // stable until the library or reading progress actually changes.
+ val current=remember(lib.books){lib.books.firstOrNull{it.str("status")==states[1]}?:lib.book}
+ val homeScroll=rememberScrollState()
+ Column(Modifier.verticalScroll(homeScroll).padding(bottom=tabClearance.current).padding(horizontal=19.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
  Text(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")),Modifier.weight(1f),color=muted,fontSize=14.sp)
  IconButton({route("Settings")},Modifier.guide("settings")){Icon(Icons.Outlined.Tune,"Settings")}
@@ -68,8 +71,8 @@ val panelColor=Color(0xff1e1e1e)
  current?.let{b->
  PanelCard{
  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
- var coverBounds by remember(b.id()){mutableStateOf(Rect.Zero)}
- Pic(b,false,Modifier.widthIn(max=400.dp).fillMaxWidth(.325f).aspectRatio(2f/3).onGloballyPositioned{coverBounds=it.boundsInRoot()}){open(b,it,false)}
+ val coverNode=remember(b.id()){arrayOfNulls<LayoutCoordinates>(1)}
+ Pic(b,false,Modifier.widthIn(max=400.dp).fillMaxWidth(.325f).aspectRatio(2f/3).onPlaced{coverNode[0]=it}){open(b,it,false)}
  Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(9.dp)){
  Text(b.str("status"),fontSize=12.sp,color=muted)
  Title(b.str("title"),21)
@@ -79,7 +82,7 @@ val panelColor=Color(0xff1e1e1e)
  Meter(pct)
  Text(if(total>0)"$page / $total pages · ${(pct*100).roundToInt()}%" else "$page pages",fontSize=13.sp,color=muted)
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
- Button({read(b,coverBounds)},Modifier.guide("resume")){Text("Read")}
+ Button({read(b,coverNode[0]?.takeIf{it.isAttached}?.let{it.findRootCoordinates().localBoundingBoxOf(it,clipBounds=false)}?:Rect.Zero)},Modifier.guide("resume")){Text("Read")}
  TextButton({lib.selected=b.id();route("Log pages")}){Text("Log")}
  }
  }
@@ -122,7 +125,7 @@ val panelColor=Color(0xff1e1e1e)
  if(decorating)HomeDecor(lib,chosen,preview){decorating=false}
  }
  if(preview.isEmpty()&&chosen.isBlank())Hint("Mark a book Currently reading or Want to read to see it here.")
- else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,scene=shelfScene,open=open)
+ else Bookcase(lib,preview,chosen,false,sorted=chosen.isBlank(),expand=true,scene=shelfScene,parentScroll=homeScroll,open=open)
  }
  if(lib.data.optBoolean("showJournal",true))lib.notes.getOrNull((today.toEpochDay()%max(1,lib.notes.size)).toInt())?.let{Title("From your journal",20);Text(it.str("text"))}
  }

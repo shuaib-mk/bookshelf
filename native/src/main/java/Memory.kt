@@ -47,7 +47,7 @@ internal fun passages(ctx:android.content.Context,db:JSONObject):List<Passage>{
  val marks=b.optJSONArray("marks")?.objects().orEmpty()
  if(marks.isNotEmpty()){
  val source=b.str("paperText").ifBlank{if(b.optInt("archiveId")>0)runCatching{
- ctx.assets.open("books/"+b.optInt("archiveId")+".txt").bufferedReader().use{it.readText()}
+ StarterFiles.read(ctx,b.optInt("archiveId"))
  }.getOrDefault("") else ""}
  for(m in marks){
  val at=m.optInt("at",-1)

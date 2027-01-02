@@ -339,10 +339,12 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val readFraction=max(b.optDouble("progressText",0.0),b.optInt("page").toDouble()/max(1,b.optInt("total"))).coerceIn(0.0,1.0)
  val page:Bitmap
  val fore:Bitmap
+ private val forePaint=Paint(Paint.FILTER_BITMAP_FLAG)
  val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
  val edge=Paint().apply{color=runCatching{Color.parseColor(b.str("color"))}.getOrDefault(Color.DKGRAY)}
  private val shading=Paint()
  internal var clearance:SlotClearance?=null
+ internal var decorMask:android.graphics.Path?=null
  internal val neighborMask=android.graphics.Path()
  internal var shelfJacket:Bitmap?=null
  internal var shelfCoating=0f
@@ -361,7 +363,7 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  private val curve=FloatArray(13){(if(binding=="Paperback")3f else min(16f,depth*.12f))*sin(it/12.0*PI).toFloat()}
  private val foreCurve=FloatArray(9){if(binding=="Paperback")0f else -min(7f,depth*.052f)*sin(it/8.0*PI).toFloat()}
  private val cutOutline=Path()
- private val paperCore=Path()
+ private val unitQuad=floatArrayOf(0f,0f,1f,0f,1f,1f,0f,1f)
  private val coreInk=Paint().apply{color=0xffc6b99f.toInt()}
  private val corners=FloatArray(16)
  private val bevel=Paint().apply{
@@ -415,6 +417,7 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  }
  page=edges.first
  fore=edges.second
+ forePaint.shader=BitmapShader(fore,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
  paint.color=Color.WHITE
  }
  // Each face keeps its own shader. Only the highlight position changes during rotation.
@@ -469,14 +472,14 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
  val iw=im?.width?.toFloat()?:1f;val ih=im?.height?.toFloat()?:1f
  src[0]=iw*left;src[6]=src[0];src[2]=iw*right;src[4]=src[2];src[5]=ih;src[7]=ih
  if(!matrix.setPolyToPoly(src,0,dest,0,4))return
- val strip=im===spine && full==null && !rtl
+ val strip=im===fore || (im===spine && full==null && !rtl)
  c.save();c.concat(matrix);if(!strip&&(left!=0f||right!=1f))c.clipRect(src[0],0f,src[2],ih)
  val print=rtl && (im===front||im===back||im===spine)
  if(print){c.save();c.scale(-1f,1f,iw/2,0f)}
  if(im==null){
  c.drawRect(0f,0f,1f,1f,edge)
  if(abs(u)<.01f&&abs(w)>0f)c.drawRect(0f,0f,1f,1f,bevel)
- }else if(strip)c.drawRect(src[0],0f,src[2],ih,stripPaint) else {
+ }else if(strip)c.drawRect(src[0],0f,src[2],ih,if(im===fore)forePaint else stripPaint) else {
   val narrow=when{
    im===front->narrowFront
    im===back->narrowBack
@@ -561,20 +564,24 @@ class Volume(private val art:BookArt,b:JSONObject,preview:Boolean=false,
   corners[i*2]=dest[0]
   corners[i*2+1]=dest[1]
  }
- paperCore.rewind()
+
+ val canvas=c
  fun coreFace(a:Int,b:Int,c:Int,d:Int){
   val x=corners[a];val y=corners[a+1]
   if((corners[b]-x)*(corners[d+1]-y)<=(corners[b+1]-y)*(corners[d]-x))return
-  paperCore.moveTo(x,y)
-  paperCore.lineTo(corners[b],corners[b+1])
-  paperCore.lineTo(corners[c],corners[c+1])
-  paperCore.lineTo(corners[d],corners[d+1])
-  paperCore.close()
+  // A changing full-size path creates a fresh raster mask on every turn.
+  dest[0]=x;dest[1]=y
+  dest[2]=corners[b];dest[3]=corners[b+1]
+  dest[4]=corners[c];dest[5]=corners[c+1]
+  dest[6]=corners[d];dest[7]=corners[d+1]
+  if(matrix.setPolyToPoly(unitQuad,0,dest,0,4)){
+   canvas.save();canvas.concat(matrix);canvas.drawRect(0f,0f,1f,1f,coreInk);canvas.restore()
+  }
  }
  coreFace(8,10,14,12);coreFace(2,0,4,6)
  coreFace(0,8,12,4);coreFace(10,2,6,14)
  coreFace(0,2,10,8);coreFace(12,14,6,4)
- c.drawPath(paperCore,coreInk)
+
  if(gap>0){
  if(ca<0f&&gap>0f)panel(null,240f,-360f,d-board+gap,-480f,0f,0f,0f,720f,0f,.17f)
  panel(null,-240f,-360f,board-d-gap,480f,0f,0f,0f,720f,0f,.19f)

@@ -48,6 +48,7 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  v.front.prepareToDraw();v.spine.prepareToDraw();v.back.prepareToDraw()
  v.preparePickup()
  v.clearance=prepared.second.clearance
+ v.decorMask=prepared.second.decorMask
  v.shelfJacket=if(sample.str("image")==prepared.first.str("image"))prepared.second.shelfJacket else null
  }
  }
@@ -180,7 +181,7 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
   return@Canvas
  }
  val pickup=if(side&&!directRead&&!bridge.ending)sin(PI*t.coerceIn(0f,.4f)/.4f).toFloat().let{it*it} else 0f
- path.update(raw,t,startEdge,startLean,origin.height,h,weight.resistance,vol.clearance)
+ path.update(raw,t,startEdge,startLean,origin.height,h,weight.resistance,vol.clearance,origin.width)
  val travel=if(shelfPreview)t else t*(1f-.38f*pickup)
  val x=origin.center.x+(w*(if(landscape).25f+.25f*push else .5f)-origin.center.x)*travel
  val y=origin.center.y+(size.height*(if(landscape).5f else .404f+.096f*push)-origin.center.y)*travel-(if(shelfPreview)path.lift else h*.028f*pickup)
@@ -196,7 +197,27 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  c.drawCircle(0f,0f,1f,shadow)
  c.restore()
  }
- c.save();revealBinding();c.translate(x-w/2,y-h/2)
+ c.save();revealBinding()
+ // Keep the ornament fixed in shelf coordinates until the board clears it.
+ val occlusion=slotOcclusion(raw)
+ if(shelfPreview && occlusion>0f)vol.decorMask?.let{mask->
+  val dx=sign(startEdge.x)*w*(1f-occlusion)
+  c.translate(dx,0f)
+  c.clipOutPath(mask)
+  c.translate(-dx,0f)
+ }
+ if(shelfPreview && occlusion>0f && startEdge.x!=0f)vol.clearance?.adjacent?.let{mask->
+  // Retract inside the actual silhouette. Sliding the mask sideways cuts
+  // a notch out of a leaning jacket above the shorter neighbour.
+  val room=vol.clearance!!
+  val k=occlusion.coerceAtLeast(.001f)
+  c.translate(origin.center.x,origin.bottom)
+  c.scale(k,k,room.pivotX,room.pivotY)
+  c.clipOutPath(mask)
+  c.scale(1f/k,1f/k,room.pivotX,room.pivotY)
+  c.translate(-origin.center.x,-origin.bottom)
+ }
+ c.translate(x-w/2+path.correction,y-h/2)
  val initial=if(side)vol.spine else vol.front
  val base=min(w/680f,h/930f)
  if(startLean!=0f)c.rotate(startLean*(1-t),w/2,(h+origin.height)/2)
@@ -206,7 +227,7 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  val sx=(if(stacked)origin.height else origin.width)/(base*(if(side)vol.depth else initial.width.toFloat()))
  val sy=(if(stacked)origin.width else origin.height)/(base*720f)
  val magnification=if(shelfPreview)path.scale else 1f+.06f*pickup
- c.translate(w/2,h/2);c.scale((sx+(1-sx)*travel)*magnification,(sy+(1-sy)*travel)*magnification);c.translate(-w/2,-h/2)
+ c.translate(w/2,h/2);c.scale((sx+(1-sx)*travel)*(if(shelfPreview)path.widthScale else magnification),(sy+(1-sy)*travel)*magnification);c.translate(-w/2,-h/2)
  val start=if(side)90f else 0f
  val target=if(bridge.ending)180f else if(directRead)20f else turn+drag
  val nearest=start+360*round((target-start)/360)
@@ -266,13 +287,18 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
 }
 }
 
+// Shelf objects can occlude the rear board only while it is in the slot.
+// Release before translation toward the viewer, in either direction.
+internal fun slotOcclusion(raw:Float)=1f-openingStep(raw,clearShelf*.74f,clearShelf)
 internal fun pullDistance(raw:Float,t:Float)=exposedLength(raw)*(1f-openingStep(t,0f,.78f))
 
 internal class PickupPath {
  var lift=0f
  var wrist=0f
  var scale=1f
- fun update(raw:Float,t:Float,edge:androidx.compose.ui.geometry.Offset,lean:Float,height:Float,h:Float,resistance:Float,room:SlotClearance?=null){
+ var widthScale=1f
+ var correction=0f
+ fun update(raw:Float,t:Float,edge:androidx.compose.ui.geometry.Offset,lean:Float,height:Float,h:Float,resistance:Float,room:SlotClearance?=null,width:Float=0f){
   val angle=lean*(1f-t)*.017453293f
   val slide=pullDistance(raw,t)
   val rise=(room.outward(edge.x)*sin(angle)-edge.y*cos(angle))*slide
@@ -282,6 +308,19 @@ internal class PickupPath {
   lift=rise+height*.031f*slide+h*.043f*arc
   wrist=t*(.42f+t*(1.35f-.77f*t))
   scale=1f+.046f*slide+.012f*arc
+  widthScale=scale
+  correction=0f
+  if(room!=null && width>0f && t<.16f){
+   // A vertical lift also moves across a tilted spine. Constrain the
+   // complete projected width until the board clears both neighbours.
+   val lock=1f-openingStep(t,0f,.16f)
+   val normal=room.outward(edge.x)*slide-lift*sin(angle)
+   val extra=min(width*(scale-1f)*.5f,(room.left+room.right)*.5f)
+   val low=extra-room.left
+   val center=normal.coerceIn(low,max(low,room.right-extra))
+   correction=(center-normal)*lock/cos(angle).coerceAtLeast(.1f)
+   widthScale=scale+(1f+2f*extra/width-scale)*lock
+  }
  }
 }
 
@@ -308,7 +347,9 @@ internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Fl
  val space=if(edge.x<0f)room?.left else room?.right
  val neighborHeight=if(edge.x<0f)room?.leftHeight else room?.rightHeight
  val freed=abs(room.outward(edge.x))*exposed
- val covered=space!=null && space+freed<abs(edge.x) && travel<.16f
+ // The approximate clearance is for slots without a measured outline.
+ // Applying both cuts the exposed corner above shorter neighbours.
+ val covered=room?.adjacent==null && decorMask==null && space!=null && space+freed<abs(edge.x) && travel<.16f
  val sweep=room?.sweep(edge.x)?:0f
  val release=openingStep(travel,0f,.16f)
  // Project the complete page block even in a tight slot. Neighbours occlude

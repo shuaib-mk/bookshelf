@@ -18,3 +18,16 @@ HPLapp/q04ti/shelf/compose/PageStatsKt;->**(**)**
 HPLapp/q04ti/shelf/compose/FirstShelf;->**(**)**
 HPLapp/q04ti/shelf/compose/InsightsKt;->**(**)**
 HPLapp/q04ti/shelf/compose/InterfaceKt;->**(**)**
+HPLapp/q04ti/shelf/compose/InterfaceKt$**;->**(**)**
+HPLapp/q04ti/shelf/compose/ShelfDepthKt;->**(**)**
+HPLapp/q04ti/shelf/compose/ShelfDepthKt$**;->**(**)**
+HPLapp/q04ti/shelf/compose/DepthItem;->**(**)**
+HPLapp/q04ti/shelf/compose/ShelfDepthOrder;->**(**)**
+HPLapp/q04ti/shelf/compose/CabinetPlanes;->**(**)**
+HPLapp/q04ti/shelf/compose/HandlingKt;->**(**)**
+HPLapp/q04ti/shelf/compose/HandlingKt$**;->**(**)**
+HPLapp/q04ti/shelf/compose/Handling;->**(**)**
+HPLapp/q04ti/shelf/compose/Pressure;->**(**)**
+HPLapp/q04ti/shelf/compose/PickupPath;->**(**)**
+HPLapp/q04ti/shelf/compose/ShelfReaction;->**(**)**
+HPLapp/q04ti/shelf/compose/BindingBody;->**(**)**
