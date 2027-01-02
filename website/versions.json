@@ -1,7 +1,7 @@
 {
-  "liteHash": "3d697d57593507df2c4d8cb7dea963c184bfaf966e3e7bcad03601106756920c",
-  "standard": "0.4.55",
-  "notes": "Neighboring books now move with shelf contact during pickup and return. Custom photos sit behind the wooden frame. Mature vines grow ivory flowers. More frequent butterfly and ladybug visits across the shelf, plus smaller lossless decoration textures.",
-  "lite": "0.4.55",
-  "standardHash": "020370ce5c59db957c989b7a596a3fa41c57678caef8e9a684d53acca9a713c4"
+  "liteHash": "60186f06a2ef03189ec09ac01dacdddfda6022aa367f79f65ceb97bd9438e87f",
+  "standard": "0.4.56",
+  "notes": "Smoother tab transitions and better shelf caching on both editions. Softer highlights and finer cloth and leather textures, with an extra butterfly visit. Starter storage now distinguishes books from text files and downloads only missing texts for books still on your shelf.",
+  "lite": "0.4.56",
+  "standardHash": "c652309722326551bccccca261e9866c7d3ca1094a62d3deae6c3b46d04d5dd9"
 }

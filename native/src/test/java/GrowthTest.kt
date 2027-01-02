@@ -46,9 +46,9 @@ class GrowthTest{
  @Test fun visitsRotate(){
   val rng=kotlin.random.Random(42)
   val waits=List(100){nextVisit(5000L,rng)-5000L}
-  assertTrue(waits.all{it in 38000L..118000L})
-  val visitors=List(20){guestAt(it)}
-  assertEquals(2,visitors.count{it==Guest.BUTTERFLY})
+  assertTrue(waits.all{it in 36000L..112000L})
+  val visitors=List(21){guestAt(it)}
+  assertEquals(3,visitors.count{it==Guest.BUTTERFLY})
   assertEquals(2,visitors.count{it==Guest.LADYBUG})
   assertEquals(16,visitors.count{it==Guest.RANDOM})
   assertTrue(waits.distinct().size>90)

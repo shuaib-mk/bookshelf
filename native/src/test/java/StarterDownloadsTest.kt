@@ -22,6 +22,12 @@ class StarterDownloadsTest {
   assertTrue(back.getJSONArray("books").objects().contains(active))
   assertEquals(originals.size+1,changeStarters(back,originals,true).getJSONArray("books").length())
  }
+ @Test fun onlyDownloadTextsStillOnShelf(){
+  assertTrue(starterTextIds(emptyList()).isEmpty())
+  val one=JSONObject().put("archiveId",24)
+  assertEquals(listOf(24),starterTextIds(listOf(one,one,JSONObject())))
+  assertEquals(50,starterTextIds(originals).size)
+ }
  @Test fun verifyEverySourceAndPreview(){
   val manifest=JSONObject(File("starter-assets/starter.json").readText())
   assertEquals(50,manifest.length())

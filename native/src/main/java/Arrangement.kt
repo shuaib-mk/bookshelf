@@ -566,6 +566,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val example=if(localTour.current!=null&&!expand&&!historical)items.firstOrNull{it.ids.size==1}?.key else null
  val intro=openingClock.current
  // Limit recomposition to the visible rows and their neighbors.
+ val rendering=tabRendering.current?:remember(lib,expand){derivedStateOf{lib.tab==(if(expand)0 else 1)}}
  val groups=if(!layered)0..0 else if(row<32)0..row else visible
  for(group in groups)key(group){
  ShelfRowWindow(group,window,layered,!art.constrained&&row<12&&items.size<=90&&max<600f){
@@ -574,16 +575,16 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  else Modifier.matchParentSize()
  val growing=group==building&&layered
  val members=rows[group].orEmpty()
- val cacheRow=remember(group,viewport,flight,members,layered,expand,art,max,growing,intro,parentScroll,scroller,lib){
+ val cacheRow=remember(group,viewport,flight,members,layered,expand,art,max,growing,intro,parentScroll,scroller,lib,rendering){
   derivedStateOf{
-   layered && !art.constrained && max<600f && group in viewport.value &&
-    !growing && intro==null && lib.tab==(if(expand)0 else 1) &&
+   layered && max<600f && group in viewport.value &&
+    !growing && intro==null && rendering.value &&
     !(parentScroll?:scroller).isScrollInProgress &&
     flight?.key?.value.let{key->key==null || members.none{it.key==key}}
   }
  }
- // Combine stationary wood, contents and lip into one pass. The active
- // row keeps the two independent layers used for sliding and leaning.
+ // Reuse the contents layer budget for the complete stationary row,
+ // including on Lite. Never cache both the parent and its children.
  Box(rowModifier.graphicsLayer{
   compositingStrategy=if(cacheRow.value)CompositingStrategy.Offscreen else CompositingStrategy.Auto
  }){
@@ -594,7 +595,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   // Keep visible cabinet meshes resident between taps. During a scroll
   // the perspective changes continuously, so draw straight to the screen.
   compositingStrategy=if(!cacheRow.value && !art.constrained && max<600f && group in viewport.value &&
-    !growing && intro==null && lib.tab==(if(expand)0 else 1) &&
+    !growing && intro==null && rendering.value &&
     !(parentScroll?:scroller).isScrollInProgress)
    CompositingStrategy.Offscreen else CompositingStrategy.Auto
  }.then(
@@ -612,7 +613,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   clip=true
   // Moving bindings invalidate the entire texture every frame. Render
   // that row directly while retaining the wood and stationary rows.
-  compositingStrategy=if(!cacheRow.value && group in window.value && lib.tab==(if(expand)0 else 1) &&
+  compositingStrategy=if(!cacheRow.value && group in viewport.value && rendering.value &&
     flight?.key?.value.let{key->key==null || members.none{it.key==key}})
    CompositingStrategy.Offscreen else CompositingStrategy.Auto
  } else Modifier.matchParentSize()){

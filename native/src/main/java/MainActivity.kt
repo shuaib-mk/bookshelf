@@ -104,6 +104,7 @@ val shelfSlot=compositionLocalOf<String?>{null}
 internal class ShelfFlight(val key:androidx.compose.runtime.State<String?>,val progress:androidx.compose.runtime.State<Float>,val stack:androidx.compose.runtime.State<StackPickup?>)
 internal val shelfFlight=staticCompositionLocalOf<ShelfFlight?>{null}
 internal val poseLocal=staticCompositionLocalOf{PickPose()}
+internal val tabRendering=staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?>{null}
 val tabClearance=compositionLocalOf{0.dp}
 
 class ReadingMotion{
@@ -749,11 +750,14 @@ internal fun tabAtFinger(x:Float,width:Int,count:Int,rtl:Boolean):Float{
 // One eased clock for the complete stack. Sample interrupted layers at their
 // current positions so a redirect never restarts the slide from the far edge.
 internal class TabMotion(initial:Int){
+ var foreground by mutableIntStateOf(initial)
+  private set
  var base by mutableIntStateOf(initial)
   private set
  var running=false
   private set
  val opacity=Array(5){mutableFloatStateOf(if(it==initial)1f else 0f)}
+ val layerAlpha=Array(5){mutableFloatStateOf(if(it==initial)1f else 0f)}
  val offset=Array(5){mutableFloatStateOf(rest(initial,it))}
  private fun rest(target:Int,index:Int)=when{
   target<index->1f/22
@@ -764,17 +768,28 @@ internal class TabMotion(initial:Int){
   running=true
   val starts=FloatArray(5){opacity[it].floatValue}
   val positions=FloatArray(5){offset[it].floatValue}
-  val visible=(0..4).filter{it==target || it==base || starts[it]>0f}
+  // Match TabLayer's back-to-front order. The opacity weights also drive
+  // the hourglass, which lives outside the tab stack.
+  val visible=(0..4).filter{it==target || starts[it]>0f}
+   .sortedBy{when(it){target->6;base->-1;else->it}}
   fun frame(t:Float){
-   for(i in visible){
-    // Keep the overlap short, including when a swipe interrupts a switch.
-    val a=starts[i]
-    opacity[i].floatValue=if(i==target)a+(1f-a)*((t-.28f)/.72f).coerceIn(0f,1f)
-      else a*(1f-t/.43f).coerceAtLeast(0f)
+   var total=0f
+   for(index in visible.indices){
+    val i=visible[index]
+    val weight=starts[i]*(1f-t)+if(i==target)t else 0f
+    total+=weight
+    opacity[i].floatValue=weight
+    // Source-over already attenuates what is underneath. Fading both
+    // surfaces independently would expose the window between them.
+    layerAlpha[i].floatValue=if(total>0f)weight/total else 0f
     offset[i].floatValue=positions[i]+(rest(target,i)-positions[i])*t
    }
   }
-  if(ms>0)animate(0f,1f,animationSpec=tween(ms)){t,_->frame(t)}
+  foreground=target
+  if(ms>0){
+   frame(0f)
+   animate(0f,1f,animationSpec=tween(ms)){t,_->frame(t)}
+  }
   frame(1f)
   for(i in 0..4)offset[i].floatValue=rest(target,i)
   base=target
@@ -836,11 +851,13 @@ internal class TabMotion(initial:Int){
  val offset=motion.offset[tab]
  // Reuse the two lazy lists when memory permits. Hidden clocks stop
  // ticking and the GL view parks after the exit animation.
- if(on||(keepWarm&&ready)||(tab<2||tab==3||tab==4||keepWarm)&&visited[0]||base){
+ val departing by remember(motion,tab){derivedStateOf{opacity.floatValue>0f}}
+ if(on||(keepWarm&&ready)||(tab<2||tab==3||tab==4||keepWarm)&&visited[0]||base||departing){
  if(tab==2)SideEffect{dock.opacity=opacity}
- Box(Modifier.fillMaxSize().zIndex(when{base->-1f;on->1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.graphicsLayer{
+ val front by remember(motion,tab){derivedStateOf{motion.foreground==tab}}
+ Box(Modifier.fillMaxSize().zIndex(when{front->1f;base->-1f;else->0f}).semantics{if(!on)hideFromAccessibility()}.graphicsLayer{
  // All destinations share the same travel, easing and duration.
- alpha=opacity.floatValue
+ alpha=motion.layerAlpha[tab].floatValue
  translationX=if(alpha==0f)size.width*2f else offset.floatValue*size.width
  }.background(wall)){
  // Park sensor subscriptions after the outgoing frame has finished.
@@ -857,7 +874,8 @@ internal class TabMotion(initial:Int){
   ShelfFlight(derivedStateOf{if(lib.tab==tab)source.key.value else null},source.progress,
    derivedStateOf{if(lib.tab==tab)source.stack.value else null})
  }}
- CompositionLocalProvider(shelfFlight provides localFlight,overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){TabBody(tab,content)}
+ val rendering=remember(lib,tab,motion){derivedStateOf{lib.tab==tab || opacity.floatValue>0f}}
+ CompositionLocalProvider(tabRendering provides rendering,shelfFlight provides localFlight,overscroll provides null,lampLocal provides activeLight,roomLocal provides (if(tab==1)roomLocal.current else null)){TabBody(tab,content)}
  }
  }
 }

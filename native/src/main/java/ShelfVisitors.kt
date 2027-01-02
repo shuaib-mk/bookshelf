@@ -19,13 +19,13 @@ import kotlin.math.*
 
 // One visit at a time, even across navigation and process restarts.
 internal fun nextVisit(now:Long, random:kotlin.random.Random=kotlin.random.Random.Default):Long =
- now+random.nextLong(38_000L,118_001L)
+ now+random.nextLong(36_000L,112_001L)
 
 internal enum class Guest { RANDOM, BUTTERFLY, LADYBUG }
 internal data class Visit(val host:String,val guest:Guest)
-internal fun guestAt(index:Int)=when(index%20){
- 4,14->Guest.BUTTERFLY
- 9,19->Guest.LADYBUG
+internal fun guestAt(index:Int)=when(index%21){
+ 2,9,16->Guest.BUTTERFLY
+ 5,13->Guest.LADYBUG
  else->Guest.RANDOM
 }
 
@@ -90,7 +90,7 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
    val selected=pickHost(fresh.ifEmpty{pool}.map{it.key},recent)
    val edit=prefs.edit().putLong("due",nextVisit(now))
    if(selected!=null){
-    edit.putInt("lastRow",rowOf(selected)).putInt("visitIndex",(index+1)%20)
+    edit.putInt("lastRow",rowOf(selected)).putInt("visitIndex",(index+1)%21)
     (listOf(selected)+recent.filterNot{it==selected}).take(4).forEachIndexed{i,id->edit.putString("host$i",id)}
    }
    edit.apply()

@@ -82,6 +82,49 @@ internal object BindingFinish {
    canvas.drawRect(0f,0f,width,720f,p)
    p.shader=null
   }
+  if(body.stock>0 && body.material!="Paper"){
+   val grain=java.util.Random(body.seed.toLong() xor 0x753aL)
+   val leather=body.material=="Leather"
+   val strength=body.stock*.01f*(if(custom).38f else 1f)
+   val radius=minOf(105f,width*.46f)
+   val fleck=Paint(Paint.ANTI_ALIAS_FLAG)
+   fleck.shader=RadialGradient(0f,0f,radius,0xffffe4bb.toInt(),0x00ffe4bb,Shader.TileMode.CLAMP)
+   fleck.alpha=(strength*14).toInt()
+   repeat(12){
+    canvas.save()
+    canvas.translate(if(grain.nextBoolean())0f else width,grain.nextFloat()*720f)
+    canvas.scale(.22f+grain.nextFloat()*.62f,1.4f)
+    canvas.drawCircle(0f,0f,radius,fleck)
+    canvas.restore()
+   }
+   fleck.shader=null
+   fleck.strokeWidth=if(leather)1.3f else .86f
+   // Batch fibres into tonal groups during bitmap creation.
+   val runs=Array(8){FloatArray(512)}
+   val counts=IntArray(runs.size)
+   fun flush(bucket:Int){
+    if(counts[bucket]==0)return
+    fleck.color=if(bucket<4)0xfff8e5c5.toInt() else 0xff1c1108.toInt()
+    fleck.alpha=(strength*(17+10*(bucket%4))).toInt()
+    canvas.drawLines(runs[bucket],0,counts[bucket],fleck)
+    counts[bucket]=0
+   }
+   repeat(width.toInt()*2){
+    val x=grain.nextFloat()*width
+    val y=grain.nextFloat()*720f
+    val length=if(leather)1.7f else 2f+grain.nextFloat()*7f
+    val bucket=grain.nextInt(runs.size)
+    val run=runs[bucket]
+    val at=counts[bucket]
+    run[at]=x
+    run[at+1]=y
+    run[at+2]=x+(if(leather)grain.nextFloat()*2-1 else 0f)
+    run[at+3]=y+length
+    counts[bucket]=at+4
+    if(counts[bucket]==run.size)flush(bucket)
+   }
+   for(bucket in runs.indices)flush(bucket)
+  }
   if(body.wear>0f || body.material=="Leather" && body.stock>0){
    val count=(body.wear*13).toInt()+if(body.material=="Leather")body.stock/20 else 0
    val path=Path()

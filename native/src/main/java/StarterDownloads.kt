@@ -122,6 +122,8 @@ internal fun copyEdition(input:InputStream,out:OutputStream,length:Int,hash:Stri
   dismissButton={DialogAction(close){Text("Cancel")}})
 }
 
+internal fun starterTextIds(books:List<JSONObject>)=books.map{it.optInt("archiveId")}.filter{it>0}.distinct()
+
 @Composable internal fun StarterStorage(lib:Library,book:JSONObject?=null){
  val ctx=LocalContext.current.applicationContext
  val id=book?.optInt("archiveId")?:0
@@ -139,7 +141,8 @@ internal fun copyEdition(input:InputStream,out:OutputStream,length:Int,hash:Stri
  }
  val files=sizes?:return
  val bytes=files.values.sum()
- val available=files.count{it.value>0}
+ val targets=if(book==null)starterTextIds(current) else ids
+ val pending=targets.filter{(files[it]?:0L)==0L}
  var job by remember{mutableStateOf<Job?>(null)}
  var message by remember{mutableStateOf("")}
  var confirm by remember{mutableStateOf("")}
@@ -153,18 +156,18 @@ internal fun copyEdition(input:InputStream,out:OutputStream,length:Int,hash:Stri
   job=next
   next.start()
  }
- if(book==null)Hint("$available of ${ids.size} offline · ${"%.1f".format(bytes/1e6)} MB on this device")
+ if(book==null)Hint("${current.size} starter books · ${targets.size-pending.size} of ${targets.size} text files offline · ${"%.1f".format(bytes/1e6)} MB on this device")
  if(message.isNotBlank())Hint(message)
  if(job!=null){
   TextButton({job?.cancel()}){Text("Stop")}
   return
  }
- if(book==null && current.isNotEmpty() && available<ids.size)Hint("Keep this section open during download. You can stop and resume later.")
- if(available<ids.size && (book!=null||current.isNotEmpty()))TextButton({runTask{
+ if(book==null && current.isNotEmpty() && pending.isNotEmpty())Hint("Keep this section open during download. You can stop and resume later.")
+ if(pending.isNotEmpty() && (book!=null||current.isNotEmpty()))TextButton({runTask{
   var failed=0
-  for((index,n) in ids.withIndex()){
+  for((index,n) in pending.withIndex()){
    currentCoroutineContext().ensureActive()
-   message="Downloading ${index+1} of ${ids.size}…"
+   message="Downloading ${index+1} of ${pending.size}…"
    try{StarterFiles.download(ctx,n)}catch(e:IOException){failed++;if(failed>=3)break}
   }
   message=if(failed==0)"Ready offline." else "Some downloads failed. Retry to resume."

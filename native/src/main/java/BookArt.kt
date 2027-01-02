@@ -42,7 +42,7 @@ class BookArt(val context: Context) {
  val decor by lazy{Decor(this)}
  val font=context.resources.getFont(R.font.serif)
  val classics by lazy{BitmapFactory.decodeResource(context.resources,R.drawable.classics)}
- internal val constrained=BuildConfig.APPLICATION_ID.endsWith(".lite")||context.getSystemService(android.app.ActivityManager::class.java).let{it.isLowRamDevice||it.memoryClass<=192}
+ internal val constrained=BuildConfig.QA_LOW_RAM||BuildConfig.APPLICATION_ID.endsWith(".lite")||context.getSystemService(android.app.ActivityManager::class.java).let{it.isLowRamDevice||it.memoryClass<=192}
  private val cache=object:android.util.LruCache<String,Bitmap>(if(constrained)12000 else 24000){
    override fun sizeOf(k:String,v:Bitmap)=v.byteCount/1024
  }
@@ -156,7 +156,7 @@ class BookArt(val context: Context) {
     label(author,574f,93f,min(32f,w*.41f),initials)
     emblem(656f,min(42f,w*.52f))
  }
- internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v4",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
+ internal fun faceKey(b:JSONObject,side:String)=listOf("binding-v5",b.optInt("jacketStyle",-1),if(side=="spine")0 else b.bindingFlow(),b.optInt("polish"),b.optInt("corners"),b.str("bands"),b.str("image").hashCode(),b.optInt("estimatedPages"),b.optInt("height"),b.material()+b.textureLevel(),b.id(),b.optInt("archiveId"),b.str("title"),b.str("color"),b.str("author"),b.str("description"),b.str("isbn"),b.str("publisher"),b.str("year"),b.str("binding"),(wearOf(b)*25).toInt(),side,b.str(side).hashCode(),b.optInt("total")).joinToString("|")
  internal fun rememberFace(b:JSONObject,side:String,bitmap:Bitmap){
   if(side=="spine"&&b.str("spine").isBlank()&&b.material()!="Paper")
    Foil.impress(bitmap,b.bindingBody().wear,restored=true)
@@ -223,13 +223,13 @@ class BookArt(val context: Context) {
  canvas.drawRect(0f,0f,w.toFloat(),720f,material)
  val crown=Paint().apply{
  shader=LinearGradient(0f,0f,w.toFloat(),0f,
- intArrayOf(0x950e0803.toInt(),0x390b0702,0x07211108,0x22ffe7be,0x03ffeaca,0x200f0704,0x55100804,0x94090301.toInt()),
+ intArrayOf(0x950e0803.toInt(),0x390b0702,0x07211108,0x16ffe7be,0x03ffeaca,0x200f0704,0x55100804,0x94090301.toInt()),
  floatArrayOf(0f,.046f,.13f,.25f,.51f,.77f,.95f,1f),Shader.TileMode.CLAMP)
  alpha=when(binding){"Paper"->150;"Leather"->255;else->220}
  }
  canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
  crown.shader=LinearGradient(0f,0f,0f,720f,
- intArrayOf(0x44000000,0x26ffffff,0,0,0x30000000,0x66000000),
+ intArrayOf(0x44000000,0x17ffeed8,0,0,0x30000000,0x66000000),
  floatArrayOf(0f,.005f,.017f,.975f,.993f,1f),Shader.TileMode.CLAMP)
  canvas.drawRect(0f,0f,w.toFloat(),720f,crown)
  val lip=if(binding=="Paper")3f else 6f
