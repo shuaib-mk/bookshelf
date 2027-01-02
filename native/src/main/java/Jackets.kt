@@ -13,9 +13,10 @@ internal fun JSONObject.shelfWidth():Float {
 }
 internal fun JSONObject.shelfHeight():Float{
  val specified=optInt("height")
- if(specified>0)return (specified*.7f).coerceIn(110f,175f)
- val seed=editionSeed()
- return (if(str("binding")=="Paperback")121f else 132f)+(seed/137)%41
+ val height=if(specified>0)(specified*.7f).coerceIn(110f,175f)
+  else (if(str("binding")=="Paperback")121f else 132f)+(editionSeed()/137)%41
+ // Reserve the underside, recessed page block and binding setback.
+ return if(height<=147f)height else 147f+(height-147f)*.45f
 }
 
 // Use the actual jacket for the illustration panels. Never stamp over a spine photo.

@@ -1,7 +1,7 @@
 {
-  "liteHash": "7e50705a8901f3185b1c1672ce82109001c8bdbafb2ca72711e6b21129018171",
-  "standard": "0.4.54",
-  "notes": "Adjusted how book covers are revealed during slow pulls and returns. Some tightly packed books can still appear to overlap.",
-  "lite": "0.4.54",
-  "standardHash": "f93a27580690776b6dc3906edfda6df316225c411b967ecb1efc7fd179a7eb08"
+  "liteHash": "3d697d57593507df2c4d8cb7dea963c184bfaf966e3e7bcad03601106756920c",
+  "standard": "0.4.55",
+  "notes": "Neighboring books now move with shelf contact during pickup and return. Custom photos sit behind the wooden frame. Mature vines grow ivory flowers. More frequent butterfly and ladybug visits across the shelf, plus smaller lossless decoration textures.",
+  "lite": "0.4.55",
+  "standardHash": "020370ce5c59db957c989b7a596a3fa41c57678caef8e9a684d53acca9a713c4"
 }

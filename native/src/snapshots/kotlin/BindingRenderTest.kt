@@ -13,7 +13,7 @@ import org.robolectric.RuntimeEnvironment
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BindingRenderTest {
  @Test fun jacketReleaseStaysParallelAcrossTheFullHeight(){
-  val clip=JacketClip()
+  val slot=SlotClearance().apply{left=0f;right=0f}
   val frame=Bitmap.createBitmap(600,600,Bitmap.Config.ARGB_8888)
   val canvas=Canvas(frame)
   val outline=Path()
@@ -28,13 +28,18 @@ class BindingRenderTest {
     frame.eraseColor(Color.WHITE)
     canvas.save()
     canvas.translate(300f,300f)
-    canvas.clipOutPath(clip.hidden(outline,deg.toFloat(),width*.5f,40f*side,step*.25f,600f))
-    canvas.drawColor(Color.RED)
+    slot.adjacent=outline
+    val reach=slot.boardReach(40f*side,step*.25f)
+    check(kotlin.math.abs(reach-(40-10*step)*side)<.001f)
+    if(step<4)canvas.clipOutPath(outline)
+    canvas.rotate(deg.toFloat())
+    canvas.drawRect(-width*.5f+minOf(0f,reach),-210f,width*.5f+maxOf(0f,reach),0f,
+     Paint().apply{color=Color.RED})
     canvas.restore()
     for(height in listOf(5,105,205))for(d in listOf(-4,5,15,25,35)){
      val x=(width*.5f+d)*side
      val actual=frame.getPixel((300+c*x+s*height).toInt(),(300+s*x-c*height).toInt())
-     check(actual==if(d<step*10)Color.RED else Color.WHITE){"lean=$deg side=$side width=$width step=$step h=$height d=$d"}
+     check(actual==if(d<0)Color.RED else Color.WHITE){"lean=$deg side=$side width=$width step=$step h=$height d=$d"}
     }
    }
   }
@@ -56,6 +61,7 @@ class BindingRenderTest {
    for(frame in listOf(reference,measured)){
     frame.eraseColor(Color.TRANSPARENT)
     vol.clearance=if(frame===reference)null else room
+    room.left=24f;room.right=24f
     vol.drawPickup(Canvas(frame),300f,420f,90f-48f*t,-16f*t,1f,t,t,
      androidx.compose.ui.geometry.Offset(dx,-13f),origin,true,.6f)
    }

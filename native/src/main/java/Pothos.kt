@@ -16,6 +16,30 @@ import androidx.compose.animation.core.*
 import kotlin.math.*
 
 
+internal fun bloomAt(seed:Int,branch:Int,node:Int,age:Float):Float {
+ val first=if(branch==0)8 else 3
+ if(node<first || (node-first)!=Math.floorMod(seed+branch*31,3))return 0f
+ return openingStep(age,2f,5f)
+}
+
+private fun android.graphics.Canvas.blossom(p:Paint,h:Float,open:Float){
+ val radius=h*.075f*sqrt(open)
+ val spread=openingStep(open,.18f,.94f)
+ p.strokeWidth=h*.009f
+ p.color=0xff728641.toInt()
+ drawLine(0f,0f,-radius*1.5f,radius,p)
+ translate(-radius*1.5f,radius)
+ drawCircle(0f,0f,radius*.42f,p)
+ for(j in 0..4){
+  rotate(72f)
+  p.color=if(j%2==0)0xfffdfaf0.toInt() else 0xffe6e6d3.toInt()
+  val width=radius*(.19f+.18f*spread)
+  drawOval(-width,-radius*(.43f+.57f*spread),width,0f,p)
+ }
+ p.color=0xffe6b653.toInt()
+ drawCircle(0f,0f,radius*.24f*spread,p)
+}
+
 // Distances are in units of pot height. Each node keeps its position as
 // the tip grows. Shorten the supported part when it reaches a side wall.
 internal class Runner(val side:Int,room:Float,drop:Float=10f,val seed:Int=0){
@@ -272,6 +296,10 @@ internal class Tendril{
  rect.set(-length*.42f,0f,length*.42f,length)
  paint.color=android.graphics.Color.WHITE
  c.drawBitmap(image,null,rect,paint)
+ if(plant.growing){
+  val bloom=bloomAt(runner.seed,runner.side,i,age)
+  if(bloom>0f)c.blossom(paint,h,bloom)
+ }
  c.restore()
  if(i==3&&wide){
   perched.x=x;perched.y=y;perched.pitch=pitch;perched.length=length

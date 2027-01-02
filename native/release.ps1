@@ -7,7 +7,7 @@ $key = "$dir/signing.p12"
 $secret = "$dir/signing.secret"
 $aliasName = 'q04ti-shelf'
 $name = 'Readvyn'
-$editionArgs = @()
+$editionArgs = @('-PcompactDecor')
 if ($Lite) {
     $name = 'Readvyn-Lite'
     & python "$PSScriptRoot/lite.py"

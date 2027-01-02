@@ -145,7 +145,6 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  } else Modifier)){
  // Re-record just the model during rotation, keeping the backdrop and controls intact.
  val gripInk=remember{android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)}
- val jacketClip=remember{JacketClip()}
  val gripRect=remember{android.graphics.RectF()}
  Canvas(Modifier.fillMaxSize().graphicsLayer()){
  val raw=progress.value
@@ -209,9 +208,8 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
  }
  if(shelfPreview && reveal<1f && startEdge.x!=0f)vol.clearance?.adjacent?.let{mask->
   c.translate(origin.center.x,origin.bottom)
-  val front=origin.width*path.widthScale*.5f+sign(startEdge.x)*path.normalShift
-  val depth=startEdge.x*path.widthScale/(1f+.046f*reveal)
-  c.clipOutPath(jacketClip.hidden(mask,startLean,front,depth,reveal,w+h+origin.height))
+  // Keep the entire stationary binding opaque until the rear board clears it.
+  c.clipOutPath(mask)
   c.translate(-origin.center.x,-origin.bottom)
  }
  c.translate(x-w/2+path.correction,y-h/2)
@@ -284,32 +282,14 @@ internal fun overModel(landscape:Boolean,x:Float,y:Float,width:Int,height:Int)=
 }
 }
 
-// Only the rear portion of a board can still be behind the neighbouring
-// book. Sweep the boundary parallel to the spine, in shelf coordinates.
-internal class JacketClip {
- private val rear=android.graphics.Path()
- private val result=android.graphics.Path()
- fun hidden(neighbour:android.graphics.Path,lean:Float,front:Float,edge:Float,
-            reveal:Float,extent:Float):android.graphics.Path {
-  result.rewind()
-  if(reveal>=1f || edge==0f)return result
-  val radians=lean*.017453293f
-  val nx=cos(radians)*sign(edge)
-  val ny=sin(radians)*sign(edge)
-  val depth=front+abs(edge)*reveal
-  val x=depth*nx
-  val y=depth*ny
-  val u=extent*nx
-  val v=extent*ny
-  rear.rewind()
-  rear.moveTo(x-v,y+u)
-  rear.lineTo(x+v,y-u)
-  rear.lineTo(x+v+u,y-u+v)
-  rear.lineTo(x-v+u,y+u+v)
-  rear.close()
-  if(!result.op(neighbour,rear,android.graphics.Path.Op.INTERSECT))return neighbour
-  return result
- }
+// Align the sightline with the slot as the spine approaches the viewer.
+// At the lip the full projected board must fit between its two supports.
+// Wrist rotation takes over only in free space, on the same path in reverse.
+internal fun SlotClearance?.boardReach(edge:Float,exposed:Float):Float {
+ if(this?.adjacent==null)return edge
+ val gap=if(edge<0f)left else right
+ val available=min(abs(edge),gap.coerceAtLeast(0f))
+ return edge+(sign(edge)*available-edge)*exposed
 }
 
 // Shelf objects can occlude the rear board only while it is in the slot.
@@ -318,7 +298,6 @@ internal fun slotOcclusion(raw:Float)=1f-openingStep(raw,clearShelf*.74f,clearSh
 internal fun pullDistance(raw:Float,t:Float)=exposedLength(raw)*(1f-openingStep(t,0f,.78f))
 
 internal class PickupPath {
- var normalShift=0f
  var lift=0f
  var wrist=0f
  var scale=1f
@@ -336,7 +315,6 @@ internal class PickupPath {
   scale=1f+.046f*slide+.012f*arc
   widthScale=scale
   correction=0f
-  normalShift=0f
   if(room!=null && width>0f && t<.16f){
    // A vertical lift also moves across a tilted spine. Constrain the
    // complete projected width until the board clears both neighbours.
@@ -345,7 +323,6 @@ internal class PickupPath {
    val extra=min(width*(scale-1f)*.5f,(room.left+room.right)*.5f)
    val low=extra-room.left
    val center=normal.coerceIn(low,max(low,room.right-extra))
-   normalShift=normal+(center-normal)*lock
    correction=(center-normal)*lock/cos(angle).coerceAtLeast(.1f)
    widthScale=scale+(1f+2f*extra/width-scale)*lock
   }
@@ -382,7 +359,7 @@ internal fun Volume.drawPickup(c:android.graphics.Canvas,w:Float,h:Float,face:Fl
  val release=openingStep(travel,0f,.16f)
  // Project the complete page block even in a tight slot. Neighbours occlude
  // the jacket without changing the perspective of the exposed top edge.
- val edgeX=visibleWidth*edge.x*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
+ val edgeX=visibleWidth*room.boardReach(edge.x,exposed)*(if(rtl)-1f else 1f)*carry*(if(side)depth else 480f)/origin.width.coerceAtLeast(1f)
  val edgeY=edge.y*carry*720f/origin.height.coerceAtLeast(1f)
  // The page block is most exposed while the spine passes the camera.
  val lift=if(edge==androidx.compose.ui.geometry.Offset.Zero)0f else 24f*travel*(1f-travel)

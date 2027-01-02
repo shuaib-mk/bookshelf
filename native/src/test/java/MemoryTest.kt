@@ -272,6 +272,21 @@ class MemoryTest {
   assertFalse("6" in release(line,places+("6" to Place(149f,44f,24f,150f))))
   assertFalse("3" in release(line,places+("3" to Place(72f,257f,24f,150f))))
  }
+ @Test fun touchingBooksYieldAndReturnWithoutPushingThroughSupports(){
+  val line=(0..4).map{Slot("$it",listOf("$it"))}
+  val places=line.indices.associate{"$it" to Place(46f+24f*it,44f,24f,150f)}
+  val wave=shelfPressure(line,places,"2",emptyMap(),emptyMap(),emptyMap(),200f)
+  for(side in listOf(-1,1)){
+   val near=wave.getValue((2+side).toString())
+   val far=wave.getValue((2+side*2).toString())
+   assertTrue(near.angle(0f,.15f)*side>0f)
+   assertEquals(near.yieldDegrees,far.yieldDegrees,0f)
+   assertEquals(0f,near.angle(0f,0f),0f)
+   assertTrue(near.angle(0f,1f)*side<0f)
+  }
+  val tight=shelfPressure(line,places,"2",emptyMap(),emptyMap(),emptyMap(),169f)
+  assertEquals(0f,tight.getValue("3").yieldDegrees,0f)
+ }
  @Test fun loneBookSlidesToItsSupport(){
  for(row in 0..1){
  val book=Place(22f,44f+213f*row,24f,150f)

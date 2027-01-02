@@ -32,8 +32,9 @@ internal fun shelfTexture(context:android.content.Context,data:String):Bitmap?{
   val decoder=android.graphics.BitmapRegionDecoder.newInstance(stream,false)?:return null
   try{
    val x=decoder.width/2;val y=decoder.height/2
+   if(x<=2 || y<=2)return null
    val left=(i%2)*x;val top=(i/2)*y
-   decoder.decodeRegion(android.graphics.Rect(left+1,top+1,left+x-1,top+y-1),null)
+   decoder.decodeRegion(android.graphics.Rect(left+1,top+1,left+x-1,top+y-1),android.graphics.BitmapFactory.Options())
   }finally{decoder.recycle()}
  }
 }

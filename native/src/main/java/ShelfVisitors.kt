@@ -19,7 +19,15 @@ import kotlin.math.*
 
 // One visit at a time, even across navigation and process restarts.
 internal fun nextVisit(now:Long, random:kotlin.random.Random=kotlin.random.Random.Default):Long =
- now+random.nextLong(46_000L,148_001L)
+ now+random.nextLong(38_000L,118_001L)
+
+internal enum class Guest { RANDOM, BUTTERFLY, LADYBUG }
+internal data class Visit(val host:String,val guest:Guest)
+internal fun guestAt(index:Int)=when(index%20){
+ 4,14->Guest.BUTTERFLY
+ 9,19->Guest.LADYBUG
+ else->Guest.RANDOM
+}
 
 internal class WildlifeTouch{
  var active:Visitor?=null
@@ -39,10 +47,10 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
 }
 
 @Composable internal fun wildlifeTarget(items:List<Slot>,places:Map<String,Place>,
- viewport:State<IntRange>,scroll:ScrollState,home:Boolean,height:Int,density:Float):String?{
+ viewport:State<IntRange>,scroll:ScrollState,home:Boolean,height:Int,density:Float):Visit?{
  val ctx=androidx.compose.ui.platform.LocalContext.current.applicationContext
  val focused=LocalWindowInfo.current.isWindowFocused
- var target by remember(items,places,focused){mutableStateOf<String?>(null)}
+ var target by remember(items,places,focused){mutableStateOf<Visit?>(null)}
  LaunchedEffect(items,places,focused,viewport,scroll,home,height,density){
   if(!focused)return@LaunchedEffect
   val prefs=withContext(Dispatchers.IO){
@@ -68,15 +76,25 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
    }
    val books=visible.filter{it.ids.size==1}
    val pots=visible.filter{it.decor.isNotBlank()}
-   val pool=if(books.isEmpty()||pots.isNotEmpty()&&rng.nextFloat()<.36f)pots else books
+   val index=prefs.getInt("visitIndex",0)
+   val guest=guestAt(index)
+   val pool=when{
+    guest!=Guest.RANDOM && books.isNotEmpty()->books
+    books.isEmpty()||pots.isNotEmpty()&&rng.nextFloat()<.36f->pots
+    else->books
+   }
    val recent=(0..3).mapNotNull{prefs.getString("host$it",null)}
-   val selected=pickHost(pool.map{it.key},recent)
+   fun rowOf(key:String)=places.getValue(key).let{((it.y+it.height)/213).toInt()}
+   val previous=prefs.getInt("lastRow",-1)
+   val fresh=pool.filter{it.key !in recent && rowOf(it.key)!=previous}
+   val selected=pickHost(fresh.ifEmpty{pool}.map{it.key},recent)
    val edit=prefs.edit().putLong("due",nextVisit(now))
    if(selected!=null){
+    edit.putInt("lastRow",rowOf(selected)).putInt("visitIndex",(index+1)%20)
     (listOf(selected)+recent.filterNot{it==selected}).take(4).forEachIndexed{i,id->edit.putString("host$i",id)}
    }
    edit.apply()
-   target=selected
+   target=selected?.let{Visit(it,guest)}
    try{delay(22000)}finally{target=null}
   }
  }
@@ -114,7 +132,7 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
 }
 
 @Composable internal fun ShelfVisitors(slot:Slot,places:Map<String,Place>,contacts:Map<String,ShelfContact>,
- edge:Float,viewport:State<IntRange>,physics:Boolean,touch:WildlifeTouch){
+ edge:Float,viewport:State<IntRange>,physics:Boolean,touch:WildlifeTouch,guest:Guest){
  val art=artLocal.current
  val p=places.getValue(slot.key)
  val index=((p.y+p.height)/213).toInt()
@@ -124,9 +142,9 @@ internal fun pickHost(candidates:List<String>,recent:List<String>):String? {
  val landing=remember(p,pose){bookPerch(p.copy(x=pose?.left?:p.x),pose?.degrees?:0f)}
  val flight=shelfFlight.current
  val disturbed=remember(flight,slot.key){derivedStateOf{flight?.key?.value==slot.key}}
- val insect=remember(slot,perch,pose,p){
+ val insect=remember(slot,perch,pose,p,guest){
   Visitor(Habitat(perch,if(book)p.copy(x=pose?.left?:p.x) else null,false,pose?.degrees?:0f,null,edge),slot.key.hashCode()).apply{
-   if(book && kotlin.random.Random.nextFloat()<.31f)visitBook() else next(false,0)
+   if(book && (guest==Guest.LADYBUG || guest==Guest.RANDOM && kotlin.random.Random.nextFloat()<.31f))visitBook() else next(false,0)
   }
  }
  val image by produceState<Bitmap?>(null,art){value=withContext(Dispatchers.IO){art.leafTexture.value}}

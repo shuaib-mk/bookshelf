@@ -37,16 +37,15 @@ fun widgetImage(ctx:Context,db:JSONObject):Bitmap{
  val paint=Paint(Paint.FILTER_BITMAP_FLAG)
  val chosen=db.str("chosen")
  val finish=db.shelfFinish(chosen)
- val wood=shelfTexture(ctx,finish.background)?:BitmapFactory.decodeResource(ctx.resources,R.drawable.walnut)
- val woodFilter=ColorMatrixColorFilter(ColorMatrix().apply{setSaturation(finish.color/100f)})
+ val wood=shelfTexture(ctx,if(finish.usesCabinet)finish.background else "preset:1")?:BitmapFactory.decodeResource(ctx.resources,R.drawable.walnut)
+ val wall=if(!finish.usesCabinet&&finish.image.isNotBlank())shelfTexture(ctx,finish.image) else null
+ val cabinet=CabinetPlanes(wood,680f,172f,finish.preset,finish.color,wall)
  val tone=runCatching{Color.parseColor(finish.wood)}.getOrNull()
  for(y in listOf(0,172)){
  c.save()
  c.translate(0f,y.toFloat())
  c.clipRect(0,0,680,172)
- paint.colorFilter=woodFilter
- c.drawBitmap(wood,null,Rect(0,0,680,172),paint)
- paint.colorFilter=null
+ cabinet.render(c,0f,0f)
  if(tone!=null)c.drawColor((tone and 0xffffff) or 0x4d000000)
  val oak=finish.background=="preset:1"
  val edgeShade=if(oak)oakEdge else 0x66000000

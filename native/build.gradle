@@ -4,9 +4,22 @@ plugins {
 }
 // Full editions remain source material for the download service and tests.
 def lite = project.hasProperty('liteEdition')
+def compact = project.hasProperty('compactDecor')
+def packDecor = tasks.register('packDecor', Exec) {
+ inputs.files(fileTree('src/main/assets/decor') { include '*.png' }, 'compact_decor.py')
+ outputs.dir('build/compact/decor')
+ commandLine 'python', 'compact_decor.py'
+}
 def packagedAssets = layout.buildDirectory.dir(lite ? 'reader-lite-assets' : 'reader-assets')
 def prepareReaderAssets = tasks.register('prepareReaderAssets', Sync) {
- from(lite ? 'build/lite-inputs/assets' : 'src/main/assets') { exclude 'books/**' }
+ from(lite ? 'build/lite-inputs/assets' : 'src/main/assets') {
+  exclude 'books/**'
+  if(compact) exclude 'decor/*.png'
+ }
+ if(compact) {
+  dependsOn packDecor
+  from('build/compact') { include fileTree('src/main/assets/decor').matching { include '*.png' }.files.collect { "decor/${it.name}" } }
+ }
  from('starter-assets') { if(lite) exclude 'books/**' }
  if(lite) from('build/lite-inputs/assets') { include 'books/*.jpg' }
  into packagedAssets
@@ -22,8 +35,8 @@ android {
    minSdk 26
    targetSdk 36
    buildConfigField 'boolean', 'PLAY_STORE', project.hasProperty('playStore').toString()
-   versionCode 91
-   versionName '0.4.54'
+   versionCode 92
+   versionName '0.4.55'
  }
  if (project.hasProperty('shelfQa')) {
    sourceSets.debug.manifest.srcFile 'src/qa/AndroidManifest.xml'

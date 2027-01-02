@@ -610,15 +610,18 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
   // Retain layout for fast tab switches, not a GPU texture for every
   // previously visited row on both tabs.
   clip=true
-  compositingStrategy=if(!cacheRow.value && group in window.value && lib.tab==(if(expand)0 else 1))
+  // Moving bindings invalidate the entire texture every frame. Render
+  // that row directly while retaining the wood and stationary rows.
+  compositingStrategy=if(!cacheRow.value && group in window.value && lib.tab==(if(expand)0 else 1) &&
+    flight?.key?.value.let{key->key==null || members.none{it.key==key}})
    CompositingStrategy.Offscreen else CompositingStrategy.Auto
  } else Modifier.matchParentSize()){
  val reactions=remember(members){members.associate{it.key to ShelfReaction()}}
- val release=remember(members,places,supports,byId,flight,physics,layered,growing){
+ val release=remember(members,places,supports,byId,flight,physics,layered,growing,contacts,max){
   derivedStateOf{
    val key=flight?.key?.value
    if(key==null||!physics||!layered||growing||members.none{it.key==key}) emptyMap()
-   else shelfPressure(members,places,key,supports,byId)
+   else shelfPressure(members,places,key,supports,byId,contacts,max)
   }
  }
  if(layered&&!growing){
@@ -884,8 +887,8 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val alive=remember(items){items.any{studioByCode[it.decor]?.plantDecor==true}}
  val target=if(alive&&layered&&!still&&timing>0&&intro==null&&building<0&&activeShelf)
   wildlifeTarget(items,places,viewport,scroller,expand,height,unit) else null
- if(target!=null)items.firstOrNull{it.key==target&&it.decor!="studio:pothos"}?.let{
-  ShelfVisitors(it,places,contacts,max,viewport,physics,wildlifeTouch)
+ if(target!=null)items.firstOrNull{it.key==target.host&&it.decor!="studio:pothos"}?.let{
+  ShelfVisitors(it,places,contacts,max,viewport,physics,wildlifeTouch,target.guest)
  }
  for(slot in items)if(slot.decor=="studio:pothos")key("vine",slot.key){
  val pot=places.getValue(slot.key)
@@ -893,7 +896,7 @@ internal fun fitEdit(sequence:List<Slot>,base:Map<String,Place>,key:String,floor
  val popup=lifted.value
  val pile=fallenLeaves(slot.key)
  val vineMounted by remember(rowIndex,window){derivedStateOf{rowIndex in (window.value.first-4)..window.value.last}}
- val visiting=target==slot.key
+ val visiting=target?.host==slot.key
  val habitatVisible=remember(rowIndex,viewport){derivedStateOf{rowIndex in (viewport.value.first-1)..viewport.value.last}}
  if(vineMounted&&pile.count>0&&rowIndex!=building){
  val fallen=remember(pot,row,max){Habitat(pot,null,rowIndex<row,0f,null,max)}
@@ -1115,20 +1118,19 @@ internal const val oakEdge=0x50210F08
 
 @Composable internal fun ShelfPanel(finish:ShelfFinish,modifier:Modifier,view:State<Lamp>?=null,shade:Boolean=true,sight:()->Float={0f}){
  val lamp=lampLocal.current
- val filter=remember(finish.color){if(finish.color==100)null else ColorFilter.colorMatrix(ColorMatrix().apply{setToSaturation(finish.color/100f)})}
  Box(modifier){
- val bitmap=if(finish.background.isEmpty())shelfAsset(R.drawable.walnut) else rememberShelfImage(finish.background)
- if(bitmap!=null && finish.usesCabinet){
+ val bitmap=rememberShelfImage(if(finish.usesCabinet)finish.background else "preset:1")
+ val wall=if(!finish.usesCabinet && finish.image.isNotEmpty())rememberShelfImage(finish.image) else null
+ if(bitmap!=null){
   Spacer(Modifier.matchParentSize().graphicsLayer().drawWithCache{
-   val cabinet=CabinetPlanes(bitmap.asAndroidBitmap(),size.width,size.height,finish.preset,finish.color)
+   val cabinet=CabinetPlanes(bitmap.asAndroidBitmap(),size.width,size.height,finish.preset,finish.color,wall?.asAndroidBitmap())
    onDrawBehind{
     val eye=(view?:lamp).value
     cabinet.render(drawContext.canvas.nativeCanvas,eye.parallax,eye.elevation*.45f+sight()*.55f)
    }
   })
 
- }else if(bitmap!=null)Image(bitmap,null,Modifier.matchParentSize(),contentScale=ContentScale.FillBounds,colorFilter=filter)
- else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
+ }else Box(Modifier.matchParentSize().awaitShelfImage(shelfLaunch.current))
  if(shade)ShelfShade(finish)
  }
 }
@@ -1190,47 +1192,92 @@ internal class ShelfReaction {
 }
 internal const val leanSettled=.68f
 
-internal data class Pressure(val degrees:Float,val delay:Float,val inertia:Float){
+internal data class Pressure(val degrees:Float,val delay:Float,val inertia:Float,val yieldDegrees:Float=0f){
  fun angle(rest:Float,progress:Float):Float{
   val start=clearShelf+delay
   val u=((progress-start)/(.29f*inertia)).coerceIn(0f,1f)
-  if(u<=0f)return rest
+  // The covers press outwards before the gap opens. On return the same
+  // clearance is established before the book re-enters the slot.
+  val give=if(yieldDegrees==0f)0f else yieldDegrees*exposedLength(progress)*
+   (1f-openingStep(progress,clearShelf,clearShelf+.12f))
+  if(u<=0f)return rest+give
   // Critically damped rotational step, brought to rest at the support.
   val x=8f*u
   val settled=if(u>=1f)1f else (1f-(1f+x)*exp(-x))/(1f-9f*exp(-8f))
   val allowed=if(rest*degrees<0f)degrees.coerceIn(-abs(rest)*.45f,abs(rest)*.45f) else degrees
-  return rest+allowed*settled.coerceIn(0f,1f)
+  return rest+give+allowed*settled.coerceIn(0f,1f)
  }
 }
 
 // A load travels through touching spines only. Each side may consume at
 // most a third of the empty slot, leaving clearance at the upper corners.
 internal fun shelfPressure(row:List<Slot>,places:Map<String,Place>,key:String,
- rails:Map<String,BookendRail>,books:Map<String,JSONObject>):Map<String,Pressure>{
+ rails:Map<String,BookendRail>,books:Map<String,JSONObject>,
+ contacts:Map<String,ShelfContact> = emptyMap(),edge:Float=Float.POSITIVE_INFINITY):Map<String,Pressure>{
  val line=row.sortedBy{places.getValue(it.key).x}
  val center=line.indexOfFirst{it.key==key}
  if(center<0||line[center].ids.size!=1)return emptyMap()
  val gap=places.getValue(key)
  val mass=books[line[center].ids.first()]?.weightProfile()?.mass?:1f
  val result=mutableMapOf<String,Pressure>()
+ fun pose(slot:Slot)=rails[slot.key]?.contacts?.value?.get(slot.key)?:contacts[slot.key]
+ fun centerX(slot:Slot):Float{
+  val box=places.getValue(slot.key)
+  return (pose(slot)?.left?:box.x)+box.width*.5f
+ }
  for(direction in intArrayOf(-1,1)){
   var neighbor=gap
   var span=min(gap.width*.32f,7f*sqrt(mass))
   var lag=0f
   var i=center+direction
-  while(i in line.indices && span>.28f){
+  val first=i
+  val tilt=pose(line[center])?.degrees?:0f
+  val cosine=cos(tilt*.017453293f)
+  var give=Float.POSITIVE_INFINITY
+  while(i in line.indices){
    val slot=line[i]
    if(slot.ids.size!=1||slot.face||rails[slot.key]!==rails[key])break
    val r=places.getValue(slot.key)
-   if(abs(r.y+r.height-gap.y-gap.height)>2f||gapResponse(r,neighbor)==0f)break
+   if(abs(r.y+r.height-gap.y-gap.height)>2f)break
+   val rest=pose(slot)?.degrees?:0f
+   if(abs(rest-tilt)>.1f)break
+   val space=direction*(centerX(slot)-centerX(line[i-direction]))*cosine-(r.width+neighbor.width)*.5f
+   if(space>1.1f || space< -1f)break
    val inertia=sqrt(books[slot.ids.first()]?.weightProfile()?.mass?:1f).coerceIn(.84f,1.19f)
+   val contact=min(r.height,neighbor.height)
+   val force=min(gap.width*.13f,3.8f)*sqrt(mass)*(contact/max(r.height,neighbor.height))
+   give=min(give,atan2((force-space.coerceAtLeast(0f)).coerceAtLeast(0f),r.height*inertia)*57.29578f)
    val limit=min(span,r.height*.065f)
    val angle=atan2(limit,r.height)*57.29578f
    result[slot.key]=Pressure(-direction*angle,lag,inertia)
    span=limit*.49f
-   lag+=.023f
+   lag=min(.10f,lag+.023f)
    neighbor=r
    i+=direction
+  }
+  if(first==i || rails[key]!=null || !edge.isFinite())continue
+  // A touching group shares one angular displacement. A wall, ornament,
+  // or the next stationary book limits the entire group.
+  val stop=line.getOrNull(i)
+  val wall=if(stop==null) (if(direction>0)edge-3f else 22f)
+   else centerX(stop)-direction*places.getValue(stop.key).width*.5f
+  var j=first
+  while(j!=i){
+   val slot=line[j]
+   val r=places.getValue(slot.key)
+   val reach=direction*(wall-centerX(slot))-r.width*.5f
+   val limit=asin((reach/r.height).coerceIn(0f,1f))*57.29578f
+   give=min(give,(limit-direction*tilt).coerceAtLeast(0f))
+   j+=direction
+  }
+  if(direction*tilt<0f)give=min(give,abs(tilt))
+  if(give>0f){
+   j=first
+   while(j!=i){
+    val id=line[j].key
+    result[id]=result.getValue(id).copy(yieldDegrees=direction*give)
+    j+=direction
+   }
   }
  }
  return result

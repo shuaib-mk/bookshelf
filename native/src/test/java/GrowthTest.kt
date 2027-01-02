@@ -3,6 +3,13 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.json.JSONObject
 class GrowthTest{
+ @Test fun bloomsOpenGraduallyAtStableNodes(){
+  for(seed in -10..10)for(branch in -1..1){
+   val node=(0..37).single{bloomAt(seed,branch,it,6f)==1f}
+   assertEquals(0f,bloomAt(seed,branch,node,2f),0f)
+   assertTrue(bloomAt(seed,branch,node,3f) in .01f.. .99f)
+  }
+ }
  @Test fun leavesAccumulateSlowly(){
   assertTrue(canDrop(0,0,1))
   assertFalse(canDrop(0,10,dayMs/4))
@@ -39,7 +46,11 @@ class GrowthTest{
  @Test fun visitsRotate(){
   val rng=kotlin.random.Random(42)
   val waits=List(100){nextVisit(5000L,rng)-5000L}
-  assertTrue(waits.all{it in 46000L..148000L})
+  assertTrue(waits.all{it in 38000L..118000L})
+  val visitors=List(20){guestAt(it)}
+  assertEquals(2,visitors.count{it==Guest.BUTTERFLY})
+  assertEquals(2,visitors.count{it==Guest.LADYBUG})
+  assertEquals(16,visitors.count{it==Guest.RANDOM})
   assertTrue(waits.distinct().size>90)
   val recent=listOf("a","b","c")
   assertEquals("d",pickHost(recent+"d",recent))

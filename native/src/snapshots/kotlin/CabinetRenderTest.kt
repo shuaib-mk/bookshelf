@@ -13,6 +13,19 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CabinetRenderTest {
+ @Test fun photoStaysOnTheBackWall(){
+  val wood=Bitmap.createBitmap(480,320,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.RED)}
+  val photo=Bitmap.createBitmap(100,400,Bitmap.Config.ARGB_8888).apply{eraseColor(Color.BLUE)}
+  val cabinet=CabinetPlanes(wood,480f,320f,1,100,photo)
+  val out=Bitmap.createBitmap(480,320,Bitmap.Config.ARGB_8888)
+  for(eye in listOf(-1f,0f,1f)){
+   cabinet.render(Canvas(out),eye,eye)
+   check(Color.blue(out.getPixel(240,150))>240)
+   for((x,y) in listOf(10 to 150,470 to 150,240 to 10,240 to 302))
+    check(Color.blue(out.getPixel(x,y))<50)
+   check(Color.blue(out.getPixel(240,(320*(.111f-.034f*eye)).toInt()+3))<200)
+  }
+ }
  @Test fun shelfCeilingStaysUnderTheLip(){
   val out=Bitmap.createBitmap(720,1600,Bitmap.Config.ARGB_8888)
   val canvas=Canvas(out)

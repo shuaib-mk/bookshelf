@@ -5,12 +5,18 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 // Front trim is fixed. The two jambs, ceiling and sill share their inner
 // vertices with the recessed back, including at extreme viewing angles.
-internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,private val h:Float,preset:Int,saturation:Int){
+internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,private val h:Float,preset:Int,saturation:Int,
+ private val photo:Bitmap?=null){
  private val paint=Paint(Paint.FILTER_BITMAP_FLAG).apply{
   if(saturation!=100)colorFilter=ColorMatrixColorFilter(ColorMatrix().apply{setSaturation(saturation/100f)})
  }
@@ -23,6 +29,19 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
  private val depth=FloatArray(colors.size)
  private val spread=min(w*.128f,h*.211f).coerceAtLeast(w*.073f)
  private val jamb=spread-w*3f/columns
+ private val wall=photo?:texture
+ private val panel=if(photo!=null)Rect(0,0,wall.width,wall.height) else if(preset==2)
+  Rect(wall.width*3/columns,wall.height*top/rows,wall.width*(columns-3)/columns,wall.height*bottom/rows) else
+  Rect(wall.width*4/columns,wall.height*(top+1)/rows,wall.width*(columns-4)/columns,wall.height*(bottom-1)/rows)
+ private val destination=RectF()
+ private val shade=Paint().apply{
+  shader=LinearGradient(0f,0f,0f,1f,intArrayOf(0x80170701.toInt(),0x47150600,0,0,0x35180902,0x77130701),
+   floatArrayOf(0f,.055f,.22f,.945f,.985f,1f),Shader.TileMode.CLAMP)
+ }
+ private val sideShade=Paint().apply{
+  shader=LinearGradient(0f,0f,1f,0f,intArrayOf(0x76170902,0x30170701,0,0,0x30170701,0x76170902),
+   floatArrayOf(0f,.035f,.14f,.86f,.965f,1f),Shader.TileMode.CLAMP)
+ }
  private var lastX=Float.NaN
  private var lastY=Float.NaN
  init{
@@ -74,6 +93,30 @@ internal class CabinetPlanes(private val texture:Bitmap,private val w:Float,priv
     }
    }
   }
+  val left=spread+shift
+  val right=w-spread+shift
+  val ceiling=h*(.111f-.034f*sight)
+  val floor=h*(.818f-.067f*sight)
+  canvas.save()
+  canvas.clipOutRect(left+1f,ceiling+1f,right-1f,floor-1f)
   canvas.drawBitmapMesh(texture,columns,rows,vertices,0,colors,0,paint)
+  canvas.restore()
+  // Crop around the wall centre. Keep the image scale constant as the
+  // camera moves so the image cannot stretch with the floor or ceiling.
+  val scale=max((right-left)/panel.width(),h*.741f/panel.height())
+  val dx=panel.width()*scale*.5f
+  val dy=panel.height()*scale*.5f
+  val cx=(left+right)*.5f
+  val cy=(ceiling+floor)*.5f
+  destination.set(cx-dx,cy-dy,cx+dx,cy+dy)
+  canvas.save()
+  canvas.clipRect(left,ceiling,right,floor)
+  if(wall.hasAlpha())canvas.drawColor(0xff543820.toInt())
+  canvas.drawBitmap(wall,panel,destination,paint)
+  canvas.translate(left,ceiling)
+  canvas.scale(right-left,floor-ceiling)
+  canvas.drawRect(0f,0f,1f,1f,shade)
+  canvas.drawRect(0f,0f,1f,1f,sideShade)
+  canvas.restore()
  }
 }
