@@ -19,3 +19,14 @@ node website/build.mjs
 ```
 
 Use a transparent cutout for decor or a single empty row for a finish. The script prepares both WebP sizes and updates the catalog hash. Pass `--replace` to update an existing ID. Commit website/extras and deploy website/public. Reopen Shelf extras in the app to refresh the list. New behaviors require an app update.
+## Automatic releases
+
+In GitHub Settings → Secrets and variables → Actions, add three repository secrets for the existing project serving readvyn.vercel.app.
+
+- `VERCEL_TOKEN` — a Vercel access token scoped to the team owning the project
+- `VERCEL_ORG_ID` — the team ID (or account ID for a personal project)
+- `VERCEL_PROJECT_ID` — the existing project ID
+
+Run **Actions → Readvyn website → Run workflow** on main once. Leave the verification-only box unchecked to deploy. The workflow publishes the prebuilt site directly, so disable competing automatic Git deployments on this project.
+
+Publish stable GitHub releases tagged `readvyn-vX.Y.Z` with both signed `Readvyn-X.Y.Z.apk` and `Readvyn-Lite-X.Y.Z.apk`. Upload both before publishing the draft. The workflow checks the package names, versions and signing key, builds the site from main, then checks both public feeds. Use the manual run to retry a failed upload or refresh site content. Releases created by another workflow using GITHUB_TOKEN require an explicit workflow dispatch.
