@@ -86,5 +86,13 @@ jobs:
         run: |
           set -euo pipefail
           for feed in standard lite; do
-            curl -fsSL --retry 4 "https://readvyn.vercel.app/releases/$feed.json" | cmp - ".vercel/output/static/releases/$feed.json"
+            # The edge can still serve the previous deployment briefly after aliasing.
+            for attempt in {1..12}; do
+              if curl -fsSL --max-time 10 "https://readvyn.vercel.app/releases/$feed.json" |
+                cmp - ".vercel/output/static/releases/$feed.json"; then
+                break
+              fi
+              if [[ "$attempt" == 12 ]]; then exit 1; fi
+              sleep 5
+            done
           done
